@@ -33,7 +33,8 @@ bundled file is put back whenever it differs from the one inside the mod.
 
 Pumice draws soft, coloured shadows, a sky and fog built from the game's own colours (so
 biomes, weather and other mods' changes carry through), reflective waving water, waving plants,
-warm block light with a held-light effect, glowing light sources, bloom, tone mapping and FXAA.
+warm block light with a held-light effect, glowing light sources, new chunks that come out of
+the fog rather than appear at once, bloom, tone mapping and FXAA.
 Reflections of the world in water, shafts of light and ambient occlusion are optional. Almost
 all of the work is done while the world is drawn; with the default settings only the sky,
 bloom and the final image need passes of their own. The Nether and the End have their own

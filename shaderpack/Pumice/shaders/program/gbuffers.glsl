@@ -17,6 +17,9 @@
 #endif
 #if defined GB_TERRAIN || defined GB_WATER
     #define HAS_BLOCK_ID
+    #if defined CHUNK_FADE && defined IRIS_FEATURE_FADE_VARIABLE
+        #define FADES_IN
+    #endif
 #endif
 
 // ================================================================= vertex stage
@@ -28,6 +31,9 @@ out vec4 glColor;
 out vec3 normal;
 out vec3 viewPos;
 flat out float blockId;
+#ifdef FADES_IN
+    flat out float chunkFade;
+#endif
 
 uniform mat4 gbufferModelView;
 uniform mat4 gbufferModelViewInverse;
@@ -63,6 +69,11 @@ void main() {
     #endif
 #endif
 
+#ifdef FADES_IN
+    // From nought, for a chunk that has just been built, to one. Less than nought: nothing is known of it.
+    chunkFade = mc_chunkFade < 0.0 ? 1.0 : mc_chunkFade;
+#endif
+
     viewPos = position.xyz;
     gl_Position = gl_ProjectionMatrix * position;
 }
@@ -78,6 +89,9 @@ in vec4 glColor;
 in vec3 normal;
 in vec3 viewPos;
 flat in float blockId;
+#ifdef FADES_IN
+    flat in float chunkFade;
+#endif
 
 uniform sampler2D gtexture;
 
@@ -323,6 +337,11 @@ void main() {
         }
     #endif
 
+    #ifdef FADES_IN
+        // A chunk that has just been built comes out of the fog; right by the player it is simply there.
+        float shown = mix(1.0, chunkFade, smoothstep(12.0, 40.0, dist));
+        if (shown < 1.0) lit = mix(fogColorAt(playerPos, height), lit, shown);
+    #endif
     color.rgb = applyFog(lit, playerPos, height);
     #ifdef GB_HAND
         color.rgb = lit;
