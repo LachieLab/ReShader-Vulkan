@@ -357,7 +357,8 @@ class ShaderTranslatorTest {
 	void aVariableCalledLikeASamplerKeepsItsName() {
 		// Two samplers of the pack can end up reading the same texture. A variable called like one of them
 		// must not follow it there, or it would stand in front of the other one as well.
-		ShaderTranslator.Result result = translate("composite", FULLSCREEN_VERTEX, """
+		// Lines are drawn without a texture and without the light map, and read a white texture for both.
+		ShaderTranslator.Result result = translate("gbuffers_line", FULLSCREEN_VERTEX, """
 			#version 330 compatibility
 			uniform sampler2D gtexture;
 			uniform sampler2D lightmap;
@@ -380,6 +381,22 @@ class ShaderTranslatorTest {
 		assertTrue(result.fragment.contains("albedo += tex;"), result.fragment);
 		assertTrue(result.fragment.contains("read(rs_white, uv) + texture(rs_white, uv)"), result.fragment);
 		assertTrue(result.fragment.contains("return texture(tex, at) * texture(rs_white, at);"), result.fragment);
+	}
+
+	@Test
+	void theFirstTextureOfAFullscreenProgramIsTheFirstColourBuffer() {
+		// Nothing of the world is drawn there, and what packs call tex or gtexture is colortex0.
+		ShaderTranslator.Result result = translate("composite", FULLSCREEN_VERTEX, """
+			#version 330 compatibility
+			uniform sampler2D tex;
+			uniform sampler2D gtexture;
+			in vec2 uv;
+			void main() {
+				gl_FragData[0] = texelFetch(tex, ivec2(gl_FragCoord.xy), 0) + texture(gtexture, uv);
+			}
+			""");
+		assertTrue(result.fragment.contains("texelFetch(colortex0, ivec2(rs_FragCoord.xy), 0) + texture(colortex0, uv)"), result.fragment);
+		assertTrue(result.samplers.containsKey("colortex0"), result.samplers.toString());
 	}
 
 	@Test

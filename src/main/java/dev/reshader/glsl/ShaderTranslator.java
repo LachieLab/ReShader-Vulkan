@@ -1342,7 +1342,8 @@ public final class ShaderTranslator {
 	private String bindingOf(String name) {
 		switch (name) {
 			case "texture", "gtexture", "tex" -> {
-				return this.options.hasHostTextures ? this.options.adapter.albedoSampler() : "rs_white";
+				// Where nothing of the world is drawn, the first texture is the first colour buffer.
+				return this.options.hasHostTextures ? this.options.adapter.albedoSampler() : "colortex0";
 			}
 			case "lightmap" -> {
 				return this.options.hasHostTextures ? this.options.adapter.lightmapSampler() : "rs_white";
