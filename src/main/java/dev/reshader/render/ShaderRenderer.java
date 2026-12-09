@@ -12,6 +12,7 @@ import dev.reshader.dev.DevHarness;
 import dev.reshader.mixin.ItemStackRenderStateAccessor;
 import dev.reshader.mixin.LayerRenderStateAccessor;
 import dev.reshader.pack.IdMap;
+import dev.reshader.pack.PackDirectives;
 import dev.reshader.pack.ShaderPack;
 import dev.reshader.terrain.BlockIds;
 import dev.reshader.terrain.TerrainFormat;
@@ -30,6 +31,7 @@ import java.nio.file.Path;
 import java.util.List;
 import java.util.Optional;
 import java.util.OptionalDouble;
+import java.util.Set;
 
 /**
  * Entry points called from the mixins. Tracks where in the frame the game is and redirects
@@ -96,9 +98,21 @@ public final class ShaderRenderer {
 		pack = newPack;
 		failed = false;
 		failure = null;
+		if (newPack != null && !newPack.missingFeatures().isEmpty()) {
+			// The pack says itself that it cannot do without these; drawing it anyway shows something broken.
+			failed = true;
+			failure = "it needs " + inWords(newPack.missingFeatures()) + ", which the game's Vulkan renderer does not offer";
+			ReShader.LOGGER.warn("Shader pack {} is not used: {}", newPack.name(), failure);
+		}
 		loadIds(newPack);
-		flatBlockShading = newPack != null && !newPack.directives().flag("oldLighting", false);
-		TerrainFormat.request(newPack != null);
+		flatBlockShading = isEnabled() && !newPack.directives().flag("oldLighting", false);
+		TerrainFormat.request(isEnabled());
+	}
+
+	private static String inWords(Set<String> features) {
+		List<String> names = features.stream().map(PackDirectives::describeFeature).sorted().toList();
+		if (names.size() == 1) return names.get(0);
+		return String.join(", ", names.subList(0, names.size() - 1)) + " and " + names.get(names.size() - 1);
 	}
 
 	/** Why the current pack was switched off, or null while it works (or none is loaded). */

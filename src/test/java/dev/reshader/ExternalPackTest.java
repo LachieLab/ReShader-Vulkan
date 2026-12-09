@@ -29,6 +29,12 @@ class ExternalPackTest {
 			Path path = Path.of(entry);
 			if (!Files.exists(path)) continue;
 
+			java.util.Set<String> missing = PackCompileHarness.missingFeatures(path);
+			if (!missing.isEmpty()) {
+				report.append(label(path)).append(": not used, it requires ").append(new java.util.TreeSet<>(missing)).append('\n');
+				continue;
+			}
+
 			for (String dimension : new String[]{"minecraft:overworld", "minecraft:the_nether", "minecraft:the_end"}) {
 				List<String> compiled = new ArrayList<>();
 				List<PackCompileHarness.Failure> failures = PackCompileHarness.compileAll(path, dimension, Map.of(), compiled);

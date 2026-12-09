@@ -9,6 +9,7 @@ import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.gui.components.Button;
 import net.minecraft.client.gui.components.ObjectSelectionList;
+import net.minecraft.client.gui.components.MultiLineTextWidget;
 import net.minecraft.client.gui.components.StringWidget;
 import net.minecraft.client.gui.layouts.HeaderAndFooterLayout;
 import net.minecraft.client.gui.layouts.LinearLayout;
@@ -27,12 +28,13 @@ import java.util.stream.Stream;
 
 /** Lists the installed shader packs; picks one, turns shaders on and off, opens a pack's settings. */
 public final class ShaderPackScreen extends Screen {
+	private static final int HEADER_HEIGHT = 44;
 	private static final int FOOTER_HEIGHT = 60;
 
 	private final Screen parent;
-	private final HeaderAndFooterLayout layout = new HeaderAndFooterLayout(this, 44, FOOTER_HEIGHT);
+	private final HeaderAndFooterLayout layout = new HeaderAndFooterLayout(this, HEADER_HEIGHT, FOOTER_HEIGHT);
 	private PackList list;
-	private StringWidget status;
+	private MultiLineTextWidget status;
 	private Button toggleButton;
 	private Button settingsButton;
 	private Button applyButton;
@@ -54,7 +56,7 @@ public final class ShaderPackScreen extends Screen {
 		LinearLayout header = this.layout.addToHeader(LinearLayout.vertical().spacing(4));
 		header.defaultCellSetting().alignHorizontallyCenter();
 		header.addChild(new StringWidget(this.title, this.font));
-		this.status = header.addChild(new StringWidget(this.width - 40, 9, Component.empty(), this.font));
+		this.status = header.addChild(new MultiLineTextWidget(Component.empty(), this.font).setMaxRows(3).setCentered(true));
 
 		this.list = this.layout.addToContents(new PackList(this.minecraft));
 
@@ -82,6 +84,9 @@ public final class ShaderPackScreen extends Screen {
 
 	@Override
 	protected void repositionElements() {
+		// A long reason for a pack being switched off runs over several lines, and the header grows with it.
+		this.status.setMaxWidth(this.width - 40);
+		this.layout.setHeaderHeight(Math.max(HEADER_HEIGHT, HEADER_HEIGHT - 9 + this.status.getHeight()));
 		this.layout.arrangeElements();
 		if (this.list != null) this.list.updateSize(this.width, this.layout);
 	}
@@ -128,7 +133,10 @@ public final class ShaderPackScreen extends Screen {
 		} else {
 			text = Component.translatable("options.reshader.status.active", this.selected).withStyle(ChatFormatting.GREEN);
 		}
-		this.status.setMessage(text);
+		if (!text.equals(this.status.getMessage())) {
+			this.status.setMessage(text);
+			this.repositionElements();
+		}
 	}
 
 	private void select(String pack) {

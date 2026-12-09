@@ -11,6 +11,9 @@ import com.google.gson.JsonParser;
 import dev.reshader.ReShader;
 import dev.reshader.pack.ShaderPack;
 import dev.reshader.pack.TextureDirective;
+import net.minecraft.client.Minecraft;
+import net.minecraft.client.renderer.texture.AbstractTexture;
+import net.minecraft.resources.Identifier;
 import org.lwjgl.system.MemoryUtil;
 
 import java.io.ByteArrayInputStream;
@@ -30,12 +33,20 @@ public final class DefaultTextures implements AutoCloseable {
 	private final Map<String, PackTexture> packTextures = new HashMap<>();
 
 	/**
-	 * A texture a pack brings along. One of three dimensions is held as an atlas of its slices (see
-	 * {@link RawPixels#atlas}); {@code depth} is zero for any other.
+	 * A texture a pack brings along, or one of the game's that it names. One of three dimensions is held as an
+	 * atlas of its slices (see {@link RawPixels#atlas}); {@code depth} is zero for any other.
+	 *
+	 * @param view the pack's own texture, or null for one of the game's
+	 * @param game the name of the game's texture, or null for one of the pack's
 	 */
-	public record PackTexture(GpuTextureView view, int width, int height, int depth, boolean blur, boolean clamp) {
+	public record PackTexture(GpuTextureView view, Identifier game, int width, int height, int depth, boolean blur, boolean clamp) {
 		public boolean volume() {
 			return this.depth > 0;
+		}
+
+		/** The game's texture as it is now: resource packs replace it under the same name. */
+		public AbstractTexture gameTexture() {
+			return this.game == null ? null : Minecraft.getInstance().getTextureManager().getTexture(this.game);
 		}
 	}
 
@@ -114,8 +125,14 @@ public final class DefaultTextures implements AutoCloseable {
 		try {
 			TextureDirective parsed = TextureDirective.parse(key);
 			if (parsed == null) throw new IllegalArgumentException("its description is not understood: " + key);
-			byte[] bytes = pack.source().readBytes(path);
-			if (bytes != null) {
+			Identifier game = path.contains(":") ? Identifier.tryParse(path) : null;
+			byte[] bytes = game != null ? null : pack.source().readBytes(path);
+			if (game != null) {
+				// Asked for by name, as "minecraft:textures/environment/clouds.png". Asking the game for it here loads
+				// it if need be; from then on it is only looked up.
+				GpuTexture texture = Minecraft.getInstance().getTextureManager().getTexture(game).getTexture();
+				loaded = new PackTexture(null, game, texture.getWidth(0), texture.getHeight(0), 0, false, false);
+			} else if (bytes != null) {
 				// As the pack format has it: plain pixel data is filtered and clamped unless said otherwise, images are neither.
 				boolean blur = parsed.raw();
 				boolean clamp = parsed.raw();
@@ -135,7 +152,7 @@ public final class DefaultTextures implements AutoCloseable {
 					boolean volume = parsed.dimensions() == 3;
 					if (volume) image = RawPixels.atlas(image, parsed.width(), parsed.height(), parsed.depth(), clamp);
 					GpuTextureView view = this.upload("ReShader " + path, image);
-					loaded = new PackTexture(view, parsed.width(), parsed.height(), volume ? parsed.depth() : 0, blur, clamp);
+					loaded = new PackTexture(view, null, parsed.width(), parsed.height(), volume ? parsed.depth() : 0, blur, clamp);
 				} else {
 					try (NativeImage image = NativeImage.read(new ByteArrayInputStream(bytes))) {
 						GpuDevice device = RenderSystem.getDevice();
@@ -144,7 +161,7 @@ public final class DefaultTextures implements AutoCloseable {
 						GpuTextureView view = device.createTextureView(texture);
 						this.resources.add(view::close);
 						this.resources.add(texture::close);
-						loaded = new PackTexture(view, image.getWidth(), image.getHeight(), 0, blur, clamp);
+						loaded = new PackTexture(view, null, image.getWidth(), image.getHeight(), 0, blur, clamp);
 					}
 				}
 			}

@@ -41,6 +41,7 @@ import dev.reshader.uniform.BuiltinUniforms;
 import dev.reshader.uniform.CustomUniforms;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.renderer.GameRenderer;
+import net.minecraft.client.renderer.texture.AbstractTexture;
 import net.minecraft.client.renderer.ShaderDefines;
 import net.minecraft.client.renderer.culling.Frustum;
 import net.minecraft.resources.Identifier;
@@ -1446,6 +1447,13 @@ public final class WorldPipeline implements AutoCloseable {
 		}
 		DefaultTextures.PackTexture custom = this.packTexture(stage, name, false);
 		if (custom != null && !drawn) {
+			AbstractTexture game = custom.gameTexture();
+			if (game != null) {
+				// one of the game's own textures, read the way the game reads it
+				GpuSampler own = game.getSampler();
+				pass.setUniform(name, game.getTextureView(), own != null ? own : RenderSystem.getSamplerCache().getRepeat(FilterMode.NEAREST));
+				return;
+			}
 			FilterMode filter = custom.blur() ? FilterMode.LINEAR : FilterMode.NEAREST;
 			pass.setUniform(name, custom.view(), custom.clamp() ? RenderSystem.getSamplerCache().getClampToEdge(filter) : RenderSystem.getSamplerCache().getRepeat(filter));
 			return;

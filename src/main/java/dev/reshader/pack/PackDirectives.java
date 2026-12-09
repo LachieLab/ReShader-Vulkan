@@ -12,7 +12,8 @@ import java.util.Set;
  */
 public final class PackDirectives {
 	/** Optional pack-format features ReShader implements; packs enable code paths based on them. */
-	public static final Set<String> SUPPORTED_FEATURES = Set.of("ENTITY_TRANSLUCENT");
+	/** The optional parts of the pack format that ReShader has; a pack is told of those it lists. */
+	public static final Set<String> SUPPORTED_FEATURES = Set.of("ENTITY_TRANSLUCENT", "PER_BUFFER_BLENDING", "REVERSED_CULLING", "BLOCK_EMISSION_ATTRIBUTE");
 
 	/** {@code blend.<program>[.<buffer>]}: null factors mean blending is off. */
 	public record Blend(String srcColor, String dstColor, String srcAlpha, String dstAlpha) {
@@ -143,6 +144,21 @@ public final class PackDirectives {
 			}
 		}
 		return missing;
+	}
+
+	/** Names a feature of the pack format in plain words. */
+	public static String describeFeature(String feature) {
+		return switch (feature) {
+			case "COMPUTE_SHADERS" -> "compute shaders";
+			case "CUSTOM_IMAGES" -> "custom images";
+			case "SSBO" -> "shader storage buffers";
+			case "TESSELLATION_SHADERS" -> "tessellation shaders";
+			case "SEPARATE_HARDWARE_SAMPLERS" -> "separate hardware shadow samplers";
+			case "HIGHER_SHADOWCOLOR" -> "more than two shadow colour buffers";
+			case "FADE_VARIABLE" -> "the chunk fade variable";
+			case "CAN_DISABLE_WEATHER" -> "switching the weather off";
+			default -> feature.toLowerCase(Locale.ROOT).replace('_', ' ');
+		};
 	}
 
 	public boolean flag(String key, boolean fallback) {

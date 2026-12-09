@@ -43,22 +43,37 @@ Pumice is an ordinary pack in the Iris/OptiFine format and holds no code from ot
 
 ## Pack compatibility
 
-Checked so far: Complementary Reimagined r5.10, BSL v10.1, MakeUp UltraFast 9.6, Sildur's
-Vibrant 2.0 and Super Duper Vanilla 1.3.9, as well as the bundled Pumice. Every program of these
-packs translates and compiles for all three dimensions, and each pack draws the Overworld in a
-test instance. Other packs in the format are expected to work to the degree they stay within
-what is supported:
+Checked so far, besides the bundled Pumice: Complementary Reimagined r5.10, Complementary
+Unbound, BSL, MakeUp UltraFast, Sildur's Vibrant, Super Duper Vanilla, Photon, Bliss, Kappa,
+Nostalgia, Solas, Mellow, Insanity, Potato and Vanilla Plus. Every program of these packs
+translates and compiles for all three dimensions, and each pack draws the Overworld in a test
+instance. Other packs in the format are expected to work to the degree they stay within what is
+supported:
 
-- gbuffers, shadow, prepare, deferred, composite and final programs, per dimension
-  (`dimension.properties` or the `world0`/`world-1`/`world1` folders);
+- gbuffers, shadow, shadowcomp, begin, prepare, deferred, composite and final programs, per
+  dimension (`dimension.properties` or the `world0`/`world-1`/`world1` folders);
 - pack settings, profiles and screens, `shaders.properties` with its conditions, custom
-  uniforms and custom textures, `block.properties`, `item.properties` and `entity.properties`;
-- colour buffers in the formats packs ask for, with mip levels where a program enables them.
+  uniforms, `block.properties`, `item.properties` and `entity.properties`;
+- custom textures: images, plain pixel data, textures of three dimensions (kept as an atlas of
+  their slices, since the renderer has none) and the game's own textures by name;
+- colour buffers in the formats and sizes packs ask for (`size.buffer`, `scale`, `flip`), with
+  mip levels where a program enables them. A pass of the renderer takes eight colour buffers;
+  packs that write to more get a set for the sky, one for the world and one for the hands;
+- the hands drawn where packs expect them: ahead of the deferred programs, or after everything
+  else for a hand that holds a see-through block.
 
-Not there yet: compute shaders and images, geometry and tessellation shaders, `shadowcomp`,
-`begin` and `setup` programs, and buffers of other sizes than the screen. A pack that needs one
-of these loads with that part missing; what cannot be compiled falls back to the game's own
-shader and is reported in the log.
+The game's Vulkan renderer has no compute shaders, images, storage buffers, geometry shaders or
+tessellation shaders, so neither has ReShader:
+
+- A pack that says it cannot do without one of these (`iris.features.required`) is not used,
+  and the shader pack screen says what it needs.
+- A pack setting that does nothing but switch compute programs on stays off and is shown as
+  unavailable in the pack's settings: Photon's coloured lights, for one.
+- Anything else that cannot be compiled falls back to the game's own shader and is reported in
+  the log. `setup` programs are not run.
+
+Some packs build parts of the picture up over several frames (clouds, exposure); those take a
+moment to settle after a pack is loaded.
 
 `./gradlew test -PreshaderTestPacks=<pack>[:<pack>...]` translates and compiles every program of
 the packs given, without starting the game.

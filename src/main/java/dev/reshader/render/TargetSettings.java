@@ -56,6 +56,8 @@ public final class TargetSettings {
 		for (int i = 0; i < COUNT; i++) {
 			PackDirectives.BufferSize size = directives.bufferSize("colortex" + i);
 			if (size == null && i < LEGACY.length) size = directives.bufferSize(LEGACY[i]);
+			// The size of the view, given as such, is no size of its own.
+			if (size != null && size.relative() && size.width() == 1.0f && size.height() == 1.0f) size = null;
 			this.size[i] = size;
 		}
 	}

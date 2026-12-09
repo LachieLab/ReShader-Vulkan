@@ -90,14 +90,23 @@ public final class PackCompileHarness {
 		return new HostAdapter(c);
 	}
 
+	private static PackSource sourceOf(Path packPath) throws Exception {
+		return Files.isDirectory(packPath.resolve("shaders")) || !Files.isDirectory(packPath)
+			? PackSource.open(packPath)
+			: PackSource.ofShadersDirectory(packPath.getFileName().toString(), packPath);
+	}
+
+	/** The features a pack says it cannot do without and ReShader does not have; such a pack is not used at all. */
+	public static Set<String> missingFeatures(Path packPath) throws Exception {
+		try (ShaderPack pack = ShaderPack.open(sourceOf(packPath), Map.of(), defines())) {
+			return pack.missingFeatures();
+		}
+	}
+
 	public static List<Failure> compileAll(Path packPath, String dimension, Map<String, String> options, List<String> compiled) throws Exception {
 		List<Failure> failures = new ArrayList<>();
 
-		PackSource source = Files.isDirectory(packPath.resolve("shaders")) || !Files.isDirectory(packPath)
-			? PackSource.open(packPath)
-			: PackSource.ofShadersDirectory(packPath.getFileName().toString(), packPath);
-
-		try (ShaderPack pack = ShaderPack.open(source, options, defines())) {
+		try (ShaderPack pack = ShaderPack.open(sourceOf(packPath), options, defines())) {
 			List<String> names = new ArrayList<>();
 			for (String base : FULLSCREEN) {
 				names.add(base);
