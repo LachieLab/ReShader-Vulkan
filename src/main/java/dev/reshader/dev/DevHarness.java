@@ -123,10 +123,11 @@ public final class DevHarness {
 
 		String view = views[index].trim();
 		if (view.startsWith("gui:")) {
-			// A screen to look at: "gui:packs", "gui:options[:<page>]", "gui:video" or "gui:sodium".
+			// A screen to look at: "gui:packs", "gui:options[:<page>]", "gui:video" or "gui:sodium[:<GUI scale>]".
 			if (phase == 0) {
 				guiView = true;
 				openScreen(client, view.substring(4));
+				ReShader.LOGGER.info("Dev harness opened {}", view);
 			} else if (phase == perView - 1) {
 				// Between frames the main target still holds the last one, screen included.
 				String name = String.format("dev_%02d_%s.png", index, view.replace(':', '_'));
@@ -182,7 +183,12 @@ public final class DevHarness {
 				client.gui.setScreen(new PackOptionsScreen(null, options, page, null));
 			} else if (what.equals("video")) {
 				client.gui.setScreen(new VideoSettingsScreen(null, client, client.options));
-			} else if (what.equals("sodium")) {
+			} else if (what.startsWith("sodium")) {
+				// "gui:sodium:<n>" shows it at GUI scale n, to fit more of the list of mods.
+				if (what.contains(":")) {
+					client.options.guiScale().set(Integer.parseInt(what.substring(what.indexOf(':') + 1)));
+					client.resizeGui();
+				}
 				Class<?> screen = Class.forName("net.caffeinemc.mods.sodium.client.gui.VideoSettingsScreen");
 				client.gui.setScreen((Screen) screen.getMethod("createScreen", Screen.class).invoke(null, (Screen) null));
 			}

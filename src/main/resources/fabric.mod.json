@@ -8,6 +8,7 @@
 		"Lachie"
 	],
 	"license": "LGPL-3.0-only",
+	"icon": "assets/reshader/icon.png",
 	"environment": "client",
 	"entrypoints": {
 		"client": [
