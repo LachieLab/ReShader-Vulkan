@@ -3,13 +3,18 @@
 	"package": "dev.reshader.mixin",
 	"compatibilityLevel": "JAVA_25",
 	"client": [
-		"FrontendCommandEncoderMixin",
+		"BufferBuilderMixin",
+    "ChunkSectionLayerMixin",
+    "FrontendCommandEncoderMixin",
 		"FrontendGpuDeviceMixin",
 		"FrontendRenderPassMixin",
 		"FrontendRenderPipelineMixin",
 		"GameRendererMixin",
-		"LevelRendererMixin",
-		"RenderPipelineInvoker"
+		"LevelExtractorMixin",
+    "LevelRendererMixin",
+		"RenderPipelineInvoker",
+    "SectionCompilerMixin",
+    "SectionRenderDispatcherMixin"
 	],
 	"injectors": {
 		"defaultRequire": 1

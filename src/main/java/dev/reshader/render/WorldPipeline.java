@@ -6,6 +6,8 @@ import com.mojang.renderpearl.api.commands.CommandEncoder;
 import com.mojang.renderpearl.api.commands.RenderPass;
 import com.mojang.renderpearl.api.commands.RenderPassDescriptor;
 import com.mojang.renderpearl.api.pipeline.BindGroupLayout;
+import com.mojang.renderpearl.api.pipeline.BlendFactor;
+import com.mojang.renderpearl.api.pipeline.BlendFunction;
 import com.mojang.renderpearl.api.pipeline.ColorTargetState;
 import com.mojang.renderpearl.api.pipeline.CompiledRenderPipeline;
 import com.mojang.renderpearl.api.pipeline.PolygonMode;
@@ -25,9 +27,12 @@ import dev.reshader.glsl.adapter.FullscreenAdapter;
 import dev.reshader.glsl.adapter.HostAdapter;
 import dev.reshader.mixin.RenderPipelineInvoker;
 import dev.reshader.pack.ProgramSource;
+import dev.reshader.pack.PackDirectives;
 import dev.reshader.pack.PropertiesFile;
 import dev.reshader.pack.ShaderPack;
+import com.mojang.blaze3d.vertex.DefaultVertexFormat;
 import com.mojang.renderpearl.api.buffers.GpuBuffer;
+import dev.reshader.terrain.TerrainFormat;
 import dev.reshader.uniform.BuiltinUniforms;
 import java.nio.ByteBuffer;
 import org.lwjgl.system.MemoryUtil;
@@ -134,6 +139,7 @@ public final class WorldPipeline implements AutoCloseable {
 	public final int generation = nextGeneration++;
 
 	private final TargetSettings settings;
+	private final PackDirectives directives;
 	private final EnumMap<ProgramId, Optional<ProgramSource>> programs = new EnumMap<>(ProgramId.class);
 	/** colortex indices attached while geometry is drawn, ascending. */
 	private final int[] gbufferTargets;
@@ -166,6 +172,7 @@ public final class WorldPipeline implements AutoCloseable {
 		this.pack = pack;
 		this.dimensionFolder = dimensionFolder;
 		this.outputFormat = outputFormat;
+		this.directives = pack.directives();
 
 		// Load every program up front: the const directives of all of them decide the target formats.
 		Map<String, String> consts = new HashMap<>();
@@ -488,6 +495,7 @@ public final class WorldPipeline implements AutoCloseable {
 
 	private Variant createVariant(PipelineInfo info, Phase phase) {
 		RenderPipeline source = info.source;
+		if (this.hidden(source, phase)) return this.nullVariant(source.getPrimitiveTopology());
 		try {
 			ProgramMapping.Target target = ProgramMapping.classify(source, phase);
 			if (target != null) {
@@ -512,23 +520,63 @@ public final class WorldPipeline implements AutoCloseable {
 		return this.nullVariant(source.getPrimitiveTopology());
 	}
 
+	/** Parts of the game's own rendering the pack asked to remove. */
+	private boolean hidden(RenderPipeline source, Phase phase) {
+		String path = source.getLocation().getPath();
+		if (!source.getLocation().getNamespace().equals("minecraft")) return false;
+		if (path.equals("pipeline/clouds") || path.equals("pipeline/flat_clouds")) return !this.directives.vanillaClouds();
+		return false;
+	}
+
 	private static Set<String> layoutNames(RenderPipeline pipeline) {
 		Set<String> names = new HashSet<>();
 		for (BindGroupLayout.UniformDescription u : BindGroupLayout.flattenUniforms(pipeline.getBindGroupLayouts())) names.add(u.name());
 		return names;
 	}
 
+	/** Whether a pipeline draws chunk meshes (as opposed to other geometry in the block format). */
+	static boolean drawsChunks(RenderPipeline pipeline) {
+		List<VertexFormat> bindings = pipeline.getVertexFormatBindings();
+		if (bindings.isEmpty() || bindings.get(0) != DefaultVertexFormat.BLOCK) return false;
+		for (int i = 1; i < bindings.size(); i++) {
+			if (bindings.get(i) != null && bindings.get(i).contains("ChunkPosition")) return true;
+		}
+		return layoutNames(pipeline).contains("ChunkSection");
+	}
+
+	/** The vertex bindings of a pipeline, with chunk meshes in the format they are currently built in. */
 	private static VertexFormat[] vertexFormats(RenderPipeline pipeline) {
 		VertexFormat[] formats = new VertexFormat[16];
 		List<VertexFormat> bindings = pipeline.getVertexFormatBindings();
 		for (int i = 0; i < Math.min(16, bindings.size()); i++) formats[i] = bindings.get(i);
+		if (TerrainFormat.isActive() && drawsChunks(pipeline)) formats[0] = TerrainFormat.EXTENDED;
 		return formats;
+	}
+
+	/** The pipeline unchanged except for reading chunk meshes in the extended terrain format. */
+	static CompiledRenderPipeline withExtendedTerrain(PipelineInfo info) {
+		RenderPipeline source = info.source;
+		RenderPipeline pipeline = RenderPipelineInvoker.reshader$create(
+			pipelineId("terrain", source.getLocation().getPath()),
+			source.getShaders(),
+			source.getShaderDefines(),
+			source.getBindGroupLayouts(),
+			source.getColorTargetStates().toArray(new ColorTargetState[0]),
+			source.getDepthStencilState(),
+			source.getPolygonMode(),
+			source.isCull(),
+			vertexFormats(source),
+			source.getPrimitiveTopology(),
+			source.pushConstantSize(),
+			source.getSortKey()
+		);
+		return compile(pipeline, info.shaderSource);
 	}
 
 	private HostAdapter.Config adapterConfig(RenderPipeline source, Set<String> layout, int renderStage) {
 		HostAdapter.Config config = new HostAdapter.Config();
 		Set<String> elements = new HashSet<>();
-		for (VertexFormat format : source.getVertexFormatBindings()) {
+		for (VertexFormat format : vertexFormats(source)) {
 			if (format == null) continue;
 			for (VertexFormatElement element : format.getElements()) elements.add(element.name());
 		}
@@ -573,6 +621,12 @@ public final class WorldPipeline implements AutoCloseable {
 		options.hasHostTextures = true;
 		if (this.custom != null) options.customUniforms = this.custom.block();
 		if (source.getShaderDefines().values().containsKey("ALPHA_CUTOUT")) options.alphaTest = config.alphaTestRef;
+		PackDirectives.AlphaTest alphaTest = this.directives.alphaTest(program.name);
+		if (alphaTest != null) {
+			// The comparison is "alpha > reference" in all but exotic packs; other functions are treated the same.
+			options.alphaTest = alphaTest.enabled() ? Math.max(alphaTest.reference(), 1.0e-6f) : Float.NaN;
+			config.alphaTestRef = alphaTest.enabled() ? alphaTest.reference() : 0.0f;
+		}
 
 		String vertex = program.vertex() != null ? program.vertex() : DEFAULT_GEOMETRY_VERTEX;
 		ShaderTranslator.Result result = ShaderTranslator.translate(vertex, program.fragment(), options);
@@ -603,13 +657,22 @@ public final class WorldPipeline implements AutoCloseable {
 		List<ColorTargetState> sourceStates = source.getColorTargetStates();
 		ColorTargetState base = sourceStates.isEmpty() ? null : sourceStates.get(0);
 		ColorTargetState[] states = new ColorTargetState[this.gbufferTargets.length];
+		BlendFunction shared = this.sharedBlend(program.name, base);
 		for (int slot = 0; slot < states.length; slot++) {
 			GpuFormat format = this.settings.format[this.gbufferTargets[slot]];
 			if (base == null || !result.writtenLocations.contains(slot)) {
 				states[slot] = masked(format);
 			} else {
-				boolean blend = base.blendFunction().isPresent() && !TargetSettings.isInteger(format);
-				states[slot] = new ColorTargetState(blend ? base.blendFunction() : Optional.empty(), format, base.writeMask());
+				Optional<BlendFunction> blend = base.blendFunction();
+				PackDirectives.Blend override = this.directives.blend(program.name, "colortex" + this.gbufferTargets[slot]);
+				if (override != null) {
+					blend = toBlendFunction(override);
+					// The renderer supports one blend function per pipeline (plus "off" per target).
+					if (blend.isPresent() && shared != null && !shared.equals(blend.get())) blend = Optional.of(shared);
+				}
+				if (TargetSettings.isInteger(format)) blend = Optional.empty();
+				if (blend.isPresent() && shared == null) shared = blend.get();
+				states[slot] = new ColorTargetState(blend, format, base.writeMask());
 			}
 		}
 
@@ -635,6 +698,33 @@ public final class WorldPipeline implements AutoCloseable {
 			return null;
 		}
 		return new Variant(compiled, bindings, true);
+	}
+
+	private static Optional<BlendFunction> toBlendFunction(PackDirectives.Blend blend) {
+		if (!blend.enabled()) return Optional.empty();
+		try {
+			return Optional.of(new BlendFunction(
+				BlendFactor.valueOf(blend.srcColor()), BlendFactor.valueOf(blend.dstColor()),
+				BlendFactor.valueOf(blend.srcAlpha()), BlendFactor.valueOf(blend.dstAlpha())
+			));
+		} catch (IllegalArgumentException e) {
+			return Optional.empty();
+		}
+	}
+
+	/** The one blend function all blending targets of a program's pipeline use. */
+	private BlendFunction sharedBlend(String program, ColorTargetState base) {
+		PackDirectives.Blend programBlend = this.directives.blend(program, null);
+		if (programBlend != null && programBlend.enabled()) return toBlendFunction(programBlend).orElse(null);
+		for (int target : this.gbufferTargets) {
+			PackDirectives.Blend b = this.directives.blend(program, "colortex" + target);
+			if (b != null && b.enabled() && !b.equals(programBlend)) {
+				Optional<BlendFunction> f = toBlendFunction(b);
+				if (f.isPresent()) return f.get();
+			}
+		}
+		if (programBlend != null) return null;
+		return base == null ? null : base.blendFunction().orElse(null);
 	}
 
 	/** The host pipeline with its own shaders, drawing colour into colortex0 only. */

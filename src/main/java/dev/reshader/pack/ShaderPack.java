@@ -4,6 +4,7 @@ import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 
 /**
  * A loaded shader pack: file access, option values and program sources.
@@ -16,6 +17,8 @@ public final class ShaderPack implements AutoCloseable {
 	private final Map<String, String> fileCache = new HashMap<>();
 	private final Map<String, ProgramSource> programCache = new HashMap<>();
 	private PropertiesFile shaderProperties;
+	private PackDirectives directives;
+	private final Set<String> missingFeatures;
 	private boolean scannedAll;
 
 	/**
@@ -27,6 +30,22 @@ public final class ShaderPack implements AutoCloseable {
 		this.optionOverrides = optionOverrides;
 		this.options = new OptionScanner(optionOverrides);
 		this.defines = defines;
+
+		// Packs list the optional format features they can use; each available one becomes a macro
+		// that both the properties file and the programs may test.
+		PropertiesFile properties = PropertiesFile.parse(source.readText("shaders.properties"), this.propertyMacros());
+		for (String feature : PackDirectives.enabledFeatures(properties)) defines.put("IRIS_FEATURE_" + feature, "");
+		this.missingFeatures = PackDirectives.missingFeatures(properties);
+	}
+
+	/** Features the pack requires that ReShader does not provide. */
+	public Set<String> missingFeatures() {
+		return this.missingFeatures;
+	}
+
+	public PackDirectives directives() {
+		if (this.directives == null) this.directives = new PackDirectives(this.shaderProperties(), this.propertyMacros());
+		return this.directives;
 	}
 
 	public PackSource source() {
@@ -116,6 +135,10 @@ public final class ShaderPack implements AutoCloseable {
 	public ProgramSource program(String dimensionFolder, String name) {
 		String key = (dimensionFolder == null ? "" : dimensionFolder) + "/" + name;
 		if (this.programCache.containsKey(key)) return this.programCache.get(key);
+		if (!this.directives().programEnabled(dimensionFolder, name)) {
+			this.programCache.put(key, null);
+			return null;
+		}
 
 		ProgramSource result = null;
 		String[] folders = dimensionFolder == null || dimensionFolder.isEmpty() ? new String[]{""} : new String[]{dimensionFolder + "/", ""};

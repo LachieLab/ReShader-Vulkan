@@ -29,6 +29,6 @@ public class FrontendRenderPassMixin implements PassExt {
 	@ModifyVariable(method = "setPipeline", at = @At("HEAD"), argsOnly = true)
 	private CompiledRenderPipeline reshader$swapPipeline(CompiledRenderPipeline pipeline) {
 		PassContext context = this.reshader$context;
-		return context == null ? pipeline : ShaderRenderer.swapPipeline(context, (RenderPass) (Object) this, pipeline);
+		return context == null ? ShaderRenderer.swapUnmanaged(pipeline) : ShaderRenderer.swapPipeline(context, (RenderPass) (Object) this, pipeline);
 	}
 }

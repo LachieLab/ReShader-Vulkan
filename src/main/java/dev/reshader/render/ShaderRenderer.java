@@ -8,7 +8,10 @@ import com.mojang.renderpearl.api.pipeline.CompiledRenderPipeline;
 import com.mojang.renderpearl.api.textures.GpuTexture;
 import com.mojang.renderpearl.api.textures.GpuTextureView;
 import dev.reshader.ReShader;
+import dev.reshader.pack.IdMap;
 import dev.reshader.pack.ShaderPack;
+import dev.reshader.terrain.BlockIds;
+import dev.reshader.terrain.TerrainFormat;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.multiplayer.ClientLevel;
 import net.minecraft.client.renderer.GameRenderer;
@@ -77,6 +80,22 @@ public final class ShaderRenderer {
 		if (pack != null) pack.close();
 		pack = newPack;
 		failed = false;
+		loadIds(newPack);
+		TerrainFormat.request(newPack != null);
+	}
+
+	private static void loadIds(ShaderPack newPack) {
+		BlockIds.clear();
+		if (newPack == null) return;
+		try {
+			BlockIds.load(
+				IdMap.parse(newPack.properties("block.properties"), "block"),
+				IdMap.parse(newPack.properties("item.properties"), "item"),
+				IdMap.parse(newPack.properties("entity.properties"), "entity")
+			);
+		} catch (RuntimeException e) {
+			ReShader.LOGGER.warn("Could not read the pack's id maps", e);
+		}
 	}
 
 	private static void closeWorld() {
@@ -99,6 +118,7 @@ public final class ShaderRenderer {
 	private static void fail(String what, Throwable error) {
 		ReShader.LOGGER.error("Shader pack disabled: {}", what, error);
 		failed = true;
+		TerrainFormat.request(false);
 	}
 
 	static void dumpFailure(String name, String vertex, String fragment) {
@@ -203,6 +223,26 @@ public final class ShaderRenderer {
 		if (context == null) return;
 		pendingContext = null;
 		if (pass instanceof PassExt ext) ext.reshader$setContext(context);
+	}
+
+	/**
+	 * Pipelines bound outside the passes ReShader manages are used as they are, except that chunk
+	 * meshes in the extended format need a pipeline that knows their vertex layout.
+	 */
+	public static CompiledRenderPipeline swapUnmanaged(CompiledRenderPipeline pipeline) {
+		if (!TerrainFormat.isActive() || !(pipeline instanceof PipelineExt ext)) return pipeline;
+		PipelineInfo info = ext.reshader$info();
+		if (info == null) return pipeline;
+		if (info.chunks == 0) info.chunks = (byte) (WorldPipeline.drawsChunks(info.source) ? 1 : 2);
+		if (info.chunks != 1) return pipeline;
+
+		try {
+			if (info.extended == null) info.extended = WorldPipeline.withExtendedTerrain(info);
+			return info.extended != null ? info.extended : pipeline;
+		} catch (RuntimeException e) {
+			fail("could not rebuild pipeline " + info.source.getLocation(), e);
+			return pipeline;
+		}
 	}
 
 	public static CompiledRenderPipeline swapPipeline(PassContext context, RenderPass pass, CompiledRenderPipeline pipeline) {

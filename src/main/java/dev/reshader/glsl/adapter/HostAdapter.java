@@ -131,7 +131,7 @@ public final class HostAdapter implements VertexAdapter {
 			sb.append("layout(location = ").append(loc++).append(") in ivec3 ChunkPosition;\n");
 			sb.append("layout(location = ").append(loc++).append(") in float ChunkVisibility;\n");
 		}
-		if (this.has("rs_Entity")) sb.append("layout(location = ").append(loc++).append(") in ivec4 rs_Entity;\n");
+		if (this.has("rs_Entity")) sb.append("layout(location = ").append(loc++).append(") in ivec2 rs_Entity;\n");
 		if (this.has("rs_MidTexCoord")) sb.append("layout(location = ").append(loc++).append(") in vec2 rs_MidTexCoord;\n");
 		if (this.has("rs_Tangent")) sb.append("layout(location = ").append(loc++).append(") in vec4 rs_Tangent;\n");
 		if (this.has("rs_MidBlock")) sb.append("layout(location = ").append(loc++).append(") in vec4 rs_MidBlock;\n");
@@ -207,10 +207,11 @@ public final class HostAdapter implements VertexAdapter {
 			}
 		}
 
-		sb.append("\trs_mc_Entity = ").append(this.has("rs_Entity") ? "vec4(rs_Entity)" : "vec4(0.0)").append(";\n");
+		sb.append("\trs_mc_Entity = ").append(this.has("rs_Entity") ? "vec4(vec2(rs_Entity), 0.0, 1.0)" : "vec4(-1.0, 0.0, 0.0, 1.0)").append(";\n");
 		sb.append("\trs_mc_midTexCoord = ").append(this.has("rs_MidTexCoord") ? "vec4(rs_MidTexCoord, 0.0, 1.0)" : "rs_MultiTexCoord0").append(";\n");
 		sb.append("\trs_at_tangent = ").append(this.has("rs_Tangent") ? "rs_Tangent" : "vec4(1.0, 0.0, 0.0, 1.0)").append(";\n");
-		sb.append("\trs_at_midBlock = ").append(this.has("rs_MidBlock") ? "rs_MidBlock" : "vec4(0.0)").append(";\n");
+		// Stored as signed normalised bytes; packs expect 1/64 blocks in xyz and the light level in w.
+		sb.append("\trs_at_midBlock = ").append(this.has("rs_MidBlock") ? "rs_MidBlock * 127.0" : "vec4(0.0)").append(";\n");
 		return sb.toString();
 	}
 

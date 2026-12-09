@@ -1,5 +1,6 @@
 package dev.reshader.render;
 
+import com.mojang.renderpearl.api.pipeline.CompiledRenderPipeline;
 import com.mojang.renderpearl.api.pipeline.RenderPipeline;
 import com.mojang.renderpearl.api.pipeline.ShaderSource;
 
@@ -14,6 +15,11 @@ public final class PipelineInfo {
 	/** Variants of this pipeline, indexed by {@link Phase}; valid for {@link #generation} only. */
 	Variant[] variants;
 	int generation = -1;
+
+	/** The same pipeline for chunk meshes in the extended terrain format, once needed. */
+	CompiledRenderPipeline extended;
+	/** Whether the pipeline draws chunk meshes: 0 unknown, 1 yes, 2 no. */
+	byte chunks;
 
 	public PipelineInfo(RenderPipeline source, ShaderSource shaderSource) {
 		this.source = source;
