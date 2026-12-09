@@ -694,15 +694,22 @@ public final class Preprocessor {
 
 	// ------------------------------------------------------------------ #if expressions
 
+	/**
+	 * Whether the condition of an {@code #if} holds. Packs are not always careful with these: a
+	 * name that stands for nothing where a number belongs, a parenthesis left open. The loaders
+	 * packs are written for read on regardless, with nought for whatever is missing or makes no
+	 * sense, and so there are packs that only work when read like that.
+	 */
 	private boolean condition(String line, int at) {
-		ArrayList<PTok> toks = tokenize(line, at);
-		if (toks.isEmpty()) throw this.error("#if without an expression");
-
-		this.expr = this.expand(new ArrayDeque<>(toks), false, true);
-		this.exprPos = 0;
-		long value = this.binary(0);
-		this.expr = null;
-		return value != 0;
+		try {
+			this.expr = this.expand(new ArrayDeque<>(tokenize(line, at)), false, true);
+			this.exprPos = 0;
+			return this.binary(0) != 0;
+		} catch (TranslateException e) {
+			return false;
+		} finally {
+			this.expr = null;
+		}
 	}
 
 	private PTok peek() {
@@ -773,7 +780,8 @@ public final class Preprocessor {
 
 	private long unary() {
 		PTok t = this.peek();
-		if (t == null) throw this.error("#if: the expression is incomplete");
+		// Nothing where a value belongs: a macro that stands for nothing, as a rule.
+		if (t == null) return 0;
 		this.exprPos++;
 
 		if (t.type == NUMBER) return this.number(t.text);
@@ -788,12 +796,12 @@ public final class Preprocessor {
 				next = this.peek();
 			}
 
-			if (next == null || next.type != IDENT) throw this.error("#if: 'defined' without a name");
+			if (next == null || next.type != IDENT) return 0;
 			this.exprPos++;
 
 			if (parenthesis) {
 				PTok close = this.peek();
-				if (close == null || !close.is(")")) throw this.error("#if: ')' expected");
+				if (close == null || !close.is(")")) return 0;
 				this.exprPos++;
 			}
 
@@ -813,7 +821,7 @@ public final class Preprocessor {
 				case "(": {
 					long value = this.binary(0);
 					PTok close = this.peek();
-					if (close == null || !close.is(")")) throw this.error("#if: ')' expected");
+					if (close == null || !close.is(")")) return 0;
 					this.exprPos++;
 					return value;
 				}
@@ -822,7 +830,9 @@ public final class Preprocessor {
 			}
 		}
 
-		throw this.error("#if: unexpected '" + t.text + "'");
+		// Not a value; what follows may still be an operator to go on with.
+		this.exprPos--;
+		return 0;
 	}
 
 	private long number(String text) {

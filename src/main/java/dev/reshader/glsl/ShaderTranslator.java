@@ -6,7 +6,9 @@ import dev.reshader.uniform.UniformBlock;
 
 import java.util.ArrayList;
 import java.util.HashMap;
+import java.util.Collections;
 import java.util.HashSet;
+import java.util.IdentityHashMap;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
@@ -143,6 +145,10 @@ public final class ShaderTranslator {
 		final Map<String, String> samplerDecls = new LinkedHashMap<>(); // binding -> type
 		final Map<String, String> samplerRenames = new HashMap<>(); // pack name -> binding
 		final Set<String> shadowSamplers = new HashSet<>();
+		/** The names of function parameters that are comparing samplers, each as the token it is declared by. */
+		final Set<Tok> shadowParameters = Collections.newSetFromMap(new IdentityHashMap<>());
+		/** Functions written once for a comparing sampler and once for a plain one: which parameter is that sampler. */
+		final Map<String, Integer> comparingOverloads = new HashMap<>();
 		/** Uniforms the pack declares as samplers of three dimensions, by the pack's name for them. */
 		final Set<String> volumeUniforms = new LinkedHashSet<>();
 		final Set<String> frameVisible = new LinkedHashSet<>();
@@ -204,6 +210,15 @@ public final class ShaderTranslator {
 		"textureProj", "rs_shadowTextureProj",
 		"textureGather", "rs_shadowTextureGather"
 	);
+
+	/** Sampling functions taking a texel offset, with the position of that argument. */
+	private static final Map<String, Integer> OFFSET_ARGUMENTS = Map.of(
+		"textureOffset", 2,
+		"textureLodOffset", 3,
+		"texelFetchOffset", 3
+	);
+
+	private static final Set<String> OFFSET_CONSTRUCTORS = Set.of("int", "ivec2", "ivec3", "ivec4");
 
 	private static final Map<String, String> VERTEX_BUILTINS = Map.ofEntries(
 		Map.entry("gl_Vertex", "rs_Vertex"),
@@ -454,7 +469,8 @@ public final class ShaderTranslator {
 		toks = emulateVolumes(st, toks);
 		emulateLines(st, toks);
 		st.items = GlobalParser.split(toks);
-		renameRedefinedBuiltins(st.items, toks);
+		separateComparingOverloads(st);
+		renameRedefinedBuiltins(st.items, toks, st.version);
 
 		for (GlobalParser.Item item : st.items) {
 			if (item.kind == GlobalParser.Kind.DECLARATION && item.decl == null) analyseStruct(st, item);
@@ -541,14 +557,27 @@ public final class ShaderTranslator {
 	private void renameTypes(StageState st, List<Tok> toks) {
 		boolean legacy = st.version < 400;
 		int n = toks.size();
+		int braces = 0;
+		int parens = 0;
 
 		for (int i = 0; i < n; i++) {
 			Tok t = toks.get(i);
-			if (!t.isIdent()) continue;
+			if (!t.isIdent()) {
+				if (t.is("{")) braces++;
+				else if (t.is("}")) braces--;
+				else if (t.is("(")) parens++;
+				else if (t.is(")")) parens--;
+				continue;
+			}
 
 			if (t.is("sampler2DShadow")) {
 				t.text = "sampler2D";
 				Tok next = nextSolid(toks, i);
+				if (braces == 0 && parens > 0) {
+					// A parameter: the name means this within its function only.
+					if (next != null && next.isIdent()) st.shadowParameters.add(next);
+					continue;
+				}
 				if (next != null && next.isIdent()) st.shadowSamplers.add(next.text);
 				// "uniform sampler2DShadow a, b;"
 				int j = i + 1;
@@ -894,12 +923,22 @@ public final class ShaderTranslator {
 	 * it in an older GLSL version, or to change what it does. Their own one then stands for the name
 	 * throughout; here it needs a name of its own for that.
 	 */
-	private static void renameRedefinedBuiltins(List<GlobalParser.Item> items, List<Tok> toks) {
+	private static void renameRedefinedBuiltins(List<GlobalParser.Item> items, List<Tok> toks, int version) {
 		Set<String> redefined = null;
 
 		for (GlobalParser.Item item : items) {
 			if (item.kind != GlobalParser.Kind.FUNCTION || item.functionName == null) continue;
 			String name = item.functionName;
+
+			// A function the language only got later, written out by a pack in an older version: no
+			// other function goes by that name there. In a version that has it, a pack's own with as
+			// many parameters replaces it.
+			int[] later = LATER_BUILTINS.get(name);
+			if (later != null && (version < later[0] || parameterCount(item.toks) == later[1])) {
+				if (redefined == null) redefined = new HashSet<>();
+				redefined.add(name);
+				continue;
+			}
 			if (!BUILTIN_1.contains(name) && !BUILTIN_2.contains(name) && !BUILTIN_3.contains(name) && !BUILTIN_MATRIX.contains(name)
 				&& !name.equals("cross") && !name.equals("refract")) {
 				continue;
@@ -916,6 +955,107 @@ public final class ShaderTranslator {
 		for (Tok t : toks) {
 			if (t.isIdent() && redefined.contains(t.text)) t.text = "rs_fn_" + t.text;
 		}
+	}
+
+	/** What the name of a function ends in that was written for a comparing sampler, next to one for a plain sampler. */
+	private static final String COMPARED = "_rs_compared";
+
+	/**
+	 * Packs write a function once for a comparing sampler and once for a plain one. Here both are
+	 * samplers of the same kind, so the function for comparing gets a name of its own - and so do,
+	 * later on, the calls that hand it a comparing sampler.
+	 */
+	private static void separateComparingOverloads(StageState st) {
+		if (st.shadowParameters.isEmpty()) return;
+
+		Map<String, List<GlobalParser.Item>> byName = new HashMap<>();
+		for (GlobalParser.Item item : st.items) {
+			if (item.kind == GlobalParser.Kind.FUNCTION && item.functionName != null) {
+				byName.computeIfAbsent(item.functionName, name -> new ArrayList<>()).add(item);
+			}
+		}
+
+		for (Map.Entry<String, List<GlobalParser.Item>> group : byName.entrySet()) {
+			if (group.getValue().size() < 2) continue;
+			for (GlobalParser.Item compared : group.getValue()) {
+				int parameter = comparingParameter(st, compared.toks);
+				List<String> types = parameter < 0 ? null : parameterTypes(compared.toks);
+				if (types == null) continue;
+
+				for (GlobalParser.Item plain : group.getValue()) {
+					if (plain == compared || comparingParameter(st, plain.toks) >= 0 || !types.equals(parameterTypes(plain.toks))) continue;
+					for (int i = 0; i < compared.toks.size(); i++) {
+						Tok t = compared.toks.get(i);
+						if (!t.isIdent() || !t.is(group.getKey())) continue;
+						t.text = group.getKey() + COMPARED;
+						break;
+					}
+					compared.functionName = group.getKey() + COMPARED;
+					st.comparingOverloads.put(group.getKey(), parameter);
+					break;
+				}
+			}
+		}
+	}
+
+	/** Which parameter of a function is a comparing sampler, or -1. */
+	private static int comparingParameter(StageState st, List<Tok> function) {
+		int i = 0;
+		int n = function.size();
+		while (i < n && !function.get(i).is("(")) i++;
+		int index = 0;
+		for (i++; i < n; i++) {
+			Tok t = function.get(i);
+			if (t.is(")")) break;
+			if (t.is(",")) index++;
+			else if (st.shadowParameters.contains(t)) return index;
+		}
+		return -1;
+	}
+
+	/** Functions that came into the language late: the version they came with, and how many parameters they take. */
+	private static final Map<String, int[]> LATER_BUILTINS = Map.ofEntries(
+		Map.entry("floatBitsToInt", new int[]{330, 1}), Map.entry("floatBitsToUint", new int[]{330, 1}),
+		Map.entry("intBitsToFloat", new int[]{330, 1}), Map.entry("uintBitsToFloat", new int[]{330, 1}),
+		Map.entry("packUnorm2x16", new int[]{400, 1}), Map.entry("unpackUnorm2x16", new int[]{400, 1}),
+		Map.entry("packUnorm4x8", new int[]{400, 1}), Map.entry("unpackUnorm4x8", new int[]{400, 1}),
+		Map.entry("packSnorm4x8", new int[]{400, 1}), Map.entry("unpackSnorm4x8", new int[]{400, 1}),
+		Map.entry("packSnorm2x16", new int[]{420, 1}), Map.entry("unpackSnorm2x16", new int[]{420, 1}),
+		Map.entry("packHalf2x16", new int[]{420, 1}), Map.entry("unpackHalf2x16", new int[]{420, 1}),
+		Map.entry("bitCount", new int[]{400, 1}), Map.entry("findLSB", new int[]{400, 1}), Map.entry("findMSB", new int[]{400, 1}),
+		Map.entry("bitfieldReverse", new int[]{400, 1}), Map.entry("bitfieldExtract", new int[]{400, 3}),
+		Map.entry("bitfieldInsert", new int[]{400, 4}), Map.entry("ldexp", new int[]{400, 2}), Map.entry("frexp", new int[]{400, 2}),
+		Map.entry("uaddCarry", new int[]{400, 3}), Map.entry("usubBorrow", new int[]{400, 3}),
+		Map.entry("umulExtended", new int[]{400, 4}), Map.entry("imulExtended", new int[]{400, 4}),
+		Map.entry("textureQueryLod", new int[]{400, 2}), Map.entry("textureQueryLevels", new int[]{430, 1}),
+		Map.entry("dFdxFine", new int[]{450, 1}), Map.entry("dFdyFine", new int[]{450, 1}), Map.entry("fwidthFine", new int[]{450, 1}),
+		Map.entry("dFdxCoarse", new int[]{450, 1}), Map.entry("dFdyCoarse", new int[]{450, 1}), Map.entry("fwidthCoarse", new int[]{450, 1})
+	);
+
+	/** How many parameters a function takes. */
+	private static int parameterCount(List<Tok> function) {
+		int i = 0;
+		int n = function.size();
+		while (i < n && !function.get(i).is("(")) i++;
+		int depth = 0;
+		int count = 0;
+		boolean any = false;
+		for (i++; i < n; i++) {
+			Tok t = function.get(i);
+			if (t.isSpace() || t.text.isEmpty()) continue;
+			if (t.is("(") || t.is("[")) {
+				depth++;
+			} else if (t.is("]")) {
+				depth--;
+			} else if (t.is(")")) {
+				if (depth-- == 0) return any ? count + 1 : 0;
+			} else if (t.is(",") && depth == 0) {
+				count++;
+			} else if (!t.is("void")) {
+				any = true;
+			}
+		}
+		return -1;
 	}
 
 	/** The types of a function's parameters, or null when one of them is not a plain value. */
@@ -1256,10 +1396,33 @@ public final class ShaderTranslator {
 	private void rewriteTokens(StageState st, List<Tok> toks) {
 		boolean vertex = st.stage == Stage.VERTEX;
 		int n = toks.size();
+		// The function being read: its parameters that are comparing samplers, and its other
+		// parameters, which may share the name of a comparing sampler declared outside.
+		Set<String> comparing = new HashSet<>();
+		Set<String> hidden = new HashSet<>();
+		int braces = 0;
+		int parens = 0;
 
 		for (int i = 0; i < n; i++) {
 			Tok t = toks.get(i);
-			if (!t.isIdent()) continue;
+			if (!t.isIdent()) {
+				if (t.is("{")) {
+					braces++;
+				} else if (t.is("}")) {
+					if (--braces == 0) {
+						comparing.clear();
+						hidden.clear();
+					}
+				} else if (t.is("(")) {
+					parens++;
+				} else if (t.is(")")) {
+					parens--;
+				} else if (t.is(";") && braces == 0) {
+					comparing.clear();
+					hidden.clear();
+				}
+				continue;
+			}
 
 			Tok prev = prevSolid(toks, i);
 			if (prev != null && prev.is(".")) continue; // field selection / swizzle
@@ -1267,6 +1430,15 @@ public final class ShaderTranslator {
 			String text = t.text;
 			Tok next = nextSolid(toks, i);
 			boolean call = next != null && next.is("(");
+
+			if (braces == 0 && parens > 0 && next != null && (next.is(",") || next.is(")"))) {
+				if (st.shadowParameters.contains(t)) {
+					comparing.add(text);
+					hidden.remove(text);
+				} else if (!comparing.contains(text)) {
+					hidden.add(text);
+				}
+			}
 
 			if (call) {
 				String mapped = TEXTURE_FUNCTIONS.get(text);
@@ -1276,13 +1448,28 @@ public final class ShaderTranslator {
 					if (mapped.startsWith("rs_shadow")) st.used.add("rs_shadow");
 				}
 
+				Integer compared = st.comparingOverloads.get(text);
+				if (compared != null) {
+					Tok arg = argument(toks, i, compared);
+					if (arg != null && (comparing.contains(arg.text) || (st.shadowSamplers.contains(arg.text) && !hidden.contains(arg.text)))) {
+						t.text = text + COMPARED;
+					}
+				}
+
 				String shadowCall = SHADOW_CALLS.get(text);
 				if (shadowCall != null) {
 					Tok arg = firstArgument(toks, i);
-					if (arg != null && st.shadowSamplers.contains(arg.text)) {
+					if (arg != null && (comparing.contains(arg.text) || (st.shadowSamplers.contains(arg.text) && !hidden.contains(arg.text)))) {
 						t.text = shadowCall;
 						st.used.add("rs_shadow");
 					}
+				}
+
+				// A texel offset has to be a constant; where a pack computes one, the coordinate is moved instead.
+				Integer offsetAt = OFFSET_ARGUMENTS.get(t.text);
+				if (offsetAt != null && computed(toks, i, offsetAt)) {
+					t.text = "rs_" + t.text;
+					st.used.add("rs_offset");
 				}
 
 				if (vertex && text.equals("ftransform")) {
@@ -1393,10 +1580,46 @@ public final class ShaderTranslator {
 
 	/** Returns the first argument of the call at token i when it is a lone identifier. */
 	private static Tok firstArgument(List<Tok> toks, int i) {
+		return argument(toks, i, 0);
+	}
+
+	/** Says whether one of the arguments of the call at token i names anything but numbers and the types built from them. */
+	private static boolean computed(List<Tok> toks, int i, int index) {
 		int n = toks.size();
 		int j = i + 1;
 		while (j < n && !toks.get(j).is("(")) j++;
 		j++;
+		for (int depth = 0; j < n; j++) {
+			Tok t = toks.get(j);
+			if (t.is("(") || t.is("[")) {
+				depth++;
+			} else if (t.is(")") || t.is("]")) {
+				if (depth-- == 0) return false;
+			} else if (t.is(",") && depth == 0) {
+				if (index-- == 0) return false;
+			} else if (index == 0 && t.isIdent() && !OFFSET_CONSTRUCTORS.contains(t.text)) {
+				return true;
+			}
+		}
+		return false;
+	}
+
+	/** Returns one of the arguments of the call at token i when it is a lone identifier. */
+	private static Tok argument(List<Tok> toks, int i, int index) {
+		int n = toks.size();
+		int j = i + 1;
+		while (j < n && !toks.get(j).is("(")) j++;
+		j++;
+		for (int depth = 0; index > 0 && j < n; j++) {
+			Tok t = toks.get(j);
+			if (t.is("(") || t.is("[")) {
+				depth++;
+			} else if (t.is(")") || t.is("]")) {
+				if (depth-- == 0) return null;
+			} else if (t.is(",") && depth == 0) {
+				index--;
+			}
+		}
 		while (j < n && toks.get(j).isSpace()) j++;
 		if (j >= n || !toks.get(j).isIdent()) return null;
 		Tok arg = toks.get(j);
@@ -1469,6 +1692,7 @@ public final class ShaderTranslator {
 		}
 
 		if (st.used.contains("rs_shadow")) sb.append(SHADOW_FUNCTIONS);
+		if (st.used.contains("rs_offset")) sb.append(OFFSET_FUNCTIONS);
 
 		// Varyings are emitted in location order so both stages agree.
 		for (Varying v : st.varyings.values()) emitVarying(sb, v, vertex);
@@ -1716,6 +1940,13 @@ public final class ShaderTranslator {
 		vec4 rs_textureLod3D(sampler2D s, rs_Volume v, vec3 p, float lod) { return rs_texture3D(s, v, p); }
 		vec4 rs_textureGrad3D(sampler2D s, rs_Volume v, vec3 p, vec3 dx, vec3 dy) { return rs_texture3D(s, v, p); }
 		ivec3 rs_textureSize3D(sampler2D s, rs_Volume v, int lod) { return v.size; }
+		""";
+
+	private static final String OFFSET_FUNCTIONS = """
+		vec4 rs_textureOffset(sampler2D s, vec2 p, ivec2 o) { return texture(s, p + vec2(o) / vec2(textureSize(s, 0))); }
+		vec4 rs_textureOffset(sampler2D s, vec2 p, ivec2 o, float bias) { return texture(s, p + vec2(o) / vec2(textureSize(s, 0)), bias); }
+		vec4 rs_textureLodOffset(sampler2D s, vec2 p, float lod, ivec2 o) { return textureLod(s, p + vec2(o) / vec2(textureSize(s, int(lod))), lod); }
+		vec4 rs_texelFetchOffset(sampler2D s, ivec2 p, int lod, ivec2 o) { return texelFetch(s, p + o, lod); }
 		""";
 
 	private static final String SHADOW_FUNCTIONS = """

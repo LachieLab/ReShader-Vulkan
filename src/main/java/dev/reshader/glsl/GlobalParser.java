@@ -116,6 +116,9 @@ public final class GlobalParser {
 
 			if (end < 0) end = n;
 			i = end;
+			// A semicolon on its own, as is left behind a macro that wrote out a whole function:
+			// compilers for the desktop let it pass, the one used here does not.
+			if (end == s + 1 && t.is(";")) continue;
 			List<Tok> body = new ArrayList<>(toks.subList(s, end));
 			Item item = new Item(isFunction ? Kind.FUNCTION : Kind.DECLARATION, body);
 

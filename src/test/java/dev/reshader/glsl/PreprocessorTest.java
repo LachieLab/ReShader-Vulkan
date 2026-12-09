@@ -179,6 +179,22 @@ class PreprocessorTest {
 	}
 
 	@Test
+	void conditionsThatMakeNoSenseAreReadOnRegardless() {
+		// As the loaders packs are written for read them: nought for whatever is missing.
+		String empty = "#define ON\n#define ONE 1\n";
+		assertEquals("no", tight(empty + "#if ON\nyes\n#else\nno\n#endif\n"));
+		assertEquals("no", tight(empty + "#if defined ONE && ON\nyes\n#else\nno\n#endif\n"));
+		assertEquals("no", tight(empty + "#if OTHER || ON\nyes\n#else\nno\n#endif\n"));
+		assertEquals("yes", tight(empty + "#if ONE || ON\nyes\n#else\nno\n#endif\n"));
+		assertEquals("yes", tight(empty + "#if !ON\nyes\n#else\nno\n#endif\n"));
+		// a parenthesis left open, around something that is no condition at all
+		assertEquals("no", tight("#if (in(biome, BIOME_SOUL_SAND_VALLEY)\nyes\n#else\nno\n#endif\n"));
+		assertEquals("no", tight("#if\nyes\n#else\nno\n#endif\n"));
+		// and what does make sense still counts
+		assertEquals("yes", tight(empty + "#if (ONE + 1) * 2 == 4 && !defined OTHER\nyes\n#else\nno\n#endif\n"));
+	}
+
+	@Test
 	void errorInLiveCodeFails() {
 		TranslateException e = assertThrows(TranslateException.class, () -> run("int a;\n#ifndef X\n#error X is needed\n#endif\n"));
 		assertTrue(e.getMessage().contains("test:3"), e.getMessage());

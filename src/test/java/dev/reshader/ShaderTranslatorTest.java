@@ -273,6 +273,87 @@ class ShaderTranslatorTest {
 	}
 
 	@Test
+	void aParameterHidesAComparingSamplerOfTheSameName() {
+		// One function compares through its parameter, the next reads a plain texture that goes by the same name.
+		ShaderTranslator.Result result = translate("composite", FULLSCREEN_VERTEX, """
+			#version 130
+			uniform sampler2DShadow shadowtex0;
+			uniform sampler2D colortex1;
+			in vec2 uv;
+			float compared(sampler2DShadow shadowtex, vec3 p) { return shadow2D(shadowtex, p).x; }
+			float plain(sampler2D shadowtex, vec2 p) { return texture2D(shadowtex, p).x; }
+			float hidden(sampler2D shadowtex0, vec2 p) { return texture2D(shadowtex0, p).x; }
+			void main() {
+				gl_FragData[0] = vec4(compared(shadowtex0, vec3(uv, 0.5)), plain(colortex1, uv), hidden(colortex1, uv), shadow2D(shadowtex0, vec3(uv, 0.5)).x);
+			}
+			""");
+		assertTrue(result.fragment.contains("float plain(sampler2D shadowtex, vec2 p) { return texture(shadowtex, p).x; }"), result.fragment);
+		assertTrue(result.fragment.contains("float hidden(sampler2D shadowtex0, vec2 p) { return texture(shadowtex0, p).x; }"), result.fragment);
+		assertTrue(result.fragment.contains("float compared(sampler2D shadowtex, vec3 p) { return rs_shadow2D(shadowtex, p).x; }"), result.fragment);
+		assertTrue(result.fragment.contains("rs_shadow2D(shadowtex0, vec3(uv, 0.5)).x"), result.fragment);
+	}
+
+	@Test
+	void aFunctionForComparingAndOneForPlainSamplersStayApart() {
+		ShaderTranslator.Result result = translate("composite", FULLSCREEN_VERTEX, """
+			#version 130
+			uniform sampler2DShadow shadowtex0;
+			uniform sampler2D colortex1;
+			in vec2 uv;
+			float lookup(sampler2D tex, vec3 p) { return step(p.z, texture2D(tex, p.xy).x); }
+			float lookup(sampler2DShadow tex, vec3 p) { return shadow2D(tex, p).x; }
+			float soft(sampler2DShadow tex, vec3 p) { return 0.5 * (lookup(tex, p) + lookup(tex, p + vec3(0.001))); }
+			void main() {
+				gl_FragData[0] = vec4(lookup(shadowtex0, vec3(uv, 0.5)), lookup(colortex1, vec3(uv, 0.5)), soft(shadowtex0, vec3(uv, 0.5)), 1.0);
+			}
+			""");
+		assertTrue(result.fragment.contains("float lookup_rs_compared(sampler2D tex, vec3 p) { return rs_shadow2D(tex, p).x; }"), result.fragment);
+		assertTrue(result.fragment.contains("lookup_rs_compared(shadowtex0, vec3(uv, 0.5)), lookup(colortex1, vec3(uv, 0.5))"), result.fragment);
+		assertTrue(result.fragment.contains("0.5 * (lookup_rs_compared(tex, p) + lookup_rs_compared(tex, p + vec3(0.001)))"), result.fragment);
+	}
+
+	@Test
+	void functionsWrittenOutForOlderVersionsKeepToThemselves() {
+		// Both are part of the language by now, and a pack's own may not stand next to them under the same name.
+		// The semicolon after the first function is what a macro leaves behind that wrote the function out.
+		ShaderTranslator.Result result = translate("composite", FULLSCREEN_VERTEX, """
+			#version 140
+			uniform sampler2D colortex0;
+			in vec2 uv;
+			float twice(float x) { return x * 2.0; };
+			uint packSnorm4x8(vec4 x) { return uint(x.x * 127.0); }
+			int textureQueryLevels(sampler2D s) { return 1; }
+			void main() {
+				gl_FragData[0] = vec4(float(packSnorm4x8(texture(colortex0, uv))) + float(textureQueryLevels(colortex0)) + twice(uv.x));
+			}
+			""");
+		assertTrue(result.fragment.contains("rs_fn_packSnorm4x8(texture(colortex0, uv))"), result.fragment);
+		assertTrue(result.fragment.contains("rs_fn_textureQueryLevels(colortex0)"), result.fragment);
+	}
+
+	@Test
+	void aTexelOffsetWorkedOutWhileDrawingMovesTheCoordinate() {
+		// Only a constant may stand as a texel offset; one that is worked out has to go into the coordinate.
+		ShaderTranslator.Result result = translate("composite", FULLSCREEN_VERTEX, """
+			#version 330 compatibility
+			uniform sampler2D colortex0;
+			in vec2 uv;
+			float lum(ivec2 offset) { return textureLodOffset(colortex0, uv, 0.0, offset).r; }
+			void main() {
+				ivec2 step = ivec2(uv.x > 0.5 ? 1 : -1, 0);
+				vec4 beside = textureOffset(colortex0, uv, step) + texelFetchOffset(colortex0, ivec2(gl_FragCoord.xy), 0, step * 2);
+				vec4 still = textureOffset(colortex0, uv, ivec2(0, 1)) + textureLodOffset(colortex0, uv, 0.0, ivec2(-1, 0));
+				gl_FragData[0] = beside + still + lum(step);
+			}
+			""");
+		assertTrue(result.fragment.contains("rs_textureLodOffset(colortex0, uv, 0.0, offset)"), result.fragment);
+		assertTrue(result.fragment.contains("rs_textureOffset(colortex0, uv, step)"), result.fragment);
+		assertTrue(result.fragment.contains("rs_texelFetchOffset(colortex0, ivec2(rs_FragCoord.xy), 0, step * 2)"), result.fragment);
+		assertTrue(result.fragment.contains(" textureOffset(colortex0, uv, ivec2(0, 1))"), result.fragment);
+		assertTrue(result.fragment.contains(" textureLodOffset(colortex0, uv, 0.0, ivec2(-1, 0))"), result.fragment);
+	}
+
+	@Test
 	void shadowSamplersCanBeGathered() {
 		translate("composite", FULLSCREEN_VERTEX, """
 			#version 400 compatibility
