@@ -1,6 +1,6 @@
 package dev.reshader.pack;
 
-import dev.reshader.glsl.ShadercTool;
+import dev.reshader.glsl.Preprocessor;
 
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
@@ -15,7 +15,6 @@ import java.util.regex.Pattern;
  */
 public final class ProgramSource {
 	private static final Pattern VERSION = Pattern.compile("(?m)^[ \\t]*#[ \\t]*version[ \\t]+(\\d+).*$");
-	private static final Pattern EXTENSION = Pattern.compile("(?m)^[ \\t]*#[ \\t]*extension\\b.*$");
 	private static final Pattern CODE_CONST = Pattern.compile("\\bconst\\s+(\\w+)\\s+(\\w+)\\s*=\\s*([^;]+?)\\s*;");
 
 	public final String name;
@@ -48,18 +47,16 @@ public final class ProgramSource {
 		List<CommentDirectives.CommentConst> commentConsts = new ArrayList<>();
 		String text = CommentDirectives.inline(raw, commentConsts);
 
-		// The preprocessor only needs to accept the file; the real version is restored afterwards.
+		// What the translated shader declares is decided later; all that is kept is the version asked for.
 		int version = 110;
 		Matcher vm = VERSION.matcher(text);
 		if (vm.find()) {
 			version = Integer.parseInt(vm.group(1));
 			text = vm.replaceAll("");
 		}
-		text = EXTENSION.matcher(text).replaceAll("");
-		text = "#version 450\n" + text;
 
-		String out = ShadercTool.preprocess(this.name + (isFragment ? ".fsh" : ".vsh"), text, isFragment, this.defines);
-		out = out.replaceFirst("#version 450[^\\n]*", "#version " + version);
+		String file = this.name + (isFragment ? ".fsh" : ".vsh");
+		String out = "#version " + version + "\n" + Preprocessor.run(file, text, this.defines, version);
 
 		for (CommentDirectives.CommentConst c : CommentDirectives.activeConsts(out, commentConsts)) {
 			this.constDirectives.put(c.name(), c.value());

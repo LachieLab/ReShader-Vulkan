@@ -481,14 +481,28 @@ public final class ShaderTranslator {
 					// handled through sampler renaming / function mapping
 					continue;
 				}
-				// Only genuine keyword uses survive: versions >= 130 legitimately use some of these.
-				if (st.version >= 130 && Set.of("smooth", "flat", "noperspective", "centroid", "layout", "uint", "uvec2", "uvec3", "uvec4").contains(t.text)) {
-					continue;
-				}
-				if (st.version >= 150 && t.is("layout")) continue;
+				// Some of these are keywords from 1.30 on. Older packs use them as well, through
+				// extensions their drivers accept without being asked, so there it depends on the use.
+				if (st.version >= 130 ? KEYWORDS_130.contains(t.text) : usedAsKeyword(toks, i)) continue;
 				t.text = "rs_id_" + t.text;
 			}
 		}
+	}
+
+	private static final Set<String> KEYWORDS_130 = Set.of("smooth", "flat", "noperspective", "centroid", "layout", "uint", "uvec2", "uvec3", "uvec4");
+	private static final Set<String> AFTER_INTERPOLATION = Set.of("varying", "in", "out", "centroid", "smooth", "flat", "noperspective", "invariant");
+
+	/** Whether a word that only later became a keyword is used as that keyword, not as a name. */
+	private static boolean usedAsKeyword(List<Tok> toks, int i) {
+		Tok next = nextSolid(toks, i);
+		if (next == null) return false;
+
+		return switch (toks.get(i).text) {
+			case "smooth", "flat", "noperspective", "centroid" -> AFTER_INTERPOLATION.contains(next.text);
+			case "layout" -> next.is("(");
+			case "uint", "uvec2", "uvec3", "uvec4" -> next.is("(") || next.isIdent();
+			default -> false;
+		};
 	}
 
 	private static final Set<String> STORAGE_QUALIFIERS = Set.of("uniform", "attribute", "varying", "in", "out", "inout", "const", "buffer");

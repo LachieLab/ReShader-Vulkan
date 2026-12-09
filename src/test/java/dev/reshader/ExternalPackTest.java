@@ -29,7 +29,7 @@ class ExternalPackTest {
 			Path path = Path.of(entry);
 			if (!Files.exists(path)) continue;
 
-			for (String dimension : new String[]{"world0", "world-1", "world1"}) {
+			for (String dimension : new String[]{"minecraft:overworld", "minecraft:the_nether", "minecraft:the_end"}) {
 				List<String> compiled = new ArrayList<>();
 				List<PackCompileHarness.Failure> failures = PackCompileHarness.compileAll(path, dimension, Map.of(), compiled);
 				report.append(path.getFileName()).append(" [").append(dimension).append("]: ").append(compiled.size()).append(" ok, ")
@@ -42,7 +42,7 @@ class ExternalPackTest {
 					String[] lines = msg.split("\n");
 					for (int i = 0; i < Math.min(lines.length, 6); i++) report.append(i == 0 ? "" : "      ").append(lines[i]).append('\n');
 					if (!f.source().isEmpty()) {
-						Path dump = Path.of(System.getProperty("java.io.tmpdir"), "reshader-fail-" + dimension + "-" + f.program() + "." + f.stage() + ".glsl");
+						Path dump = Path.of(System.getProperty("java.io.tmpdir"), "reshader-fail-" + dimension.replace("minecraft:", "") + "-" + f.program() + "." + f.stage() + ".glsl");
 						Files.writeString(dump, f.source());
 					}
 				}

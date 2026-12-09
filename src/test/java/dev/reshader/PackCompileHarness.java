@@ -82,9 +82,12 @@ public final class PackCompileHarness {
 			int fullscreenCount = names.size();
 			names.addAll(List.of(GBUFFERS));
 
+			// A dimension id stands for whichever folder the pack assigns to it.
+			String folder = dimension.contains(":") ? pack.dimensionFolder(dimension) : dimension;
+
 			for (int n = 0; n < names.size(); n++) {
 				String name = names.get(n);
-				ProgramSource program = pack.program(dimension, name);
+				ProgramSource program = pack.program(folder, name);
 				if (program == null) continue;
 
 				boolean fullscreen = n < fullscreenCount;
