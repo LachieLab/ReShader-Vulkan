@@ -37,6 +37,17 @@ public final class TargetSettings {
 		}
 	}
 
+	/** The targets a program wants mip levels of ({@code const bool colortexNMipmapEnabled = true;}). */
+	public static int[] mipmapped(Map<String, String> consts) {
+		int[] found = new int[COUNT];
+		int count = 0;
+		for (int i = 0; i < COUNT; i++) {
+			String mip = lookup(consts, i, "MipmapEnabled");
+			if (mip != null && mip.trim().equals("true")) found[count++] = i;
+		}
+		return java.util.Arrays.copyOf(found, count);
+	}
+
 	private static String lookup(Map<String, String> consts, int index, String suffix) {
 		String v = consts.get("colortex" + index + suffix);
 		if (v == null && index < LEGACY.length) v = consts.get(LEGACY[index] + suffix);

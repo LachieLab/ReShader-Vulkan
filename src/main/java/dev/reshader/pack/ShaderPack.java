@@ -1,6 +1,7 @@
 package dev.reshader.pack;
 
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -205,15 +206,35 @@ public final class ShaderPack implements AutoCloseable {
 	public Map<String, OptionDef> allOptions() {
 		if (!this.scannedAll) {
 			this.scannedAll = true;
+			Set<String> seen = new HashSet<>();
 			for (String path : this.source.listAll("")) {
 				String lower = path.toLowerCase();
 				if (lower.endsWith(".vsh") || lower.endsWith(".fsh") || lower.endsWith(".gsh") || lower.endsWith(".csh")
 					|| lower.endsWith(".glsl") || lower.endsWith(".inc") || lower.endsWith(".h")) {
-					this.readProcessed(path);
+					this.scan(PackSource.normalize(path), seen, 0);
 				}
 			}
 		}
 		return this.options.definitions();
+	}
+
+	/** Reads a shader file and whatever it includes; packs keep options in files of any name. */
+	private void scan(String path, Set<String> seen, int depth) {
+		if (!seen.add(path) || depth > 32) return;
+		String text = this.readProcessed(path);
+		if (text == null || text.indexOf("include") < 0) return;
+
+		String dir = path.contains("/") ? path.substring(0, path.lastIndexOf('/')) : "";
+		int start = 0;
+		int n = text.length();
+
+		while (start < n) {
+			int end = text.indexOf('\n', start);
+			if (end < 0) end = n;
+			String target = includeTarget(text, start, end);
+			if (target != null) this.scan(target.startsWith("/") ? PackSource.normalize(target) : PackSource.normalize(dir + "/" + target), seen, depth + 1);
+			start = end + 1;
+		}
 	}
 
 	public String optionValue(String name) {

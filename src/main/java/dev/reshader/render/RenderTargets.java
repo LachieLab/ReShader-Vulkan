@@ -24,6 +24,8 @@ public final class RenderTargets implements AutoCloseable {
 
 	private final GpuTexture[][] textures = new GpuTexture[2][TargetSettings.COUNT];
 	private final GpuTextureView[][] views = new GpuTextureView[2][TargetSettings.COUNT];
+	private final GpuTextureView[][] mipViews = new GpuTextureView[2][TargetSettings.COUNT];
+	private final GpuTextureView[][][] levelViews = new GpuTextureView[2][TargetSettings.COUNT][];
 	private final int[] current = new int[TargetSettings.COUNT];
 	/** Targets that have never been written still need defined contents. */
 	private final boolean[][] fresh = new boolean[2][TargetSettings.COUNT];
@@ -44,18 +46,48 @@ public final class RenderTargets implements AutoCloseable {
 		return this.settings.format[index];
 	}
 
+	/** How many mip levels a target has: all of them where a program asks for mip levels, otherwise one. */
+	public int levels(int index) {
+		if (!this.settings.mipmap[index] || TargetSettings.isInteger(this.settings.format[index])) return 1;
+		return 32 - Integer.numberOfLeadingZeros(Math.max(this.width, this.height));
+	}
+
 	private GpuTextureView view(int side, int index) {
 		GpuTextureView view = this.views[side][index];
 		if (view == null) {
 			GpuDevice device = RenderSystem.getDevice();
 			final int s = side;
-			GpuTexture texture = device.createTexture(() -> "ReShader colortex" + index + (s == 0 ? "" : " (alt)"), USAGE, this.settings.format[index], this.width, this.height, 1, 1);
+			int levels = this.levels(index);
+			GpuTexture texture = device.createTexture(
+				() -> "ReShader colortex" + index + (s == 0 ? "" : " (alt)"), USAGE, this.settings.format[index], this.width, this.height, 1, levels
+			);
 			this.textures[side][index] = texture;
-			view = device.createTextureView(texture);
+			// Only a single level can be drawn to.
+			view = levels == 1 ? device.createTextureView(texture) : device.createTextureView(texture, 0, 1);
 			this.views[side][index] = view;
 			this.fresh[side][index] = true;
 		}
 		return view;
+	}
+
+	/** The target's latest contents with all of its mip levels; the smaller ones are as {@link #level} left them. */
+	public GpuTextureView mipped(int index) {
+		int side = this.current[index];
+		GpuTextureView base = this.view(side, index);
+		if (this.levels(index) == 1) return base;
+		if (this.mipViews[side][index] == null) this.mipViews[side][index] = RenderSystem.getDevice().createTextureView(this.textures[side][index]);
+		return this.mipViews[side][index];
+	}
+
+	/** One mip level of the target's latest contents, to draw to or to read from. */
+	public GpuTextureView level(int index, int level) {
+		int side = this.current[index];
+		GpuTextureView base = this.view(side, index);
+		if (level == 0) return base;
+		GpuTextureView[] levels = this.levelViews[side][index];
+		if (levels == null) levels = this.levelViews[side][index] = new GpuTextureView[this.levels(index)];
+		if (levels[level] == null) levels[level] = RenderSystem.getDevice().createTextureView(this.textures[side][index], level, 1);
+		return levels[level];
 	}
 
 	/** The texture holding the target's latest contents. */
@@ -108,6 +140,14 @@ public final class RenderTargets implements AutoCloseable {
 		for (int side = 0; side < 2; side++) {
 			for (int i = 0; i < TargetSettings.COUNT; i++) {
 				if (this.views[side][i] != null) this.views[side][i].close();
+				if (this.mipViews[side][i] != null) this.mipViews[side][i].close();
+				if (this.levelViews[side][i] != null) {
+					for (GpuTextureView level : this.levelViews[side][i]) {
+						if (level != null) level.close();
+					}
+				}
+				this.mipViews[side][i] = null;
+				this.levelViews[side][i] = null;
 				if (this.textures[side][i] != null) this.textures[side][i].close();
 				this.views[side][i] = null;
 				this.textures[side][i] = null;

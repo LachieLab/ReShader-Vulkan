@@ -164,10 +164,23 @@ public final class Expression {
 				int start = this.pos;
 				while (this.pos < this.text.length() && Character.isLetterOrDigit(this.text.charAt(this.pos))) this.pos++;
 				node = swizzle(node, this.text.substring(start, this.pos));
+			} else if (node.size == 16 && this.pos < this.text.length() && this.text.charAt(this.pos) == '.') {
+				// An element of a matrix: name.row.column
+				int row = this.matrixIndex();
+				int column = this.matrixIndex();
+				node = new Swizzle(node, new int[]{column * 4 + row});
 			} else {
 				return node;
 			}
 		}
+	}
+
+	private int matrixIndex() throws ParseException {
+		if (this.pos + 1 >= this.text.length() || this.text.charAt(this.pos) != '.') throw this.error("a matrix element is written name.row.column");
+		int digit = this.text.charAt(this.pos + 1) - '0';
+		if (digit < 0 || digit > 3) throw this.error("a matrix has rows and columns 0 to 3");
+		this.pos += 2;
+		return digit;
 	}
 
 	private Node swizzle(Node node, String members) throws ParseException {

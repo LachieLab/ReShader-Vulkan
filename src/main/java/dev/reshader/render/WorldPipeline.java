@@ -78,6 +78,7 @@ import java.util.regex.Pattern;
 public final class WorldPipeline implements AutoCloseable {
 	enum Stage {
 		SHADOW("shadow"),
+		PREPARE("prepare"),
 		GBUFFERS("gbuffers"),
 		DEFERRED("deferred"),
 		COMPOSITE("composite");
@@ -148,6 +149,17 @@ public final class WorldPipeline implements AutoCloseable {
 		}
 		""";
 
+	/** Halves a mip level into the next one. */
+	private static final String MIP_FRAGMENT = """
+		#version 450
+		uniform sampler2D rs_source;
+		layout(location = 0) in vec2 rs_uv;
+		layout(location = 0) out vec4 rs_out;
+		void main() {
+			rs_out = textureLod(rs_source, rs_uv, 0.0);
+		}
+		""";
+
 	private static final String NULL_FRAGMENT = """
 		#version 450
 		void main() {
@@ -178,6 +190,7 @@ public final class WorldPipeline implements AutoCloseable {
 	private final boolean[] usedTargets = new boolean[TargetSettings.COUNT];
 	private final boolean[] flippedTargets = new boolean[TargetSettings.COUNT];
 
+	private final List<FullscreenPass> prepare = new ArrayList<>();
 	private final List<FullscreenPass> deferred = new ArrayList<>();
 	private final List<FullscreenPass> composite = new ArrayList<>();
 	private FullscreenPass finalPass;
@@ -206,6 +219,12 @@ public final class WorldPipeline implements AutoCloseable {
 	private CompiledRenderPipeline depthConvert;
 	private CompiledRenderPipeline blit;
 	private CompiledRenderPipeline scaledBlit;
+	/** One pipeline per format of the targets that need mip levels. */
+	private final Map<GpuFormat, CompiledRenderPipeline> mipPipelines = new HashMap<>();
+	/** The targets the fullscreen pass being drawn reads with mip levels, one bit each. */
+	private int mipSampled;
+	/** The targets fullscreen passes have drawn to so far in this frame, one bit each. */
+	private int passWritten;
 	private int noiseResolution = 256;
 	private GpuFormat outputFormat = GpuFormat.RGBA8_UNORM;
 
@@ -240,9 +259,11 @@ public final class WorldPipeline implements AutoCloseable {
 			}
 		}
 
+		List<ProgramSource> prepareSources = this.findFullscreen("prepare");
 		List<ProgramSource> deferredSources = this.findFullscreen("deferred");
 		List<ProgramSource> compositeSources = this.findFullscreen("composite");
 		ProgramSource finalSource = pack.program(dimensionFolder, "final");
+		for (ProgramSource s : prepareSources) this.collectConsts(s, consts);
 		for (ProgramSource s : deferredSources) this.collectConsts(s, consts);
 		for (ProgramSource s : compositeSources) this.collectConsts(s, consts);
 		if (finalSource != null) this.collectConsts(finalSource, consts);
@@ -284,8 +305,17 @@ public final class WorldPipeline implements AutoCloseable {
 		CompletableFuture<CompiledRenderPipeline.Pending> depthConvert = startUtility("depth_convert", DEPTH_CONVERT_FRAGMENT, GpuFormat.R32_FLOAT);
 		CompletableFuture<CompiledRenderPipeline.Pending> blit = startUtility("blit", BLIT_FRAGMENT, outputFormat);
 		CompletableFuture<CompiledRenderPipeline.Pending> scaledBlit = startUtility("scaled_blit", SCALED_BLIT_FRAGMENT, outputFormat);
+		Map<GpuFormat, CompletableFuture<CompiledRenderPipeline.Pending>> mipBuilds = new HashMap<>();
+		for (int i = 0; i < TargetSettings.COUNT; i++) {
+			GpuFormat format = this.settings.format[i];
+			if (this.settings.mipmap[i] && !TargetSettings.isInteger(format) && !mipBuilds.containsKey(format)) {
+				mipBuilds.put(format, startUtility("mip_" + format.name().toLowerCase(Locale.ROOT), MIP_FRAGMENT, format));
+			}
+		}
+		List<FullscreenBuild> prepareBuilds = new ArrayList<>();
 		List<FullscreenBuild> deferredBuilds = new ArrayList<>();
 		List<FullscreenBuild> compositeBuilds = new ArrayList<>();
+		for (ProgramSource s : prepareSources) prepareBuilds.add(this.startFullscreen(s, false));
 		for (ProgramSource s : deferredSources) deferredBuilds.add(this.startFullscreen(s, false));
 		for (ProgramSource s : compositeSources) compositeBuilds.add(this.startFullscreen(s, false));
 		FullscreenBuild finalBuild = finalSource == null ? null : this.startFullscreen(finalSource, true);
@@ -294,14 +324,18 @@ public final class WorldPipeline implements AutoCloseable {
 		this.depthConvert = finishUtility("depth_convert", depthConvert);
 		this.blit = finishUtility("blit", blit);
 		this.scaledBlit = finishUtility("scaled_blit", scaledBlit);
+		for (Map.Entry<GpuFormat, CompletableFuture<CompiledRenderPipeline.Pending>> e : mipBuilds.entrySet()) {
+			this.mipPipelines.put(e.getKey(), finishUtility("mip", e.getValue()));
+		}
+		for (FullscreenBuild build : prepareBuilds) this.addFullscreen(this.prepare, build);
 		for (FullscreenBuild build : deferredBuilds) this.addFullscreen(this.deferred, build);
 		for (FullscreenBuild build : compositeBuilds) this.addFullscreen(this.composite, build);
 		this.finalPass = this.finishFullscreen(finalBuild);
 
 		ReShader.LOGGER.info(
-			"Loaded pack '{}' for {}: geometry targets {}, {} deferred, {} composite, final {}, shadows {}",
+			"Loaded pack '{}' for {}: geometry targets {}, {} prepare, {} deferred, {} composite, final {}, shadows {}",
 			pack.name(), dimensionFolder == null || dimensionFolder.isEmpty() ? "every dimension" : dimensionFolder,
-			Arrays.toString(this.gbufferTargets), this.deferred.size(), this.composite.size(), this.finalPass != null,
+			Arrays.toString(this.gbufferTargets), this.prepare.size(), this.deferred.size(), this.composite.size(), this.finalPass != null,
 			this.shadowSettings == null ? "off" : this.shadowSettings.resolution + "px over " + this.shadowSettings.distance + " blocks, "
 				+ (this.shadowCulling == CULL_DISTANCE || !ShadowCuller.viewCulling ? "all casters in range" : this.shadowCulling == CULL_SAFE_ZONE ? "casters by view and safe zone" : "casters by view")
 		);
@@ -661,7 +695,15 @@ public final class WorldPipeline implements AutoCloseable {
 			ShaderRenderer.dumpFailure(source.name, result.vertex, result.fragment);
 			return null;
 		}
-		return new FullscreenPass(source.name, build.written, result.samplers.keySet().toArray(new String[0]), result.usesFrameBlock, result.usesCustomBlock, compiled);
+		int[] mipTargets = new int[0];
+		try {
+			mipTargets = TargetSettings.mipmapped(source.constDirectives());
+		} catch (RuntimeException e) {
+			// reported when the program was translated
+		}
+		return new FullscreenPass(
+			source.name, build.written, result.samplers.keySet().toArray(new String[0]), mipTargets, result.usesFrameBlock, result.usesCustomBlock, compiled
+		);
 	}
 
 	private static int indexOf(int[] array, int value) {
@@ -854,7 +896,7 @@ public final class WorldPipeline implements AutoCloseable {
 		KnownVariants.Entry entry = this.warmUp.poll();
 		if (entry == null) return false;
 		PipelineInfo info = PipelineTracker.find(entry.location());
-		if (info == null) return true;
+		if (info == null || (entry.phase() == Phase.SHADOW && this.shadowSettings == null)) return true;
 		try {
 			int index = entry.phase().ordinal();
 			if (this.variantsOf(info)[index] != null) return true;
@@ -1235,8 +1277,11 @@ public final class WorldPipeline implements AutoCloseable {
 		GpuSampler linear = RenderSystem.getSamplerCache().getClampToEdge(FilterMode.LINEAR);
 		GpuSampler nearest = RenderSystem.getSamplerCache().getClampToEdge(FilterMode.NEAREST);
 
-		String customPath = this.customTexturePaths.get(stage.key + "." + name);
-		if (customPath == null) customPath = this.customTexturePaths.get(stage.key + "." + legacyName(name));
+		// A pack's own texture stands in for a colour target only until a fullscreen pass has drawn to that target.
+		int colortex = colortexIndex(name);
+		boolean drawn = colortex >= 0 && (this.passWritten >> colortex & 1) != 0;
+		String customPath = drawn ? null : this.customTexturePaths.get(stage.key + "." + name);
+		if (customPath == null && !drawn) customPath = this.customTexturePaths.get(stage.key + "." + legacyName(name));
 		if (customPath == null) customPath = this.customTexturePaths.get("custom." + name);
 		if (customPath == null && name.equals("noisetex")) customPath = this.customTexturePaths.get("noise");
 		if (customPath != null) {
@@ -1247,10 +1292,13 @@ public final class WorldPipeline implements AutoCloseable {
 			}
 		}
 
-		int colortex = colortexIndex(name);
 		if (colortex >= 0) {
 			// A target attached to the running geometry pass cannot be sampled; read its other half instead.
 			boolean attached = stage == Stage.GBUFFERS && this.gbufferSlot[colortex] >= 0;
+			if ((this.mipSampled >> colortex & 1) != 0 && !attached) {
+				pass.setUniform(name, this.targets.mipped(colortex), RenderSystem.getSamplerCache().getClampToEdge(FilterMode.LINEAR, true));
+				return;
+			}
 			pass.setUniform(name, attached ? this.targets.alternate(colortex) : this.targets.current(colortex), linear);
 			return;
 		}
@@ -1320,6 +1368,7 @@ public final class WorldPipeline implements AutoCloseable {
 		this.targets.clearFresh(encoder);
 
 		this.shadowsRendered = false;
+		this.passWritten = 0;
 		this.uniforms.update(gameRenderer, projection, width, height);
 		if (this.custom != null) {
 			this.custom.update(this.uniforms.frameTime, this.customData);
@@ -1522,12 +1571,40 @@ public final class WorldPipeline implements AutoCloseable {
 		for (FullscreenPass p : passes) {
 			if (this.debugStopped) return;
 			if (p.name.equals(stopAfter)) this.debugStopped = true;
+			this.prepareMipmaps(encoder, p);
 			RenderPassDescriptor.Builder descriptor = RenderPassDescriptor.builder(() -> "ReShader " + p.name);
 			for (int target : p.targets) descriptor.withColorAttachment(this.targets.alternate(target));
 			try (RenderPass pass = encoder.createRenderPass(descriptor.build())) {
 				this.draw(pass, p, stage);
 			}
-			for (int target : p.targets) this.targets.flip(target);
+			this.mipSampled = 0;
+			for (int target : p.targets) {
+				this.targets.flip(target);
+				this.passWritten |= 1 << target;
+			}
+		}
+	}
+
+	/** Fills in the mip levels of the targets a pass is about to read them from. */
+	private void prepareMipmaps(CommandEncoder encoder, FullscreenPass p) {
+		this.mipSampled = 0;
+		GpuSampler linear = RenderSystem.getSamplerCache().getClampToEdge(FilterMode.LINEAR);
+
+		for (int target : p.mipTargets) {
+			int levels = this.targets.levels(target);
+			CompiledRenderPipeline pipeline = this.mipPipelines.get(this.settings.format[target]);
+			if (levels == 1 || pipeline == null) continue;
+			this.mipSampled |= 1 << target;
+
+			for (int level = 1; level < levels; level++) {
+				GpuTextureView destination = this.targets.level(target, level);
+				RenderPassDescriptor descriptor = RenderPassDescriptor.builder(() -> "ReShader mipmap").withColorAttachment(destination).build();
+				try (RenderPass pass = encoder.createRenderPass(descriptor)) {
+					pass.setPipeline(pipeline);
+					pass.setUniform("rs_source", this.targets.level(target, level - 1), linear);
+					pass.draw(3, 1, 0, 0);
+				}
+			}
 		}
 	}
 
@@ -1539,9 +1616,20 @@ public final class WorldPipeline implements AutoCloseable {
 		pass.draw(3, 1, 0, 0);
 	}
 
+	/** Whether the pack draws into the colour targets before any geometry, so that they must not be cleared after that. */
+	boolean hasPrepare() {
+		return !this.prepare.isEmpty();
+	}
+
+	/** Runs after the shadow map is drawn and before the first geometry. */
+	void runPrepare() {
+		this.debugStopped = false;
+		this.run(this.prepare, Stage.PREPARE);
+	}
+
 	/** Runs between opaque and translucent geometry. */
 	void runDeferred(GpuTextureView sceneDepth) {
-		this.debugStopped = ShaderRenderer.debugStopAfter.equals("gbuffers");
+		this.debugStopped |= ShaderRenderer.debugStopAfter.equals("gbuffers");
 		this.convertDepth(sceneDepth, this.targets.depthPre());
 		this.run(this.deferred, Stage.DEFERRED);
 	}
@@ -1551,6 +1639,7 @@ public final class WorldPipeline implements AutoCloseable {
 		this.convertDepth(sceneDepth, this.targets.depthFull());
 		this.run(this.composite, Stage.COMPOSITE);
 
+		if (this.finalPass != null) this.prepareMipmaps(RenderSystem.getDevice().createCommandEncoder(), this.finalPass);
 		RenderPassDescriptor descriptor = RenderPassDescriptor.builder(() -> "ReShader final").withColorAttachment(output).build();
 		try (RenderPass pass = RenderSystem.getDevice().createCommandEncoder().createRenderPass(descriptor)) {
 			int show = ShaderRenderer.debugShowTarget;
@@ -1568,6 +1657,7 @@ public final class WorldPipeline implements AutoCloseable {
 				pass.draw(3, 1, 0, 0);
 			}
 		}
+		this.mipSampled = 0;
 	}
 
 	@Override
@@ -1578,6 +1668,7 @@ public final class WorldPipeline implements AutoCloseable {
 		}
 		this.unfinished.clear();
 		KnownVariants.save();
+		for (FullscreenPass p : this.prepare) p.close();
 		for (FullscreenPass p : this.deferred) p.close();
 		for (FullscreenPass p : this.composite) p.close();
 		if (this.finalPass != null) this.finalPass.close();
@@ -1585,6 +1676,7 @@ public final class WorldPipeline implements AutoCloseable {
 		for (Variant v : this.shadowNullVariants.values()) v.pipeline.close();
 		if (this.shadowTargets != null) this.shadowTargets.close();
 		if (this.scaledBlit != null) this.scaledBlit.close();
+		for (CompiledRenderPipeline pipeline : this.mipPipelines.values()) pipeline.close();
 		if (this.depthConvert != null) this.depthConvert.close();
 		if (this.blit != null) this.blit.close();
 		if (this.targets != null) this.targets.close();

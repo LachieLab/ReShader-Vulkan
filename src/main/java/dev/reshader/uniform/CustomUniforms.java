@@ -48,7 +48,7 @@ public final class CustomUniforms {
 			Entry custom = byName.get(name);
 			if (custom != null) return new CustomRef(custom);
 			UniformBlock.Entry builtin = BuiltinUniforms.get(name);
-			if (builtin != null && componentCount(builtin.type()) > 0) return new BuiltinRef(this.frameData, builtin);
+			if (builtin != null && builtinComponents(builtin.type()) > 0) return new BuiltinRef(this.frameData, builtin);
 			Double constant = constants.apply(name);
 			return constant == null ? null : Expression.constant(constant);
 		};
@@ -136,6 +136,11 @@ public final class CustomUniforms {
 		};
 	}
 
+	/** Matrices can be read too, one element at a time; they are stored column by column. */
+	private static int builtinComponents(String type) {
+		return type.equals("mat4") ? 16 : componentCount(type);
+	}
+
 	private static final class CustomRef extends Expression.Node {
 		private final Entry entry;
 
@@ -156,7 +161,7 @@ public final class CustomUniforms {
 		private final boolean integer;
 
 		BuiltinRef(ByteBuffer data, UniformBlock.Entry entry) {
-			super(componentCount(entry.type()));
+			super(builtinComponents(entry.type()));
 			this.data = data;
 			this.offset = entry.offset();
 			this.integer = entry.type().equals("int") || entry.type().equals("bool") || entry.type().startsWith("ivec");

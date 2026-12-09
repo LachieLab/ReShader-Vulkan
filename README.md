@@ -41,6 +41,28 @@ lighting, and the Nether needs no shadow pass at all.
 
 Pumice is an ordinary pack in the Iris/OptiFine format and holds no code from other packs.
 
+## Pack compatibility
+
+Checked so far: Complementary Reimagined r5.10, BSL v10.1, MakeUp UltraFast 9.6, Sildur's
+Vibrant 2.0 and Super Duper Vanilla 1.3.9, as well as the bundled Pumice. Every program of these
+packs translates and compiles for all three dimensions, and each pack draws the Overworld in a
+test instance. Other packs in the format are expected to work to the degree they stay within
+what is supported:
+
+- gbuffers, shadow, prepare, deferred, composite and final programs, per dimension
+  (`dimension.properties` or the `world0`/`world-1`/`world1` folders);
+- pack settings, profiles and screens, `shaders.properties` with its conditions, custom
+  uniforms and custom textures, `block.properties`, `item.properties` and `entity.properties`;
+- colour buffers in the formats packs ask for, with mip levels where a program enables them.
+
+Not there yet: compute shaders and images, geometry and tessellation shaders, `shadowcomp`,
+`begin` and `setup` programs, and buffers of other sizes than the screen. A pack that needs one
+of these loads with that part missing; what cannot be compiled falls back to the game's own
+shader and is reported in the log.
+
+`./gradlew test -PreshaderTestPacks=<pack>[:<pack>...]` translates and compiles every program of
+the packs given, without starting the game.
+
 ## Using it in place of Iris
 
 Remove Iris, add ReShader. Nothing else has to change:

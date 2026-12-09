@@ -49,6 +49,21 @@ class CustomUniformsTest {
 	}
 
 	@Test
+	void matrixElements() throws Exception {
+		// Stored column by column; an element is named by row, then column.
+		Expression.Scope scope = name -> name.equals("m") ? new Expression.Node(16) {
+			@Override
+			public double[] eval() {
+				for (int i = 0; i < 16; i++) this.value[i] = i;
+				return this.value;
+			}
+		} : null;
+		assertEquals(5.0, Expression.parse("m.1.1", scope, new Expression.Clock()).eval()[0]);
+		assertEquals(14.0, Expression.parse("1.0 * m.2.3 + 0", scope, new Expression.Clock()).eval()[0]);
+		assertEquals(0.5 / Math.atan(0.25), Expression.parse("1.0 / atan(1.0 / m.0.1) * 0.5", scope, new Expression.Clock()).eval()[0], 1.0e-9);
+	}
+
+	@Test
 	void smoothFollowsItsInput() throws Exception {
 		Expression.Clock clock = new Expression.Clock();
 		double[] target = {0.0};

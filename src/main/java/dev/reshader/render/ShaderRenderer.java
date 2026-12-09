@@ -216,7 +216,8 @@ public final class ShaderRenderer {
 		RenderPassDescriptor.Builder builder = RenderPassDescriptor.builder(descriptor.label());
 		GpuTextureView[] attachments = pipeline.geometryAttachments();
 		for (int slot = 0; slot < attachments.length; slot++) {
-			builder.withColorAttachment(attachments[slot], slot == 0 ? colors.get(0).clearValue() : Optional.empty());
+			// What a prepare pass has drawn is the background from then on.
+			builder.withColorAttachment(attachments[slot], slot == 0 && !pipeline.hasPrepare() ? colors.get(0).clearValue() : Optional.empty());
 		}
 		RenderPassDescriptor.Attachment<OptionalDouble> depth = descriptor.depthAttachment();
 		if (depth != null) builder.withDepthAttachment(depth.textureView(), depth.clearValue());
@@ -269,7 +270,7 @@ public final class ShaderRenderer {
 		}
 	}
 
-	/** Called before the main pass is opened; draws the pack's shadow map. */
+	/** Called before the main pass is opened; draws the pack's shadow map and runs its prepare passes. */
 	public static void renderShadows(ShadowScene scene) {
 		WorldPipeline pipeline = frame;
 		if (pipeline == null) return;
@@ -280,6 +281,13 @@ public final class ShaderRenderer {
 			fail("the shadow pass failed", t);
 		} finally {
 			renderingShadows = false;
+		}
+
+		if (frame != pipeline) return;
+		try {
+			pipeline.runPrepare();
+		} catch (Throwable t) {
+			fail("a prepare pass failed", t);
 		}
 	}
 
