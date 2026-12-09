@@ -6,8 +6,11 @@ import com.mojang.renderpearl.api.GpuFormat;
 import com.mojang.renderpearl.api.device.GpuDevice;
 import com.mojang.renderpearl.api.textures.GpuTexture;
 import com.mojang.renderpearl.api.textures.GpuTextureView;
+import com.google.gson.JsonObject;
+import com.google.gson.JsonParser;
 import dev.reshader.ReShader;
 import dev.reshader.pack.ShaderPack;
+import dev.reshader.pack.TextureDirective;
 import org.lwjgl.system.MemoryUtil;
 
 import java.io.ByteArrayInputStream;
@@ -24,7 +27,17 @@ public final class DefaultTextures implements AutoCloseable {
 	private static final int USAGE = 5;
 
 	private final List<AutoCloseable> resources = new ArrayList<>();
-	private final Map<String, GpuTextureView> packTextures = new HashMap<>();
+	private final Map<String, PackTexture> packTextures = new HashMap<>();
+
+	/**
+	 * A texture a pack brings along. One of three dimensions is held as an atlas of its slices (see
+	 * {@link RawPixels#atlas}); {@code depth} is zero for any other.
+	 */
+	public record PackTexture(GpuTextureView view, int width, int height, int depth, boolean blur, boolean clamp) {
+		public boolean volume() {
+			return this.depth > 0;
+		}
+	}
 
 	public final GpuTextureView white;
 	public final GpuTextureView black;
@@ -82,37 +95,89 @@ public final class DefaultTextures implements AutoCloseable {
 		this.noise = view;
 	}
 
-	/** An image previously loaded with {@link #packTexture}, or null. Safe to call inside a render pass. */
-	public GpuTextureView loadedPackTexture(String path) {
-		return this.packTextures.get(path);
+	/** A texture previously loaded with {@link #packTexture}, or null. Safe to call inside a render pass. */
+	public PackTexture loadedPackTexture(String directive) {
+		return this.packTextures.get(directive.trim());
 	}
 
 	/**
-	 * Loads an image from the pack, or returns null when it is missing or unreadable. Uploads
-	 * the image, so it must not be called while a render pass is open.
+	 * Loads a texture of the pack as a property of {@code shaders.properties} describes it, or
+	 * returns null when it is missing or unreadable. Uploads the texture, so it must not be called
+	 * while a render pass is open.
 	 */
-	public GpuTextureView packTexture(ShaderPack pack, String path) {
-		if (this.packTextures.containsKey(path)) return this.packTextures.get(path);
+	public PackTexture packTexture(ShaderPack pack, String directive) {
+		String key = directive.trim();
+		if (this.packTextures.containsKey(key)) return this.packTextures.get(key);
 
-		GpuTextureView view = null;
+		PackTexture loaded = null;
+		String path = TextureDirective.pathOf(key);
 		try {
+			TextureDirective parsed = TextureDirective.parse(key);
+			if (parsed == null) throw new IllegalArgumentException("its description is not understood: " + key);
 			byte[] bytes = pack.source().readBytes(path);
 			if (bytes != null) {
-				try (NativeImage image = NativeImage.read(new ByteArrayInputStream(bytes))) {
-					GpuDevice device = RenderSystem.getDevice();
-					GpuTexture texture = device.createTexture(() -> "ReShader " + path, USAGE, GpuFormat.RGBA8_UNORM, image.getWidth(), image.getHeight(), 1, 1);
-					device.createCommandEncoder().writeToTexture(texture, image);
-					view = device.createTextureView(texture);
-					GpuTextureView v = view;
-					this.resources.add(v::close);
-					this.resources.add(texture::close);
+				// As the pack format has it: plain pixel data is filtered and clamped unless said otherwise, images are neither.
+				boolean blur = parsed.raw();
+				boolean clamp = parsed.raw();
+				String meta = pack.source().readText(path + ".mcmeta");
+				if (meta != null) {
+					try {
+						JsonObject texture = JsonParser.parseString(meta).getAsJsonObject().getAsJsonObject("texture");
+						if (texture != null && texture.has("blur")) blur = texture.get("blur").getAsBoolean();
+						if (texture != null && texture.has("clamp")) clamp = texture.get("clamp").getAsBoolean();
+					} catch (RuntimeException e) {
+						ReShader.LOGGER.warn("Could not read {}.mcmeta: {}", path, e.toString());
+					}
+				}
+
+				if (parsed.raw()) {
+					RawPixels.Image image = RawPixels.decode(parsed, bytes);
+					boolean volume = parsed.dimensions() == 3;
+					if (volume) image = RawPixels.atlas(image, parsed.width(), parsed.height(), parsed.depth(), clamp);
+					GpuTextureView view = this.upload("ReShader " + path, image);
+					loaded = new PackTexture(view, parsed.width(), parsed.height(), volume ? parsed.depth() : 0, blur, clamp);
+				} else {
+					try (NativeImage image = NativeImage.read(new ByteArrayInputStream(bytes))) {
+						GpuDevice device = RenderSystem.getDevice();
+						GpuTexture texture = device.createTexture(() -> "ReShader " + path, USAGE, GpuFormat.RGBA8_UNORM, image.getWidth(), image.getHeight(), 1, 1);
+						device.createCommandEncoder().writeToTexture(texture, image);
+						GpuTextureView view = device.createTextureView(texture);
+						this.resources.add(view::close);
+						this.resources.add(texture::close);
+						loaded = new PackTexture(view, image.getWidth(), image.getHeight(), 0, blur, clamp);
+					}
 				}
 			}
 		} catch (Exception e) {
 			ReShader.LOGGER.warn("Could not load pack texture {}: {}", path, e.toString());
 		}
 
-		this.packTextures.put(path, view);
+		this.packTextures.put(key, loaded);
+		return loaded;
+	}
+
+	private GpuTextureView upload(String label, RawPixels.Image image) {
+		GpuFormat format = switch (image.kind()) {
+			case UNORM8 -> image.channels() == 1 ? GpuFormat.R8_UNORM : image.channels() == 2 ? GpuFormat.RG8_UNORM : GpuFormat.RGBA8_UNORM;
+			case SNORM8 -> image.channels() == 1 ? GpuFormat.R8_SNORM : image.channels() == 2 ? GpuFormat.RG8_SNORM : GpuFormat.RGBA8_SNORM;
+			case UNORM16 -> image.channels() == 1 ? GpuFormat.R16_UNORM : image.channels() == 2 ? GpuFormat.RG16_UNORM : GpuFormat.RGBA16_UNORM;
+			case SNORM16 -> image.channels() == 1 ? GpuFormat.R16_SNORM : image.channels() == 2 ? GpuFormat.RG16_SNORM : GpuFormat.RGBA16_SNORM;
+			case FLOAT16 -> image.channels() == 1 ? GpuFormat.R16_FLOAT : image.channels() == 2 ? GpuFormat.RG16_FLOAT : GpuFormat.RGBA16_FLOAT;
+			case FLOAT32 -> image.channels() == 1 ? GpuFormat.R32_FLOAT : image.channels() == 2 ? GpuFormat.RG32_FLOAT : GpuFormat.RGBA32_FLOAT;
+		};
+
+		GpuDevice device = RenderSystem.getDevice();
+		GpuTexture texture = device.createTexture(() -> label, USAGE, format, image.width(), image.height(), 1, 1);
+		ByteBuffer pixels = MemoryUtil.memAlloc(image.pixels().remaining());
+		try {
+			pixels.put(0, image.pixels(), image.pixels().position(), image.pixels().remaining());
+			device.createCommandEncoder().writeToTexture(texture, pixels, 0, 0, 0, 0, image.width(), image.height());
+		} finally {
+			MemoryUtil.memFree(pixels);
+		}
+		GpuTextureView view = device.createTextureView(texture);
+		this.resources.add(view::close);
+		this.resources.add(texture::close);
 		return view;
 	}
 

@@ -14,6 +14,7 @@ import java.util.Map;
 import java.util.Set;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
+import java.util.function.Function;
 import java.util.function.IntUnaryOperator;
 
 /**
@@ -50,6 +51,17 @@ public final class ShaderTranslator {
 		 * the near plane) instead of the game's reversed one.
 		 */
 		public boolean shadowPass;
+		/**
+		 * The texture of three dimensions bound to a sampler, by the name it is bound under, or null.
+		 * The renderer has no such textures; they are held as atlases of their slices, and the code
+		 * that reads them has to know how those are laid out.
+		 */
+		public Function<String, Volume> volume = name -> null;
+	}
+
+	/** A texture of three dimensions held as an atlas of its slices, {@code columns} of them per row. */
+	public record Volume(int width, int height, int depth, int columns, boolean blur, boolean clamp) {
+		static final Volume NONE = new Volume(1, 1, 1, 1, false, true);
 	}
 
 	/** Output of a translation. */
@@ -66,6 +78,8 @@ public final class ShaderTranslator {
 		/** Fragment output locations that are actually declared. */
 		public final Set<Integer> writtenLocations = new LinkedHashSet<>();
 		public final Set<String> unknownUniforms = new LinkedHashSet<>();
+		/** Samplers, by the name they are bound under, that the pack reads as textures of three dimensions. */
+		public final Set<String> volumeSamplers = new LinkedHashSet<>();
 	}
 
 	private static final class Varying {
@@ -77,31 +91,21 @@ public final class ShaderTranslator {
 		boolean centroid;
 		int location;
 
-		/** How many locations the varying takes up. */
-		int slots(Map<String, StructInfo> structs) {
-			return typeSlots(this.type, structs) * Math.max(1, this.arraySize);
+		/** How many locations the varying takes up: one per matrix column, for each element. */
+		int slots() {
+			return typeSlots(this.type) * Math.max(1, this.arraySize);
 		}
 
-		boolean needsFlat(Map<String, StructInfo> structs) {
-			StructInfo struct = structs.get(this.type);
-			return struct != null ? struct.needsFlat : typeNeedsFlat(this.type);
+		boolean needsFlat() {
+			return this.type.startsWith("i") || this.type.startsWith("u") || this.type.startsWith("b") || this.type.startsWith("d");
 		}
 	}
 
-	/** What is known about a struct the pack defines, for variables of its type passed between stages. */
-	private static final class StructInfo {
-		int slots;
-		boolean needsFlat;
+	/** A member of a struct the pack defines. */
+	private record Member(String type, String name, int arraySize) {
 	}
 
-	private static boolean typeNeedsFlat(String type) {
-		return type.startsWith("i") || type.startsWith("u") || type.startsWith("b") || type.startsWith("d");
-	}
-
-	/** Locations a value of a type takes up: one per matrix column, and what its members take for a struct. */
-	private static int typeSlots(String type, Map<String, StructInfo> structs) {
-		StructInfo struct = structs.get(type);
-		if (struct != null) return Math.max(1, struct.slots);
+	private static int typeSlots(String type) {
 		int mat = type.indexOf("mat");
 		if (mat >= 0 && mat <= 1 && type.length() > mat + 3) {
 			char columns = type.charAt(mat + 3);
@@ -136,11 +140,18 @@ public final class ShaderTranslator {
 		final Map<String, String> samplerDecls = new LinkedHashMap<>(); // binding -> type
 		final Map<String, String> samplerRenames = new HashMap<>(); // pack name -> binding
 		final Set<String> shadowSamplers = new HashSet<>();
+		/** Uniforms the pack declares as samplers of three dimensions, by the pack's name for them. */
+		final Set<String> volumeUniforms = new LinkedHashSet<>();
 		final Set<String> frameVisible = new LinkedHashSet<>();
 		final Set<String> customVisible = new LinkedHashSet<>();
 		final List<GlobalVar> globals = new ArrayList<>();
 		final Map<String, String> identRenames = new HashMap<>();
-		final Map<String, StructInfo> structs = new HashMap<>();
+		/** The members of the structs the pack defines, by the struct's name. */
+		final Map<String, List<Member>> structs = new HashMap<>();
+		/** Varyings of a struct type, which travel between the stages member by member: name to type. */
+		final Map<String, String> structVaryings = new LinkedHashMap<>();
+		/** The statements that move the members of those between the varyings and the struct. */
+		final List<String> structCopies = new ArrayList<>();
 		final Set<Integer> fragDataIndices = new LinkedHashSet<>();
 		final Set<Integer> texCoordIndices = new LinkedHashSet<>();
 		boolean hasMain;
@@ -326,6 +337,9 @@ public final class ShaderTranslator {
 			}
 		}
 
+		expandStructVaryings(vs);
+		expandStructVaryings(fs);
+
 		// Link varyings: fragment inputs must have a vertex output at the same location.
 		List<String> zeroInit = new ArrayList<>();
 		for (Varying fv : fs.varyings.values()) {
@@ -340,13 +354,10 @@ public final class ShaderTranslator {
 			}
 		}
 
-		Map<String, StructInfo> structs = new HashMap<>(fs.structs);
-		structs.putAll(vs.structs);
-
 		int location = 0;
 		for (Varying vv : vs.varyings.values()) {
 			Varying fv = fs.varyings.get(vv.name);
-			boolean flat = vv.flat || vv.needsFlat(structs) || (fv != null && (fv.flat || fv.needsFlat(structs)));
+			boolean flat = vv.flat || vv.needsFlat() || (fv != null && (fv.flat || fv.needsFlat()));
 			vv.flat = flat;
 			vv.location = location;
 			if (fv != null) {
@@ -354,7 +365,7 @@ public final class ShaderTranslator {
 				fv.location = location;
 				fv.noperspective = vv.noperspective = fv.noperspective || vv.noperspective;
 			}
-			location += vv.slots(structs);
+			location += vv.slots();
 		}
 
 		Result result = new Result();
@@ -364,6 +375,45 @@ public final class ShaderTranslator {
 		result.usesCustomBlock = vs.usesCustom || fs.usesCustom;
 		result.writesDepth = fs.writesDepth;
 		return result;
+	}
+
+	/**
+	 * The renderer takes no structs between the stages, so a varying of a struct type becomes an
+	 * ordinary variable of that type, and each of its members a varying of its own.
+	 */
+	private static void expandStructVaryings(StageState st) {
+		for (Varying v : new ArrayList<>(st.varyings.values())) {
+			List<Member> members = st.structs.get(v.type);
+			if (members == null) continue;
+			if (v.arraySize > 0) throw new TranslateException("an array of structs cannot be passed between the stages: " + v.name);
+
+			st.varyings.remove(v.name);
+			st.structVaryings.put(v.name, v.type);
+			expandMembers(st, v, members, "rs_sv_" + v.name, v.name, 0);
+		}
+	}
+
+	private static void expandMembers(StageState st, Varying of, List<Member> members, String prefix, String path, int depth) {
+		for (Member m : members) {
+			List<Member> nested = st.structs.get(m.type());
+			if (nested != null) {
+				if (m.arraySize() > 0 || depth > 8) throw new TranslateException("too involved a struct to pass between the stages: " + of.name);
+				expandMembers(st, of, nested, prefix + "_" + m.name(), path + "." + m.name(), depth + 1);
+				continue;
+			}
+
+			Varying leaf = new Varying();
+			leaf.name = prefix + "_" + m.name();
+			leaf.type = m.type();
+			leaf.arraySize = m.arraySize();
+			leaf.flat = of.flat;
+			leaf.noperspective = of.noperspective;
+			leaf.centroid = of.centroid;
+			st.varyings.put(leaf.name, leaf);
+
+			String member = path + "." + m.name();
+			st.structCopies.add(st.stage == Stage.VERTEX ? leaf.name + " = " + member + ";" : member + " = " + leaf.name + ";");
+		}
 	}
 
 	private static void addVarying(StageState st, String type, String name) {
@@ -395,6 +445,7 @@ public final class ShaderTranslator {
 		}
 
 		this.renameTypes(st, toks);
+		toks = emulateVolumes(st, toks);
 		st.items = GlobalParser.split(toks);
 		renameRedefinedBuiltins(st.items, toks);
 
@@ -522,6 +573,134 @@ public final class ShaderTranslator {
 		}
 	}
 
+	private static final Map<String, String> VOLUME_CALLS = Map.of(
+		"texture", "rs_texture3D",
+		"texture3D", "rs_texture3D",
+		"textureLod", "rs_textureLod3D",
+		"texture3DLod", "rs_textureLod3D",
+		"textureGrad", "rs_textureGrad3D",
+		"texelFetch", "rs_texelFetch3D",
+		"texelFetch3D", "rs_texelFetch3D",
+		"textureSize", "rs_textureSize3D"
+	);
+
+	/**
+	 * The renderer has no textures of three dimensions. A sampler of one becomes a sampler of the
+	 * atlas its slices are laid out in, and goes together with a description of that layout
+	 * wherever it goes: as a second parameter of the pack's own functions, and into the functions
+	 * that stand in for the built-in ones.
+	 */
+	private static List<Tok> emulateVolumes(StageState st, List<Tok> toks) {
+		boolean any = false;
+		for (Tok t : toks) {
+			if (t.is("sampler3D")) {
+				any = true;
+				break;
+			}
+		}
+		if (!any) return toks;
+		st.used.add("rs_volume");
+
+		List<Tok> out = new ArrayList<>(toks.size() + 64);
+		Set<String> parameters = new HashSet<>(); // those of the function being read that are such samplers
+		Set<String> hidden = new HashSet<>(); // its other parameters, which may share a uniform's name
+		boolean declaring = false;
+		int braces = 0;
+		int parens = 0;
+		int n = toks.size();
+
+		for (int i = 0; i < n; i++) {
+			Tok t = toks.get(i);
+			if (!t.isIdent()) {
+				if (t.is("{")) {
+					braces++;
+				} else if (t.is("}")) {
+					if (--braces == 0) {
+						parameters.clear();
+						hidden.clear();
+					}
+				} else if (t.is("(")) {
+					parens++;
+				} else if (t.is(")")) {
+					parens--;
+				} else if (t.is(";") && braces == 0) {
+					declaring = false;
+					parameters.clear();
+					hidden.clear();
+				}
+				out.add(t);
+				continue;
+			}
+
+			if (t.is("sampler3D")) {
+				t.text = "sampler2D";
+				out.add(t);
+				if (braces == 0 && parens > 0) {
+					int j = i + 1;
+					while (j < n && toks.get(j).isSpace()) j++;
+					if (j < n && toks.get(j).isIdent()) {
+						String name = toks.get(j).text;
+						for (int k = i + 1; k <= j; k++) out.add(toks.get(k));
+						out.add(new Tok(Tok.Kind.PUNCT, ","));
+						out.add(new Tok(Tok.Kind.SPACE, " "));
+						out.add(new Tok(Tok.Kind.IDENT, "rs_Volume"));
+						out.add(new Tok(Tok.Kind.SPACE, " "));
+						out.add(new Tok(Tok.Kind.IDENT, "rs_vol_" + name));
+						parameters.add(name);
+						hidden.remove(name);
+						i = j;
+					} else {
+						// a prototype that leaves its parameters unnamed
+						out.add(new Tok(Tok.Kind.PUNCT, ","));
+						out.add(new Tok(Tok.Kind.SPACE, " "));
+						out.add(new Tok(Tok.Kind.IDENT, "rs_Volume"));
+					}
+				} else if (braces == 0) {
+					declaring = true;
+				}
+				continue;
+			}
+
+			out.add(t);
+
+			if (braces == 0) {
+				if (declaring) {
+					st.volumeUniforms.add(t.text);
+				} else if (parens > 0 && !parameters.contains(t.text)) {
+					Tok next = nextSolid(toks, i);
+					if (next != null && (next.is(",") || next.is(")"))) hidden.add(t.text);
+				}
+				continue;
+			}
+
+			if (!parameters.contains(t.text) && (hidden.contains(t.text) || !st.volumeUniforms.contains(t.text))) continue;
+			int before = previousSolidIndex(toks, i);
+			if (before < 0 || toks.get(before).is(".")) continue;
+
+			out.add(new Tok(Tok.Kind.PUNCT, ","));
+			out.add(new Tok(Tok.Kind.SPACE, " "));
+			out.add(new Tok(Tok.Kind.IDENT, "rs_vol_" + t.text));
+
+			// the built-in functions that read textures have stand-ins of their own
+			if (toks.get(before).is("(")) {
+				int callee = previousSolidIndex(toks, before);
+				if (callee >= 0 && toks.get(callee).isIdent()) {
+					String mapped = VOLUME_CALLS.get(toks.get(callee).text);
+					if (mapped != null) toks.get(callee).text = mapped;
+				}
+			}
+		}
+
+		return out;
+	}
+
+	private static int previousSolidIndex(List<Tok> toks, int i) {
+		for (int j = i - 1; j >= 0; j--) {
+			if (!toks.get(j).isSpace()) return j;
+		}
+		return -1;
+	}
+
 	/**
 	 * Names a pack is free to use that mean something else here: keywords only Vulkan's GLSL has, and
 	 * the names the generated code gives the game's own vertex inputs and uniforms.
@@ -552,7 +731,7 @@ public final class ShaderTranslator {
 		};
 	}
 
-	/** Notes the size of a struct the pack defines: "struct Name { members };". */
+	/** Notes the members of a struct the pack defines: "struct Name { members };". */
 	private static void analyseStruct(StageState st, GlobalParser.Item item) {
 		List<Tok> t = new ArrayList<>();
 		for (Tok x : item.toks) {
@@ -565,9 +744,9 @@ public final class ShaderTranslator {
 		}
 		if (i + 2 >= t.size() || !t.get(i + 1).isIdent() || !t.get(i + 2).is("{")) return;
 
-		StructInfo info = new StructInfo();
+		List<Member> members = new ArrayList<>();
 		String type = null;
-		int arrayOfType = 1;
+		int arrayOfType = 0;
 		boolean first = true;
 
 		for (int k = i + 3; k < t.size() && !t.get(k).is("}"); k++) {
@@ -575,7 +754,7 @@ public final class ShaderTranslator {
 			if (x.is(";")) {
 				type = null;
 				first = true;
-				arrayOfType = 1;
+				arrayOfType = 0;
 				continue;
 			}
 			if (type == null) {
@@ -588,14 +767,12 @@ public final class ShaderTranslator {
 			if (x.isIdent() && (first || t.get(k - 1).is(","))) {
 				first = false;
 				int count = arrayOfType;
-				if (k + 2 < t.size() && t.get(k + 1).is("[")) count *= Math.max(1, parseIntOr(t.get(k + 2).text, 1));
-				info.slots += typeSlots(type, st.structs) * count;
-				StructInfo member = st.structs.get(type);
-				info.needsFlat |= member != null ? member.needsFlat : typeNeedsFlat(type);
+				if (k + 2 < t.size() && t.get(k + 1).is("[")) count = Math.max(1, count) * Math.max(1, parseIntOr(t.get(k + 2).text, 1));
+				members.add(new Member(type, x.text, count));
 			}
 		}
 
-		st.structs.put(t.get(i + 1).text, info);
+		st.structs.put(t.get(i + 1).text, members);
 		item.structName = t.get(i + 1).text;
 	}
 
@@ -1142,6 +1319,18 @@ public final class ShaderTranslator {
 			result.samplers.putIfAbsent(s.getKey(), s.getValue());
 		}
 
+		if (st.used.contains("rs_volume")) {
+			sb.append(VOLUME_FUNCTIONS);
+			for (String name : st.volumeUniforms) {
+				String binding = st.samplerRenames.getOrDefault(name, name);
+				Volume v = this.options.volume.apply(binding);
+				if (v == null) v = Volume.NONE;
+				sb.append("const rs_Volume rs_vol_").append(name).append(" = rs_Volume(ivec3(").append(v.width()).append(", ").append(v.height())
+					.append(", ").append(v.depth()).append("), ").append(v.columns()).append(", ").append((v.clamp() ? 1 : 0) | (v.blur() ? 2 : 0)).append(");\n");
+				result.volumeSamplers.add(binding);
+			}
+		}
+
 		if (vertex) {
 			if (st.used.contains("rs_ftransform")) {
 				sb.append("vec4 rs_ftransform() { return rs_ProjectionMatrix * (rs_ModelViewMatrix * rs_Vertex); }\n");
@@ -1163,11 +1352,8 @@ public final class ShaderTranslator {
 
 		if (st.used.contains("rs_shadow")) sb.append(SHADOW_FUNCTIONS);
 
-		// Varyings are emitted in location order so both stages agree. One of a struct type has to
-		// wait until the pack's code has defined that struct.
-		for (Varying v : st.varyings.values()) {
-			if (!st.structs.containsKey(v.type)) emitVarying(sb, v, vertex);
-		}
+		// Varyings are emitted in location order so both stages agree.
+		for (Varying v : st.varyings.values()) emitVarying(sb, v, vertex);
 
 		if (!vertex) this.emitOutputs(st, sb, result);
 
@@ -1188,9 +1374,9 @@ public final class ShaderTranslator {
 			if (item.kind == GlobalParser.Kind.DECLARATION && item.decl != null && deferInitialisers(item, sb, deferred)) continue;
 			for (Tok t : item.toks) sb.append(t.text);
 			if (item.structName != null) {
-				sb.append('\n');
-				for (Varying v : st.varyings.values()) {
-					if (v.type.equals(item.structName)) emitVarying(sb, v, vertex);
+				// what the pack declared as varyings of this type
+				for (Map.Entry<String, String> e : st.structVaryings.entrySet()) {
+					if (e.getValue().equals(item.structName)) sb.append('\n').append(e.getValue()).append(' ').append(e.getKey()).append(';');
 				}
 			}
 		}
@@ -1224,6 +1410,9 @@ public final class ShaderTranslator {
 		}
 
 		for (String line : extraInit) sb.append('\t').append(line).append('\n');
+		if (!vertex) {
+			for (String line : st.structCopies) sb.append('\t').append(line).append('\n');
+		}
 
 		if (vertex) {
 			if (st.varyings.containsKey("rs_FrontColor")) sb.append("\trs_FrontColor = vec4(1.0);\n");
@@ -1236,6 +1425,7 @@ public final class ShaderTranslator {
 				sb.append("\trs_init_globals();\n\trs_pack_main();\n");
 			}
 
+			for (String line : st.structCopies) sb.append('\t').append(line).append('\n');
 			sb.append(this.resolveFrameRefs(st, adapter.vertexPost(st.used)));
 			if (glDepth) {
 				// OpenGL clip space (z in [-w, w]) to zero-to-one clip space, keeping the near plane at zero.
@@ -1247,7 +1437,7 @@ public final class ShaderTranslator {
 		} else {
 			sb.append("\trs_init_globals();\n\trs_pack_main();\n");
 			sb.append(adapter.fragmentPost(st.used));
-			if (!Float.isNaN(this.options.alphaTest) && this.hasOutput(st, 0)) {
+			if (!Float.isNaN(this.options.alphaTest) && this.hasAlphaOutput(st, 0)) {
 				sb.append("\tif (").append(this.outputName(st, 0)).append(".a < ").append(floatLiteral(this.options.alphaTest)).append(") discard;\n");
 			}
 			if (st.used.contains("rs_FragDepth")) sb.append(glDepth ? "\tgl_FragDepth = rs_FragDepth;\n" : "\tgl_FragDepth = 1.0 - rs_FragDepth;\n");
@@ -1296,6 +1486,14 @@ public final class ShaderTranslator {
 			if (o.index == index) return true;
 		}
 		return false;
+	}
+
+	/** Whether the output an alpha test would look at has an alpha to test. */
+	private boolean hasAlphaOutput(StageState st, int index) {
+		for (Output o : st.outputs) {
+			if (o.index == index) return o.type.equals("vec4");
+		}
+		return st.fragDataIndices.contains(index);
 	}
 
 	private String outputName(StageState st, int index) {
@@ -1358,6 +1556,39 @@ public final class ShaderTranslator {
 		String s = Float.toString(f);
 		return s.contains(".") || s.contains("E") ? s : s + ".0";
 	}
+
+	/**
+	 * Reading a texture of three dimensions from the atlas of its slices. Each slice has a border of
+	 * one texel that repeats it or extends its edge, so the graphics card can filter within a slice;
+	 * between two slices the filtering is done here. Flags: 1 - clamped rather than repeated,
+	 * 2 - filtered.
+	 */
+	private static final String VOLUME_FUNCTIONS = """
+		struct rs_Volume { ivec3 size; int columns; int flags; };
+		ivec2 rs_volumeSlice(rs_Volume v, int slice) {
+			return ivec2(slice % v.columns, slice / v.columns) * (v.size.xy + 2) + 1;
+		}
+		vec4 rs_texelFetch3D(sampler2D s, rs_Volume v, ivec3 c, int lod) {
+			return texelFetch(s, rs_volumeSlice(v, c.z) + c.xy, 0);
+		}
+		vec4 rs_texture3D(sampler2D s, rs_Volume v, vec3 p) {
+			bool clamped = (v.flags & 1) != 0;
+			vec3 q = (clamped ? clamp(p, 0.0, 1.0) : fract(p)) * vec3(v.size);
+			if ((v.flags & 2) == 0) return rs_texelFetch3D(s, v, min(ivec3(q), v.size - 1), 0);
+			float z = floor(q.z - 0.5);
+			ivec2 slices = ivec2(z) + ivec2(0, 1);
+			slices = clamped ? clamp(slices, 0, v.size.z - 1) : (slices + v.size.z) % v.size.z;
+			vec2 scale = 1.0 / vec2(textureSize(s, 0));
+			return mix(
+				textureLod(s, (vec2(rs_volumeSlice(v, slices.x)) + q.xy) * scale, 0.0),
+				textureLod(s, (vec2(rs_volumeSlice(v, slices.y)) + q.xy) * scale, 0.0),
+				q.z - 0.5 - z);
+		}
+		vec4 rs_texture3D(sampler2D s, rs_Volume v, vec3 p, float bias) { return rs_texture3D(s, v, p); }
+		vec4 rs_textureLod3D(sampler2D s, rs_Volume v, vec3 p, float lod) { return rs_texture3D(s, v, p); }
+		vec4 rs_textureGrad3D(sampler2D s, rs_Volume v, vec3 p, vec3 dx, vec3 dy) { return rs_texture3D(s, v, p); }
+		ivec3 rs_textureSize3D(sampler2D s, rs_Volume v, int lod) { return v.size; }
+		""";
 
 	private static final String SHADOW_FUNCTIONS = """
 		float rs_shadowCompare(sampler2D s, vec3 c) {

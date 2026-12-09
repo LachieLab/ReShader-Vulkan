@@ -68,7 +68,7 @@ class ShaderTranslatorTest {
 	}
 
 	@Test
-	void varyingsOfAStructTypeFollowItsDefinition() {
+	void varyingsOfAStructTypeTravelMemberByMember() {
 		String struct = """
 			struct Clouds {
 				vec3 colour;
@@ -76,7 +76,7 @@ class ShaderTranslatorTest {
 				mat2 turn;
 			};
 			""";
-		translate("composite", """
+		ShaderTranslator.Result result = translate("composite", """
 			#version 400 compatibility
 			out vec2 uv;
 			""" + struct + """
@@ -100,6 +100,10 @@ class ShaderTranslatorTest {
 				gl_FragData[0] = vec4(clouds.colour * clouds.density[1] + after, uv.x);
 			}
 			""");
+		// the renderer takes no structs between the stages
+		assertTrue(!result.vertex.contains("out Clouds") && !result.fragment.contains("in Clouds"), result.vertex);
+		assertTrue(result.vertex.contains("rs_sv_clouds_density = clouds.density;"), result.vertex);
+		assertTrue(result.fragment.contains("clouds.turn = rs_sv_clouds_turn;"), result.fragment);
 	}
 
 	@Test
@@ -161,6 +165,33 @@ class ShaderTranslatorTest {
 		assertTrue(result.fragment.contains("rs_fn_tanh"), result.fragment);
 		assertTrue(result.fragment.contains("rs_fn_fma"), result.fragment);
 		assertTrue(!result.fragment.contains("rs_fn_max"), result.fragment);
+	}
+
+	@Test
+	void texturesOfThreeDimensionsAreReadFromAtlases() {
+		ShaderTranslator.Result result = translate("composite", FULLSCREEN_VERTEX, """
+			#version 400 compatibility
+			uniform sampler3D colortex6;
+			uniform sampler3D depthtex2, noisetex;
+			uniform sampler2D colortex0;
+			in vec2 uv;
+			float density(sampler3D tex, vec3 p);
+			vec4 blur(sampler2D tex, vec2 p) { return texture(tex, p) + textureLod(tex, p, 1.0); }
+			float density(in sampler3D tex, vec3 p) {
+				return texture(tex, p).r + textureLod(tex, p * 2.0, 0.0).r + texelFetch(tex, ivec3(1, 2, 3), 0).r;
+			}
+			void main() {
+				vec3 p = vec3(uv, 0.5);
+				vec3 size = vec3(textureSize(colortex6, 0));
+				gl_FragData[0] = blur(colortex0, uv) + texture(colortex6, p) * density(depthtex2, p * size) + texture3D(noisetex, p);
+			}
+			""");
+		assertTrue(result.volumeSamplers.contains("colortex6") && result.volumeSamplers.contains("depthtex2"), result.volumeSamplers.toString());
+		assertTrue(result.fragment.contains("density(depthtex2, rs_vol_depthtex2,"), result.fragment);
+		assertTrue(result.fragment.contains("rs_texture3D(tex, rs_vol_tex, p)"), result.fragment);
+		// a sampler of two dimensions that shares a name with a parameter elsewhere is left alone
+		assertTrue(result.fragment.contains("texture(tex, p) + textureLod(tex, p, 1.0)"), result.fragment);
+		assertTrue(!result.fragment.contains("sampler3D"), result.fragment);
 	}
 
 	@Test

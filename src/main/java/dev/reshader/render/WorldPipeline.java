@@ -76,8 +76,9 @@ import java.util.regex.Pattern;
  * render targets and the logic that derives pack-driven variants of the host's pipelines.
  */
 public final class WorldPipeline implements AutoCloseable {
+	/** A part of the frame; the key is the one a pack's textures are assigned to it under. */
 	enum Stage {
-		SHADOW("shadow"),
+		SHADOW("gbuffers"),
 		PREPARE("prepare"),
 		GBUFFERS("gbuffers"),
 		DEFERRED("deferred"),
@@ -298,7 +299,7 @@ public final class WorldPipeline implements AutoCloseable {
 		this.loadCustomUniforms(properties);
 
 		// Textures are uploaded now: nothing can be uploaded once a render pass is open.
-		for (String path : this.customTexturePaths.values()) this.textures.packTexture(pack, texturePath(path));
+		for (String directive : this.customTexturePaths.values()) this.textures.packTexture(pack, directive);
 		this.textures.noise(this.noiseResolution);
 
 		// Everything is handed to the compiler before the first result is waited for.
@@ -315,10 +316,10 @@ public final class WorldPipeline implements AutoCloseable {
 		List<FullscreenBuild> prepareBuilds = new ArrayList<>();
 		List<FullscreenBuild> deferredBuilds = new ArrayList<>();
 		List<FullscreenBuild> compositeBuilds = new ArrayList<>();
-		for (ProgramSource s : prepareSources) prepareBuilds.add(this.startFullscreen(s, false));
-		for (ProgramSource s : deferredSources) deferredBuilds.add(this.startFullscreen(s, false));
-		for (ProgramSource s : compositeSources) compositeBuilds.add(this.startFullscreen(s, false));
-		FullscreenBuild finalBuild = finalSource == null ? null : this.startFullscreen(finalSource, true);
+		for (ProgramSource s : prepareSources) prepareBuilds.add(this.startFullscreen(s, Stage.PREPARE, false));
+		for (ProgramSource s : deferredSources) deferredBuilds.add(this.startFullscreen(s, Stage.DEFERRED, false));
+		for (ProgramSource s : compositeSources) compositeBuilds.add(this.startFullscreen(s, Stage.COMPOSITE, false));
+		FullscreenBuild finalBuild = finalSource == null ? null : this.startFullscreen(finalSource, Stage.COMPOSITE, true);
 		this.warmUp.addAll(KnownVariants.entries());
 
 		this.depthConvert = finishUtility("depth_convert", depthConvert);
@@ -599,7 +600,7 @@ public final class WorldPipeline implements AutoCloseable {
 	}
 
 	/** Translates a fullscreen program and starts compiling it; null when the program cannot be used. */
-	private FullscreenBuild startFullscreen(ProgramSource source, boolean isFinal) {
+	private FullscreenBuild startFullscreen(ProgramSource source, Stage stage, boolean isFinal) {
 		try {
 			int[] buffers = isFinal ? new int[]{0} : drawBuffers(source);
 			String vertex = source.vertex() != null ? source.vertex() : DEFAULT_FULLSCREEN_VERTEX;
@@ -608,6 +609,7 @@ public final class WorldPipeline implements AutoCloseable {
 			options.name = source.name;
 			options.adapter = FullscreenAdapter.INSTANCE;
 			options.drawBuffers = buffers;
+			options.volume = name -> this.volume(stage, name);
 			if (this.custom != null) options.customUniforms = this.custom.block();
 
 			// First pass: find out which of the declared draw buffers the shader really writes.
@@ -1068,6 +1070,7 @@ public final class WorldPipeline implements AutoCloseable {
 		options.attachmentLocation = i -> i >= 0 && i < slots.length ? slots[i] : -1;
 		options.shadowPass = shadow;
 		options.hasHostTextures = true;
+		options.volume = name -> this.volume(Stage.GBUFFERS, name);
 		if (this.custom != null) options.customUniforms = this.custom.block();
 		if (source.getShaderDefines().values().containsKey("ALPHA_CUTOUT")) options.alphaTest = config.alphaTestRef;
 		PackDirectives.AlphaTest alphaTest = this.directives.alphaTest(program.name);
@@ -1280,16 +1283,16 @@ public final class WorldPipeline implements AutoCloseable {
 		// A pack's own texture stands in for a colour target only until a fullscreen pass has drawn to that target.
 		int colortex = colortexIndex(name);
 		boolean drawn = colortex >= 0 && (this.passWritten >> colortex & 1) != 0;
-		String customPath = drawn ? null : this.customTexturePaths.get(stage.key + "." + name);
-		if (customPath == null && !drawn) customPath = this.customTexturePaths.get(stage.key + "." + legacyName(name));
-		if (customPath == null) customPath = this.customTexturePaths.get("custom." + name);
-		if (customPath == null && name.equals("noisetex")) customPath = this.customTexturePaths.get("noise");
-		if (customPath != null) {
-			GpuTextureView custom = this.textures.loadedPackTexture(texturePath(customPath));
-			if (custom != null) {
-				pass.setUniform(name, custom, RenderSystem.getSamplerCache().getRepeat(FilterMode.LINEAR));
-				return;
-			}
+		DefaultTextures.PackTexture custom = this.packTexture(stage, name);
+		if (custom != null && custom.volume()) {
+			// an atlas of slices, which the shader finds its own way around in
+			pass.setUniform(name, custom.view(), linear);
+			return;
+		}
+		if (custom != null && !drawn) {
+			FilterMode filter = custom.blur() ? FilterMode.LINEAR : FilterMode.NEAREST;
+			pass.setUniform(name, custom.view(), custom.clamp() ? RenderSystem.getSamplerCache().getClampToEdge(filter) : RenderSystem.getSamplerCache().getRepeat(filter));
+			return;
 		}
 
 		if (colortex >= 0) {
@@ -1326,10 +1329,20 @@ public final class WorldPipeline implements AutoCloseable {
 		}
 	}
 
-	/** A texture directive is a path optionally followed by format parameters. */
-	private static String texturePath(String directive) {
-		String path = directive.trim().split("\\s+")[0];
-		return path.startsWith("/") ? path.substring(1) : path;
+	/** The texture of its own a pack has a sampler of a stage read, or null. */
+	private DefaultTextures.PackTexture packTexture(Stage stage, String name) {
+		String directive = this.customTexturePaths.get(stage.key + "." + name);
+		if (directive == null) directive = this.customTexturePaths.get(stage.key + "." + legacyName(name));
+		if (directive == null) directive = this.customTexturePaths.get("custom." + name);
+		if (directive == null && name.equals("noisetex")) directive = this.customTexturePaths.get("noise");
+		return directive == null ? null : this.textures.loadedPackTexture(directive);
+	}
+
+	/** How the texture of three dimensions that a sampler reads is laid out, for the translator. */
+	private ShaderTranslator.Volume volume(Stage stage, String name) {
+		DefaultTextures.PackTexture texture = this.packTexture(stage, name);
+		if (texture == null || !texture.volume()) return null;
+		return new ShaderTranslator.Volume(texture.width(), texture.height(), texture.depth(), RawPixels.columns(texture.depth()), texture.blur(), texture.clamp());
 	}
 
 	private static String legacyName(String name) {
