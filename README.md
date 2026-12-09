@@ -52,8 +52,8 @@ Perfect, RedHat, Spooklementary and VanillAA. Every program of these packs trans
 compiles for all three dimensions, and each pack draws the Overworld in a test instance.
 
 Not usable, because they cannot do without compute shaders, images or storage buffers (see
-below): Clarity, FastPBR, Noble, Pegasus, Rethinking Voxels, Shrimple and Visual Vibrance, and
-packs written for the game's new renderer rather than for Iris.
+below): Clarity, FastPBR, Noble, Pegasus, RenderPearl (the pack of that name), Rethinking
+Voxels, Shrimple and Visual Vibrance.
 
 Other packs in the format are expected to work to the degree they stay within what is
 supported:
