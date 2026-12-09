@@ -44,6 +44,18 @@ public final class HostAdapter implements VertexAdapter {
 		public String defaultNormal = "vec3(0.0, 1.0, 0.0)";
 		/** Draw from the shadow light's point of view instead of the camera's. */
 		public boolean shadow;
+		/** The vertex element the texture coordinates come from. */
+		public String texCoord = "UV0";
+		/**
+		 * Whether TextureMat belongs to the texture the program reads. On a pipeline that lays the enchantment
+		 * glint over what it draws, it moves the glint and not the texture underneath.
+		 */
+		public boolean textureMatrix = true;
+		/**
+		 * The same geometry is drawn a second time by another program, which only shows where both arrive at
+		 * exactly the same depth.
+		 */
+		public boolean invariant;
 		/** Sodium terrain: the declaration of its uniform block, when it could be read from Sodium's shaders. */
 		public String sodiumGlobals;
 		/** Sodium terrain: the camera's position within its block is subtracted in the shader (Sodium 0.9.4 and later). */
@@ -147,7 +159,7 @@ public final class HostAdapter implements VertexAdapter {
 			sb.append(this.c.shadow ? "\trs_ProjectionMatrixInverse = ${frame:shadowProjectionInverse};\n" : "\trs_ProjectionMatrixInverse = inverse(rs_ProjectionMatrix);\n");
 		}
 		if (used.contains("rs_ModelViewProjectionMatrix")) sb.append("\trs_ModelViewProjectionMatrix = rs_ProjectionMatrix * rs_ModelViewMatrix;\n");
-		sb.append(this.terrain() ? "\trs_TextureMatrix0 = mat4(1.0);\n" : "\trs_TextureMatrix0 = TextureMat;\n");
+		sb.append(this.terrain() || !this.c.textureMatrix ? "\trs_TextureMatrix0 = mat4(1.0);\n" : "\trs_TextureMatrix0 = TextureMat;\n");
 	}
 
 	@Override
@@ -161,6 +173,7 @@ public final class HostAdapter implements VertexAdapter {
 		if (this.has("UV0")) sb.append("layout(location = ").append(loc++).append(") in vec2 UV0;\n");
 		if (this.has("UV1") && this.c.overlay) sb.append("layout(location = ").append(loc++).append(") in ivec2 UV1;\n");
 		if (this.has("UV2")) sb.append("layout(location = ").append(loc++).append(") in ivec2 UV2;\n");
+		if (!this.c.texCoord.equals("UV0") && this.has(this.c.texCoord)) sb.append("layout(location = ").append(loc++).append(") in vec2 ").append(this.c.texCoord).append(";\n");
 		if (this.has("Normal")) sb.append("layout(location = ").append(loc++).append(") in vec3 Normal;\n");
 		if (this.has("LineWidth") && this.c.lines) sb.append("layout(location = ").append(loc++).append(") in float LineWidth;\n");
 		if (this.c.transform == Transform.TERRAIN_INSTANCED) {
@@ -174,6 +187,7 @@ public final class HostAdapter implements VertexAdapter {
 
 		if (this.c.overlay && this.has("UV1")) sb.append("uniform sampler2D Sampler1;\n");
 
+		if (this.c.invariant) sb.append("invariant gl_Position;\n");
 		sb.append(MATRIX_GLOBALS);
 		sb.append(VERTEX_GLOBALS);
 		sb.append("const float rs_AlphaTestRef = ").append(this.c.alphaTestRef).append(";\n");
@@ -210,7 +224,7 @@ public final class HostAdapter implements VertexAdapter {
 		if (this.c.colorModulator && !this.terrain()) color = color + " * ColorModulator";
 		sb.append("\trs_Color = ").append(color).append(";\n");
 
-		sb.append("\trs_MultiTexCoord0 = ").append(this.has("UV0") ? "vec4(UV0, 0.0, 1.0)" : "vec4(0.0, 0.0, 0.0, 1.0)").append(";\n");
+		sb.append("\trs_MultiTexCoord0 = ").append(this.has(this.c.texCoord) ? "vec4(" + this.c.texCoord + ", 0.0, 1.0)" : "vec4(0.0, 0.0, 0.0, 1.0)").append(";\n");
 		sb.append("\trs_MultiTexCoord1 = ").append(this.has("UV2") ? "vec4(vec2(UV2), 0.0, 1.0)" : "vec4(240.0, 240.0, 0.0, 1.0)").append(";\n");
 		sb.append("\trs_MultiTexCoord2 = rs_MultiTexCoord1;\n");
 		sb.append("\trs_MultiTexCoord3 = vec4(0.0, 0.0, 0.0, 1.0);\n");

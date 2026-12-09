@@ -917,6 +917,7 @@ public final class WorldPipeline implements AutoCloseable {
 			if (variants != null) {
 				for (Variant old : variants) {
 					if (old != null && old.owned) old.pipeline.close();
+					if (old != null && old.overlay != null) old.overlay.pipeline.close();
 				}
 			}
 			variants = info.variants = new Variant[Phase.VALUES.length];
@@ -940,6 +941,10 @@ public final class WorldPipeline implements AutoCloseable {
 		long bindings;
 		/** The translated program, kept for the report should it not compile. */
 		String vertex, fragment;
+		/** This is the second draw of a pipeline, which lays the enchantment glint over the first. */
+		boolean glint;
+		/** That second draw, where the pipeline has one. */
+		VariantTask overlay;
 
 		VariantTask(PipelineInfo info, Phase phase) {
 			this.info = info;
@@ -963,6 +968,7 @@ public final class WorldPipeline implements AutoCloseable {
 				if (program != null) {
 					this.startPackVariant(task, program, shadow);
 					this.unfinished.add(task);
+					if (!shadow) task.overlay = this.startGlintOverlay(task);
 					return task;
 				}
 			}
@@ -973,6 +979,59 @@ public final class WorldPipeline implements AutoCloseable {
 		return task;
 	}
 
+	/**
+	 * The game draws an enchanted thing once, glint and all. A pack has a program for the thing and another for
+	 * its glint, so here it is drawn twice: this starts the second draw, of the glint alone, added to what the
+	 * first left wherever it is exactly as far away.
+	 *
+	 * @return null where the pipeline has no glint or the pack no program to draw it with
+	 */
+	private VariantTask startGlintOverlay(VariantTask main) {
+		RenderPipeline source = main.info.source;
+		// What the draw was given as push constants is not there to give again.
+		if (source.getDepthStencilState() == null || source.pushConstantSize() > 0 || !isGlint(source, layoutNames(source))) return null;
+		ProgramSource program = this.resolve(ProgramId.ARMOR_GLINT);
+		if (program == null) return null;
+
+		VariantTask task = new VariantTask(main.info, main.phase);
+		task.glint = true;
+		task.target = new ProgramMapping.Target(ProgramId.ARMOR_GLINT, main.target.renderStage());
+		try {
+			this.startPackVariant(task, program, false);
+			this.unfinished.add(task);
+			return task;
+		} catch (RuntimeException e) {
+			this.warnOnce("Could not build the glint of " + source.getLocation() + ": " + e);
+			return null;
+		}
+	}
+
+	private Variant finishGlintOverlay(VariantTask task) {
+		RenderPipeline source = task.info.source;
+		CompiledRenderPipeline compiled = null;
+		try {
+			compiled = finishCompile(task.compiling);
+		} catch (RuntimeException e) {
+			this.warnOnce("Could not compile the glint of " + source.getLocation() + ": " + e);
+		}
+		this.unfinished.remove(task);
+		if (compiled == null) {
+			this.warnOnce("Program " + task.program.name + " failed to compile for the glint of " + source.getLocation() + "; it is drawn without");
+			ShaderRenderer.dumpFailure(task.program.name + "_glint_" + source.getLocation().getPath(), task.vertex, task.fragment);
+			return null;
+		}
+		logVariant(source, task.phase, task.program.name + " (glint)");
+		return new Variant(compiled, task.bindings, true);
+	}
+
+	private void dropGlintOverlay(VariantTask main) {
+		VariantTask task = main.overlay;
+		if (task == null) return;
+		main.overlay = null;
+		this.unfinished.remove(task);
+		if (task.compiling != null) discard(task.compiling);
+	}
+
 	/** What a pipeline is drawn with when no pack program can take it: its own shaders, or nothing. */
 	private void startFallback(VariantTask task) {
 		RenderPipeline source = task.info.source;
@@ -980,6 +1039,8 @@ public final class WorldPipeline implements AutoCloseable {
 		task.compiling = null;
 		task.bindings = 0L;
 		this.unfinished.remove(task);
+		// Its own shaders bring the glint along.
+		this.dropGlintOverlay(task);
 
 		// Only geometry a shadow program handles ends up in the shadow map.
 		if (task.phase == Phase.SHADOW) {
@@ -1020,7 +1081,9 @@ public final class WorldPipeline implements AutoCloseable {
 		if (program != null) {
 			if (compiled != null) {
 				logVariant(source, task.phase, program.name);
-				return new Variant(compiled, task.bindings, true);
+				Variant variant = new Variant(compiled, task.bindings, true);
+				if (task.overlay != null) variant.overlay = this.finishGlintOverlay(task.overlay);
+				return variant;
 			}
 			boolean shadow = task.phase == Phase.SHADOW;
 			this.warnOnce("Program " + program.name + " failed to compile for " + source.getLocation()
@@ -1047,15 +1110,16 @@ public final class WorldPipeline implements AutoCloseable {
 	private boolean warmUpNext() {
 		KnownVariants.Entry entry = this.warmUp.poll();
 		if (entry == null) return false;
-		PipelineInfo info = PipelineTracker.find(entry.location());
-		if (info == null || (entry.phase() == Phase.SHADOW && this.shadowSettings == null)) return true;
-		try {
-			int index = entry.phase().ordinal();
-			if (this.variantsOf(info)[index] != null) return true;
-			if (info.pending == null) info.pending = new VariantTask[Phase.VALUES.length];
-			if (info.pending[index] == null) info.pending[index] = this.startVariant(info, entry.phase());
-		} catch (RuntimeException e) {
-			this.warnOnce("Could not prepare pipeline " + entry.location() + ": " + e);
+		if (entry.phase() == Phase.SHADOW && this.shadowSettings == null) return true;
+		int index = entry.phase().ordinal();
+		for (PipelineInfo info : PipelineTracker.find(entry.location())) {
+			try {
+				if (this.variantsOf(info)[index] != null) continue;
+				if (info.pending == null) info.pending = new VariantTask[Phase.VALUES.length];
+				if (info.pending[index] == null) info.pending[index] = this.startVariant(info, entry.phase());
+			} catch (RuntimeException e) {
+				this.warnOnce("Could not prepare pipeline " + entry.location() + ": " + e);
+			}
 		}
 		return true;
 	}
@@ -1193,6 +1257,13 @@ public final class WorldPipeline implements AutoCloseable {
 		config.lightmapSampler = layout.contains(lightmap) ? lightmap : "rs_white";
 		config.renderStage = renderStage;
 
+		// Enchanted items, entities and armour are drawn by a pipeline that lays the glint over them in the same
+		// draw; there TextureMat moves the glint, which a pack's glint program draws in a second go.
+		if (isGlint(source, layout)) {
+			config.textureMatrix = defines.flags().contains("APPLY_TEXTURE_MATRIX");
+			config.invariant = true;
+		}
+
 		String cutout = defines.values().get("ALPHA_CUTOUT");
 		if (cutout != null) {
 			config.alphaTestRef = parseFloat(cutout, 0.1f);
@@ -1202,6 +1273,11 @@ public final class WorldPipeline implements AutoCloseable {
 			config.alphaTestRef = own > 0.0f && !blendReadsAlpha(source) ? 1.0e-6f : own;
 		}
 		return config;
+	}
+
+	/** Whether a pipeline lays the enchantment glint over what it draws. */
+	private static boolean isGlint(RenderPipeline source, Set<String> layout) {
+		return source.getShaderDefines().flags().contains("GLINT") && layout.contains("GlintSampler");
 	}
 
 	private static boolean blendReadsAlpha(RenderPipeline source) {
@@ -1253,6 +1329,15 @@ public final class WorldPipeline implements AutoCloseable {
 		Set<String> layout = layoutNames(source);
 		HostAdapter.Config config = this.adapterConfig(info, layout, target.renderStage());
 		config.shadow = shadow;
+		if (task.glint) {
+			// The glint alone: its texture, moved along by TextureMat, and nothing of what it lies on.
+			boolean special = source.getShaderDefines().flags().contains("GLINT_SPECIAL") && config.elements.contains("UV3");
+			config.albedoSampler = "GlintSampler";
+			config.texCoord = special ? "UV3" : "UV0";
+			config.textureMatrix = true;
+			config.overlay = false;
+			config.alphaTestRef = 0.0f;
+		}
 
 		// The colour targets of the pass: shadowcolorN for the shadow pass, colortexN otherwise.
 		final int[] targets = shadow ? this.shadowColorTargets : this.layouts[task.phase.ordinal()].targets;
@@ -1308,6 +1393,8 @@ public final class WorldPipeline implements AutoCloseable {
 
 		List<ColorTargetState> sourceStates = source.getColorTargetStates();
 		ColorTargetState base = sourceStates.isEmpty() ? null : sourceStates.get(0);
+		// The glint is added, as the game used to add it when it still drew it on its own.
+		if (task.glint && base != null) base = new ColorTargetState(Optional.of(BlendFunction.GLINT), base.format(), base.writeMask());
 		ColorTargetState[] states = new ColorTargetState[targets.length];
 		BlendFunction shared = this.sharedBlend(program.name, base, targets, bufferPrefix);
 		for (int slot = 0; slot < states.length; slot++) {
@@ -1335,7 +1422,7 @@ public final class WorldPipeline implements AutoCloseable {
 			layouts,
 			states,
 			// Shadow maps keep depth the conventional way round, and both faces of everything cast shadows.
-			shadow ? new DepthStencilState(CompareOp.LESS_THAN_OR_EQUAL, true) : source.getDepthStencilState(),
+			shadow ? new DepthStencilState(CompareOp.LESS_THAN_OR_EQUAL, true) : task.glint ? glintDepth(source.getDepthStencilState()) : source.getDepthStencilState(),
 			source.getPolygonMode(),
 			!shadow && source.isCull(),
 			vertexFormats(source),
@@ -1345,13 +1432,18 @@ public final class WorldPipeline implements AutoCloseable {
 		);
 
 		if (ShaderRenderer.DUMP_ALL) {
-			ShaderRenderer.dumpFailure((shadow ? "shadow_" : "") + program.name + "_" + source.getLocation().getPath(), result.vertex, result.fragment);
+			ShaderRenderer.dumpFailure((shadow ? "shadow_" : task.glint ? "glint_" : "") + program.name + "_" + source.getLocation().getPath(), result.vertex, result.fragment);
 		}
 		task.program = program;
 		task.bindings = bindings;
 		task.vertex = result.vertex;
 		task.fragment = result.fragment;
 		task.compiling = startCompile(pipeline, new GeneratedSource(result.vertex, result.fragment));
+	}
+
+	/** Only where the thing itself was drawn, and leaving its depth alone. */
+	private static DepthStencilState glintDepth(DepthStencilState source) {
+		return new DepthStencilState(CompareOp.EQUAL, false, source.depthBiasScaleFactor(), source.depthBiasConstant());
 	}
 
 	private static Optional<BlendFunction> toBlendFunction(PackDirectives.Blend blend) {

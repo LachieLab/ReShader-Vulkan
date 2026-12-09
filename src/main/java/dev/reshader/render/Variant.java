@@ -9,6 +9,8 @@ final class Variant {
 	final long bindings;
 	/** False for the shared do-nothing pipeline, which must not be closed with the variant. */
 	final boolean owned;
+	/** A second draw of the same geometry that lays the enchantment glint over the first; null as a rule. */
+	Variant overlay;
 
 	Variant(CompiledRenderPipeline pipeline, long bindings, boolean owned) {
 		this.pipeline = pipeline;

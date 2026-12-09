@@ -1,6 +1,5 @@
 package dev.reshader.mixin;
 
-import com.llamalad7.mixinextras.injector.ModifyExpressionValue;
 import com.llamalad7.mixinextras.injector.ModifyReturnValue;
 import com.llamalad7.mixinextras.injector.v2.WrapWithCondition;
 import com.llamalad7.mixinextras.injector.wrapoperation.Operation;
@@ -77,9 +76,6 @@ public class GameRendererMixin implements HandDrawer {
 	private StagedVertexBuffer reshader$handVertices;
 
 	@Unique
-	private boolean reshader$drawingHandsEarly;
-
-	@Unique
 	private boolean reshader$handVerticesUsed;
 
 	@Inject(method = "renderLevel", at = @At(value = "INVOKE", target = "Lnet/minecraft/client/renderer/LevelRenderer;render"))
@@ -119,14 +115,6 @@ public class GameRendererMixin implements HandDrawer {
 		return buffer.getBuffer(ShaderRenderer.handProjection(projection.getMatrix(new Matrix4f())));
 	}
 
-	@ModifyExpressionValue(
-		method = "renderItemInHand",
-		at = @At(value = "FIELD", target = "Lnet/minecraft/client/renderer/GameRenderer;featureRenderDispatcher:Lnet/minecraft/client/renderer/feature/FeatureRenderDispatcher;")
-	)
-	private FeatureRenderDispatcher reshader$handDispatcher(FeatureRenderDispatcher original) {
-		return this.reshader$drawingHandsEarly ? this.reshader$handDispatcher : original;
-	}
-
 	@Override
 	public void reshader$drawHands() {
 		if (this.reshader$handDispatcher == null) {
@@ -152,12 +140,14 @@ public class GameRendererMixin implements HandDrawer {
 		Matrix4fStack modelViewStack = RenderSystem.getModelViewStack();
 		modelViewStack.pushMatrix().identity();
 
-		this.reshader$drawingHandsEarly = true;
+		// Whatever is prepared for drawing from here on, by the game or by a mod that adds to the hands, goes
+		// through the hands' own dispatcher.
+		ShaderRenderer.setEarlyHandDispatcher(this.reshader$handDispatcher);
 		this.reshader$handVerticesUsed = true;
 		try {
 			this.renderItemInHand(cameraState, playerState, this.mainRenderTarget.getDepthTextureView());
 		} finally {
-			this.reshader$drawingHandsEarly = false;
+			ShaderRenderer.setEarlyHandDispatcher(null);
 			modelViewStack.popMatrix();
 			RenderSystem.setProjectionMatrix(levelProjection, levelProjectionType);
 		}

@@ -20,6 +20,7 @@ import net.minecraft.client.Minecraft;
 import net.minecraft.client.multiplayer.ClientLevel;
 import net.minecraft.client.renderer.GameRenderer;
 import net.minecraft.client.renderer.culling.Frustum;
+import net.minecraft.client.renderer.feature.FeatureRenderDispatcher;
 import net.minecraft.client.renderer.item.ItemStackRenderState;
 import net.minecraft.world.item.BlockItem;
 import net.minecraft.world.item.ItemStack;
@@ -284,6 +285,7 @@ public final class ShaderRenderer {
 	}
 
 	public static CompiledRenderPipeline swapPipeline(PassContext context, RenderPass pass, CompiledRenderPipeline pipeline) {
+		context.overlay = null;
 		if (!(pipeline instanceof PipelineExt ext)) return pipeline;
 		PipelineInfo info = ext.reshader$info();
 		if (info == null) return pipeline;
@@ -291,10 +293,29 @@ public final class ShaderRenderer {
 		try {
 			Variant variant = context.pipeline.variantFor(info, context.phase);
 			if (variant.bindings != 0L) context.pipeline.bindForGeometry(pass, context, variant.bindings);
+			context.overlay = variant.overlay;
 			return variant.pipeline;
 		} catch (RuntimeException e) {
 			fail("could not prepare pipeline " + info.source.getLocation(), e);
 			return context.pipeline.fallbackPipeline(info.source.getPrimitiveTopology(), context.phase);
+		}
+	}
+
+	/**
+	 * The pipeline that draws the enchantment glint over what the pass has just drawn, with all it reads bound.
+	 *
+	 * @return null when there is nothing to add
+	 */
+	public static CompiledRenderPipeline glintOverlay(PassContext context, RenderPass pass) {
+		Variant overlay = context.overlay;
+		if (overlay == null) return null;
+		try {
+			if (overlay.bindings != 0L) context.pipeline.bindForGeometry(pass, context, overlay.bindings);
+			return overlay.pipeline;
+		} catch (RuntimeException e) {
+			context.overlay = null;
+			fail("could not prepare the enchantment glint", e);
+			return null;
 		}
 	}
 
@@ -412,11 +433,25 @@ public final class ShaderRenderer {
 			solidHandsDrawn = true;
 		} catch (RuntimeException e) {
 			// They are drawn after the level instead, as the game does it.
-			ReShader.LOGGER.warn("Could not draw the hands ahead of the deferred programs", e);
+			if (!earlyHandsFailed) ReShader.LOGGER.warn("Could not draw the hands ahead of the deferred programs", e);
+			earlyHandsFailed = true;
 		} finally {
 			hands = ALL_HANDS;
 			pendingContext = null;
 		}
+	}
+
+	/** Said once: what stops the hands from being drawn early does so every frame. */
+	private static boolean earlyHandsFailed;
+	private static FeatureRenderDispatcher earlyHandDispatcher;
+
+	/** The dispatcher that takes over while the hands are drawn in the middle of the level; null at any other time. */
+	public static FeatureRenderDispatcher earlyHandDispatcher() {
+		return earlyHandDispatcher;
+	}
+
+	public static void setEarlyHandDispatcher(FeatureRenderDispatcher dispatcher) {
+		earlyHandDispatcher = dispatcher;
 	}
 
 	/** Called before the game draws the hands, after the level. */
