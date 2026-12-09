@@ -9,6 +9,7 @@ import dev.reshader.gui.ShaderPackScreen;
 import dev.reshader.pack.PackSource;
 import dev.reshader.pack.ShaderPack;
 import dev.reshader.pack.StandardDefines;
+import dev.reshader.render.KnownVariants;
 import dev.reshader.render.ShaderRenderer;
 import net.fabricmc.api.ClientModInitializer;
 import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientLifecycleEvents;
@@ -64,6 +65,8 @@ public final class ReShader implements ClientModInitializer {
 		}
 
 		Controls.register();
+		KnownVariants.load(FabricLoader.getInstance().getConfigDir().resolve("reshader-pipelines.txt"));
+		ClientLifecycleEvents.CLIENT_STOPPING.register(client -> KnownVariants.save());
 		ClientLifecycleEvents.CLIENT_STARTED.register(client -> reloadPack());
 		DevHarness.init();
 	}

@@ -38,6 +38,7 @@ import dev.reshader.pack.ShaderPack;
 import dev.reshader.terrain.TerrainFormat;
 import dev.reshader.uniform.BuiltinUniforms;
 import dev.reshader.uniform.CustomUniforms;
+import net.minecraft.client.Minecraft;
 import net.minecraft.client.renderer.GameRenderer;
 import net.minecraft.client.renderer.ShaderDefines;
 import net.minecraft.client.renderer.culling.Frustum;
@@ -48,11 +49,13 @@ import org.lwjgl.system.MemoryUtil;
 import org.lwjgl.util.shaderc.ShadercIncludeResult;
 
 import java.nio.ByteBuffer;
+import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.EnumMap;
 import java.util.HashMap;
 import java.util.HashSet;
+import java.util.IdentityHashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
@@ -61,6 +64,10 @@ import java.util.Optional;
 import java.util.OptionalDouble;
 import java.util.Set;
 import java.util.TreeSet;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.Executor;
+import java.util.concurrent.LinkedBlockingDeque;
+import java.util.concurrent.atomic.AtomicLong;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
@@ -273,13 +280,23 @@ public final class WorldPipeline implements AutoCloseable {
 		for (String path : this.customTexturePaths.values()) this.textures.packTexture(pack, texturePath(path));
 		this.textures.noise(this.noiseResolution);
 
-		this.depthConvert = this.compileUtility("depth_convert", DEPTH_CONVERT_FRAGMENT, GpuFormat.R32_FLOAT);
-		this.blit = this.compileUtility("blit", BLIT_FRAGMENT, outputFormat);
-		this.scaledBlit = this.compileUtility("scaled_blit", SCALED_BLIT_FRAGMENT, outputFormat);
+		// Everything is handed to the compiler before the first result is waited for.
+		CompletableFuture<CompiledRenderPipeline.Pending> depthConvert = startUtility("depth_convert", DEPTH_CONVERT_FRAGMENT, GpuFormat.R32_FLOAT);
+		CompletableFuture<CompiledRenderPipeline.Pending> blit = startUtility("blit", BLIT_FRAGMENT, outputFormat);
+		CompletableFuture<CompiledRenderPipeline.Pending> scaledBlit = startUtility("scaled_blit", SCALED_BLIT_FRAGMENT, outputFormat);
+		List<FullscreenBuild> deferredBuilds = new ArrayList<>();
+		List<FullscreenBuild> compositeBuilds = new ArrayList<>();
+		for (ProgramSource s : deferredSources) deferredBuilds.add(this.startFullscreen(s, false));
+		for (ProgramSource s : compositeSources) compositeBuilds.add(this.startFullscreen(s, false));
+		FullscreenBuild finalBuild = finalSource == null ? null : this.startFullscreen(finalSource, true);
+		this.warmUp.addAll(KnownVariants.entries());
 
-		for (ProgramSource s : deferredSources) this.addFullscreen(this.deferred, s, false);
-		for (ProgramSource s : compositeSources) this.addFullscreen(this.composite, s, false);
-		if (finalSource != null) this.finalPass = this.buildFullscreen(finalSource, true);
+		this.depthConvert = finishUtility("depth_convert", depthConvert);
+		this.blit = finishUtility("blit", blit);
+		this.scaledBlit = finishUtility("scaled_blit", scaledBlit);
+		for (FullscreenBuild build : deferredBuilds) this.addFullscreen(this.deferred, build);
+		for (FullscreenBuild build : compositeBuilds) this.addFullscreen(this.composite, build);
+		this.finalPass = this.finishFullscreen(finalBuild);
 
 		ReShader.LOGGER.info(
 			"Loaded pack '{}' for {}: geometry targets {}, {} deferred, {} composite, final {}, shadows {}",
@@ -359,8 +376,8 @@ public final class WorldPipeline implements AutoCloseable {
 		return list;
 	}
 
-	private void addFullscreen(List<FullscreenPass> list, ProgramSource source, boolean isFinal) {
-		FullscreenPass pass = this.buildFullscreen(source, isFinal);
+	private void addFullscreen(List<FullscreenPass> list, FullscreenBuild build) {
+		FullscreenPass pass = this.finishFullscreen(build);
 		if (pass != null) list.add(pass);
 	}
 
@@ -385,9 +402,124 @@ public final class WorldPipeline implements AutoCloseable {
 		return Identifier.fromNamespaceAndPath(ReShader.MOD_ID, kind + "/" + (nextId++) + "/" + clean);
 	}
 
+	/**
+	 * Hands a pipeline to the compiler threads. Turning GLSL into a pipeline takes a tenth of a
+	 * second and more; started early and side by side, most of that is over by the time the
+	 * render thread asks for the result.
+	 */
+	private static CompletableFuture<CompiledRenderPipeline.Pending> startCompile(RenderPipeline pipeline, ShaderSource source) {
+		long start = System.nanoTime();
+		compileCount++;
+		COMPILER.submitted = null;
+		CompletableFuture<CompiledRenderPipeline.Pending> compiling = RenderSystem.getDevice().compilePipeline(pipeline, source, COMPILER)
+			.whenComplete((pending, error) -> COMPILE_NANOS.addAndGet(System.nanoTime() - start));
+		if (COMPILER.submitted != null) JOBS.put(compiling, COMPILER.submitted);
+		return compiling;
+	}
+
+	/** Waits for a pipeline handed to {@link #startCompile}; null when it did not compile. */
+	private static CompiledRenderPipeline finishCompile(CompletableFuture<CompiledRenderPipeline.Pending> compiling) {
+		long start = System.nanoTime();
+		try {
+			// What no compiler thread has picked up yet is quicker done here than waited for.
+			Runnable job = JOBS.remove(compiling);
+			if (job != null && !compiling.isDone()) COMPILER.runIfWaiting(job);
+			CompiledRenderPipeline.Pending pending = compiling.join();
+			return pending == null ? null : pending.finishCompile();
+		} finally {
+			waitNanos += System.nanoTime() - start;
+		}
+	}
+
+	/** Whether a pipeline handed to {@link #startCompile} still waits for a compiler thread. */
+	private static boolean waitsForCompiler(CompletableFuture<CompiledRenderPipeline.Pending> compiling) {
+		Runnable job = JOBS.get(compiling);
+		return job != null && COMPILER.isWaiting(job);
+	}
+
 	private static CompiledRenderPipeline compile(RenderPipeline pipeline, ShaderSource source) {
-		CompiledRenderPipeline.Pending pending = RenderSystem.getDevice().compilePipeline(pipeline, source, Runnable::run).join();
-		return pending == null ? null : pending.finishCompile();
+		return finishCompile(startCompile(pipeline, source));
+	}
+
+	/** Closes a pipeline nobody waits for any more, once the compiler is done with it. */
+	private static void discard(CompletableFuture<CompiledRenderPipeline.Pending> compiling) {
+		JOBS.remove(compiling);
+		compiling.whenComplete((pending, error) -> {
+			if (pending == null) return;
+			Minecraft.getInstance().execute(() -> {
+				CompiledRenderPipeline compiled = pending.finishCompile();
+				if (compiled != null) compiled.close();
+			});
+		});
+	}
+
+	private static ShaderTranslator.Result translate(String vertex, String fragment, ShaderTranslator.Options options) {
+		long start = System.nanoTime();
+		try {
+			return ShaderTranslator.translate(vertex, fragment, options);
+		} finally {
+			translateNanos += System.nanoTime() - start;
+		}
+	}
+
+	/**
+	 * The compiler's threads and the pipelines waiting for one. They are threads of their own:
+	 * the game's workers are busy building chunks just when a world appears.
+	 */
+	private static final class Compiler implements Executor {
+		private final LinkedBlockingDeque<Runnable> waiting = new LinkedBlockingDeque<>();
+		/** What the render thread last handed over; lets it find its job again. */
+		Runnable submitted;
+
+		Compiler(int threads) {
+			for (int i = 0; i < threads; i++) {
+				Thread thread = new Thread(this::work, "ReShader pipeline compiler " + (i + 1));
+				thread.setDaemon(true);
+				thread.start();
+			}
+		}
+
+		private void work() {
+			while (true) {
+				try {
+					this.waiting.take().run();
+				} catch (InterruptedException e) {
+					return;
+				} catch (Throwable t) {
+					ReShader.LOGGER.error("A pipeline compiler task failed", t);
+				}
+			}
+		}
+
+		@Override
+		public void execute(Runnable job) {
+			this.submitted = job;
+			this.waiting.addLast(job);
+		}
+
+		boolean isWaiting(Runnable job) {
+			return this.waiting.contains(job);
+		}
+
+		/** Runs a job on the calling thread if no compiler thread has started it. */
+		void runIfWaiting(Runnable job) {
+			if (this.waiting.remove(job)) job.run();
+		}
+	}
+
+	private static final Compiler COMPILER = new Compiler(Math.max(1, Math.min(6, Runtime.getRuntime().availableProcessors() - 2)));
+	/** The compiler job behind each pipeline that has not been waited for yet; render thread only. */
+	private static final Map<CompletableFuture<CompiledRenderPipeline.Pending>, Runnable> JOBS = new IdentityHashMap<>();
+
+	// What building pipelines has cost since the game started; read by the dev harness.
+	private static final AtomicLong COMPILE_NANOS = new AtomicLong();
+	private static long waitNanos;
+	private static long translateNanos;
+	private static int compileCount;
+
+	static String buildStats() {
+		return compileCount + " pipelines: " + translateNanos / 1_000_000L + " ms translating, " + COMPILE_NANOS.get() / 1_000_000L
+			+ " ms compiling in the background, " + waitNanos / 1_000_000L + " ms waited for";
 	}
 
 	private static BindGroupLayout layoutOf(Map<String, UniformType> uniforms) {
@@ -400,7 +532,7 @@ public final class WorldPipeline implements AutoCloseable {
 		return new ColorTargetState(Optional.empty(), format, ColorTargetState.WRITE_NONE);
 	}
 
-	private CompiledRenderPipeline compileUtility(String name, String fragment, GpuFormat format) {
+	private static CompletableFuture<CompiledRenderPipeline.Pending> startUtility(String name, String fragment, GpuFormat format) {
 		Map<String, UniformType> uniforms = new LinkedHashMap<>();
 		uniforms.put("rs_source", UniformType.COMBINED_IMAGE_SAMPLER);
 		RenderPipeline pipeline = RenderPipelineInvoker.reshader$create(
@@ -417,12 +549,23 @@ public final class WorldPipeline implements AutoCloseable {
 			0,
 			0
 		);
-		CompiledRenderPipeline compiled = compile(pipeline, new GeneratedSource(UTIL_VERTEX, fragment));
+		return startCompile(pipeline, new GeneratedSource(UTIL_VERTEX, fragment));
+	}
+
+	private static CompiledRenderPipeline finishUtility(String name, CompletableFuture<CompiledRenderPipeline.Pending> compiling) {
+		CompiledRenderPipeline compiled = finishCompile(compiling);
 		if (compiled == null) throw new IllegalStateException("ReShader utility pipeline '" + name + "' failed to compile");
 		return compiled;
 	}
 
-	private FullscreenPass buildFullscreen(ProgramSource source, boolean isFinal) {
+	/** A fullscreen program on its way through the compiler. */
+	private record FullscreenBuild(
+		ProgramSource source, int[] written, ShaderTranslator.Result result, CompletableFuture<CompiledRenderPipeline.Pending> compiling
+	) {
+	}
+
+	/** Translates a fullscreen program and starts compiling it; null when the program cannot be used. */
+	private FullscreenBuild startFullscreen(ProgramSource source, boolean isFinal) {
 		try {
 			int[] buffers = isFinal ? new int[]{0} : drawBuffers(source);
 			String vertex = source.vertex() != null ? source.vertex() : DEFAULT_FULLSCREEN_VERTEX;
@@ -436,7 +579,7 @@ public final class WorldPipeline implements AutoCloseable {
 			// First pass: find out which of the declared draw buffers the shader really writes.
 			final int[] declared = buffers;
 			options.attachmentLocation = isFinal ? (i -> i == 0 ? 0 : -1) : (i -> indexOf(declared, i));
-			ShaderTranslator.Result result = ShaderTranslator.translate(vertex, source.fragment(), options);
+			ShaderTranslator.Result result = translate(vertex, source.fragment(), options);
 
 			int[] written;
 			if (isFinal) {
@@ -456,7 +599,7 @@ public final class WorldPipeline implements AutoCloseable {
 				if (written.length != declared.length || !Arrays.equals(written, declared)) {
 					final int[] w = written;
 					options.attachmentLocation = i -> indexOf(w, i);
-					result = ShaderTranslator.translate(vertex, source.fragment(), options);
+					result = translate(vertex, source.fragment(), options);
 				}
 			}
 
@@ -496,17 +639,29 @@ public final class WorldPipeline implements AutoCloseable {
 				0
 			);
 			if (ShaderRenderer.DUMP_ALL) ShaderRenderer.dumpFailure(source.name, result.vertex, result.fragment);
-			CompiledRenderPipeline compiled = compile(pipeline, new GeneratedSource(result.vertex, result.fragment));
-			if (compiled == null) {
-				this.warnOnce("Program " + source.name + " failed to compile; skipping it");
-				ShaderRenderer.dumpFailure(source.name, result.vertex, result.fragment);
-				return null;
-			}
-			return new FullscreenPass(source.name, written, result.samplers.keySet().toArray(new String[0]), result.usesFrameBlock, result.usesCustomBlock, compiled);
+			return new FullscreenBuild(source, written, result, startCompile(pipeline, new GeneratedSource(result.vertex, result.fragment)));
 		} catch (RuntimeException e) {
 			this.warnOnce("Program " + source.name + " could not be translated: " + e);
 			return null;
 		}
+	}
+
+	private FullscreenPass finishFullscreen(FullscreenBuild build) {
+		if (build == null) return null;
+		ProgramSource source = build.source;
+		ShaderTranslator.Result result = build.result;
+		CompiledRenderPipeline compiled = null;
+		try {
+			compiled = finishCompile(build.compiling);
+		} catch (RuntimeException e) {
+			this.warnOnce("Program " + source.name + " could not be compiled: " + e);
+		}
+		if (compiled == null) {
+			this.warnOnce("Program " + source.name + " failed to compile; skipping it");
+			ShaderRenderer.dumpFailure(source.name, result.vertex, result.fragment);
+			return null;
+		}
+		return new FullscreenPass(source.name, build.written, result.samplers.keySet().toArray(new String[0]), result.usesFrameBlock, result.usesCustomBlock, compiled);
 	}
 
 	private static int indexOf(int[] array, int value) {
@@ -531,6 +686,26 @@ public final class WorldPipeline implements AutoCloseable {
 	// ------------------------------------------------------------------------------------------
 
 	Variant variantFor(PipelineInfo info, Phase phase) {
+		Variant[] variants = this.variantsOf(info);
+		int index = phase.ordinal();
+		Variant variant = variants[index];
+		if (variant == null) {
+			VariantTask task = info.pending == null ? null : info.pending[index];
+			if (task != null) {
+				info.pending[index] = null;
+			} else {
+				task = this.startVariant(info, phase);
+				// Next time this one is started before anything waits for it.
+				if (task.compiling != null) KnownVariants.note(info.source.getLocation(), phase);
+			}
+			variant = this.finishVariant(task);
+			variants[index] = variant;
+		}
+		return variant;
+	}
+
+	/** The variants of a pipeline built for this pack, emptied when they were built for another. */
+	private Variant[] variantsOf(PipelineInfo info) {
 		Variant[] variants = info.variants;
 		int assignments = PipelineAssignments.revision();
 		if (info.assignments != assignments) {
@@ -551,57 +726,150 @@ public final class WorldPipeline implements AutoCloseable {
 				}
 			}
 			variants = info.variants = new Variant[Phase.VALUES.length];
+			// What was on its way belongs to whoever started it and is disposed of there.
+			info.pending = null;
 			info.generation = this.generation;
 		}
-
-		Variant variant = variants[phase.ordinal()];
-		if (variant == null) {
-			variant = this.createVariant(info, phase);
-			variants[phase.ordinal()] = variant;
-		}
-		return variant;
+		return variants;
 	}
 
-	private Variant createVariant(PipelineInfo info, Phase phase) {
+	/** A variant on its way: decided upon, and being compiled unless nothing needed compiling. */
+	static final class VariantTask {
+		final PipelineInfo info;
+		final Phase phase;
+		/** The outcome when nothing needs compiling. */
+		Variant ready;
+		CompletableFuture<CompiledRenderPipeline.Pending> compiling;
+		/** The pack program being compiled; null while it is the pipeline's own shaders. */
+		ProgramSource program;
+		ProgramMapping.Target target;
+		long bindings;
+		/** The translated program, kept for the report should it not compile. */
+		String vertex, fragment;
+
+		VariantTask(PipelineInfo info, Phase phase) {
+			this.info = info;
+			this.phase = phase;
+		}
+	}
+
+	/** Decides how a pipeline is drawn in a phase and starts compiling what that takes. Never waits. */
+	private VariantTask startVariant(PipelineInfo info, Phase phase) {
 		RenderPipeline source = info.source;
 		boolean shadow = phase == Phase.SHADOW;
-		if (!shadow && this.hidden(source, phase)) return this.nullVariant(source.getPrimitiveTopology(), false);
-		ProgramMapping.Target target = null;
+		VariantTask task = new VariantTask(info, phase);
+		if (!shadow && this.hidden(source, phase)) {
+			task.ready = this.nullVariant(source.getPrimitiveTopology(), false);
+			return task;
+		}
 		try {
-			target = ProgramMapping.classify(source, phase, info.assignedMain, info.assignedShadow);
-			if (target != null) {
-				ProgramSource program = this.resolve(target.program());
+			task.target = ProgramMapping.classify(source, phase, info.assignedMain, info.assignedShadow);
+			if (task.target != null) {
+				ProgramSource program = this.resolve(task.target.program());
 				if (program != null) {
-					Variant variant = this.buildPackVariant(info, target, program, shadow);
-					if (variant != null) {
-						logVariant(source, phase, program.name);
-						return variant;
-					}
+					this.startPackVariant(task, program, shadow);
+					this.unfinished.add(task);
+					return task;
 				}
 			}
 		} catch (RuntimeException e) {
 			this.warnOnce("Could not build a pack pipeline for " + source.getLocation() + ": " + e);
 		}
+		this.startFallback(task);
+		return task;
+	}
+
+	/** What a pipeline is drawn with when no pack program can take it: its own shaders, or nothing. */
+	private void startFallback(VariantTask task) {
+		RenderPipeline source = task.info.source;
+		task.program = null;
+		task.compiling = null;
+		task.bindings = 0L;
+		this.unfinished.remove(task);
 
 		// Only geometry a shadow program handles ends up in the shadow map.
-		if (shadow) {
-			logVariant(source, phase, "(not drawn)");
-			return this.nullVariant(source.getPrimitiveTopology(), true);
+		if (task.phase == Phase.SHADOW) {
+			logVariant(source, task.phase, "(not drawn)");
+			task.ready = this.nullVariant(source.getPrimitiveTopology(), true);
+			return;
 		}
-
 		try {
-			Variant variant = this.buildPassthrough(info);
-			if (variant != null) {
-				logVariant(source, phase, target == null ? "(own shaders)" : "(own shaders; no usable " + target.program().fileName + ")");
-				return variant;
-			}
+			task.compiling = this.startPassthrough(task.info);
+			this.unfinished.add(task);
+			return;
 		} catch (RuntimeException e) {
 			this.warnOnce("Could not rebuild pipeline " + source.getLocation() + ": " + e);
 		}
+		this.warnOnce("Pipeline " + source.getLocation() + " cannot be drawn with the active shader pack; its geometry is skipped");
+		task.ready = this.nullVariant(source.getPrimitiveTopology(), false);
+	}
 
+	/** Waits for a variant that was started, falling back to the pipeline's own shaders where the pack's do not compile. */
+	private Variant finishVariant(VariantTask task) {
+		if (task.ready != null) return task.ready;
+		RenderPipeline source = task.info.source;
+
+		// While a compiler thread is busy with this one, the others known to be needed are sent after it.
+		// If none has got to it yet, it is compiled right here instead.
+		while (!task.compiling.isDone() && !waitsForCompiler(task.compiling) && this.warmUpNext()) {
+			// Nothing else to do.
+		}
+		CompiledRenderPipeline compiled = null;
+		try {
+			compiled = finishCompile(task.compiling);
+		} catch (RuntimeException e) {
+			this.warnOnce("Could not compile a pipeline for " + source.getLocation() + ": " + e);
+		}
+		this.unfinished.remove(task);
+
+		ProgramSource program = task.program;
+		if (program != null) {
+			if (compiled != null) {
+				logVariant(source, task.phase, program.name);
+				return new Variant(compiled, task.bindings, true);
+			}
+			boolean shadow = task.phase == Phase.SHADOW;
+			this.warnOnce("Program " + program.name + " failed to compile for " + source.getLocation()
+				+ (shadow ? "; that geometry casts no shadows" : "; using the game's own shader instead"));
+			ShaderRenderer.dumpFailure(program.name + "_" + source.getLocation().getPath(), task.vertex, task.fragment);
+			this.startFallback(task);
+			return this.finishVariant(task);
+		}
+
+		if (compiled != null) {
+			logVariant(source, task.phase, task.target == null ? "(own shaders)" : "(own shaders; no usable " + task.target.program().fileName + ")");
+			return new Variant(compiled, 0L, true);
+		}
 		this.warnOnce("Pipeline " + source.getLocation() + " cannot be drawn with the active shader pack; its geometry is skipped");
 		return this.nullVariant(source.getPrimitiveTopology(), false);
 	}
+
+	/**
+	 * Starts the next pipeline known from earlier frames or sessions, so that it is ready, or at
+	 * least under way, when something is first drawn with it.
+	 *
+	 * @return false when there is none left
+	 */
+	private boolean warmUpNext() {
+		KnownVariants.Entry entry = this.warmUp.poll();
+		if (entry == null) return false;
+		PipelineInfo info = PipelineTracker.find(entry.location());
+		if (info == null) return true;
+		try {
+			int index = entry.phase().ordinal();
+			if (this.variantsOf(info)[index] != null) return true;
+			if (info.pending == null) info.pending = new VariantTask[Phase.VALUES.length];
+			if (info.pending[index] == null) info.pending[index] = this.startVariant(info, entry.phase());
+		} catch (RuntimeException e) {
+			this.warnOnce("Could not prepare pipeline " + entry.location() + ": " + e);
+		}
+		return true;
+	}
+
+	/** Pipelines known to be needed that have not been started yet. */
+	private final ArrayDeque<KnownVariants.Entry> warmUp = new ArrayDeque<>();
+	/** Variants being compiled that nothing has asked for yet. */
+	private final Set<VariantTask> unfinished = new HashSet<>();
 
 	/** Diagnostics: -Dreshader.debug.pipelines=true logs how every pipeline is routed. */
 	private static final boolean LOG_PIPELINES = Boolean.getBoolean("reshader.debug.pipelines");
@@ -736,7 +1004,10 @@ public final class WorldPipeline implements AutoCloseable {
 		return config;
 	}
 
-	private Variant buildPackVariant(PipelineInfo info, ProgramMapping.Target target, ProgramSource program, boolean shadow) {
+	/** Translates a pack program for a pipeline and starts compiling it. */
+	private void startPackVariant(VariantTask task, ProgramSource program, boolean shadow) {
+		PipelineInfo info = task.info;
+		ProgramMapping.Target target = task.target;
 		RenderPipeline source = info.source;
 		Set<String> layout = layoutNames(source);
 		HostAdapter.Config config = this.adapterConfig(info, layout, target.renderStage());
@@ -765,7 +1036,7 @@ public final class WorldPipeline implements AutoCloseable {
 		}
 
 		String vertex = program.vertex() != null ? program.vertex() : DEFAULT_GEOMETRY_VERTEX;
-		ShaderTranslator.Result result = ShaderTranslator.translate(vertex, program.fragment(), options);
+		ShaderTranslator.Result result = translate(vertex, program.fragment(), options);
 
 		Map<String, UniformType> extra = new LinkedHashMap<>();
 		long bindings = 0L;
@@ -833,14 +1104,11 @@ public final class WorldPipeline implements AutoCloseable {
 		if (ShaderRenderer.DUMP_ALL) {
 			ShaderRenderer.dumpFailure((shadow ? "shadow_" : "") + program.name + "_" + source.getLocation().getPath(), result.vertex, result.fragment);
 		}
-		CompiledRenderPipeline compiled = compile(pipeline, new GeneratedSource(result.vertex, result.fragment));
-		if (compiled == null) {
-			this.warnOnce("Program " + program.name + " failed to compile for " + source.getLocation()
-				+ (shadow ? "; that geometry casts no shadows" : "; using the game's own shader instead"));
-			ShaderRenderer.dumpFailure(program.name + "_" + source.getLocation().getPath(), result.vertex, result.fragment);
-			return null;
-		}
-		return new Variant(compiled, bindings, true);
+		task.program = program;
+		task.bindings = bindings;
+		task.vertex = result.vertex;
+		task.fragment = result.fragment;
+		task.compiling = startCompile(pipeline, new GeneratedSource(result.vertex, result.fragment));
 	}
 
 	private static Optional<BlendFunction> toBlendFunction(PackDirectives.Blend blend) {
@@ -871,7 +1139,7 @@ public final class WorldPipeline implements AutoCloseable {
 	}
 
 	/** The host pipeline with its own shaders, drawing colour into colortex0 only. */
-	private Variant buildPassthrough(PipelineInfo info) {
+	private CompletableFuture<CompiledRenderPipeline.Pending> startPassthrough(PipelineInfo info) {
 		RenderPipeline source = info.source;
 		List<ColorTargetState> sourceStates = source.getColorTargetStates();
 		ColorTargetState base = sourceStates.isEmpty() ? null : sourceStates.get(0);
@@ -896,8 +1164,7 @@ public final class WorldPipeline implements AutoCloseable {
 			source.pushConstantSize(),
 			source.getSortKey()
 		);
-		CompiledRenderPipeline compiled = compile(pipeline, info.shaderSource);
-		return compiled == null ? null : new Variant(compiled, 0L, true);
+		return startCompile(pipeline, info.shaderSource);
 	}
 
 	/** A pipeline that matches the geometry targets and draws nothing; the last resort when all else fails. */
@@ -1036,6 +1303,8 @@ public final class WorldPipeline implements AutoCloseable {
 	// ------------------------------------------------------------------------------------------
 
 	void beginFrame(GameRenderer gameRenderer, Matrix4f projection, int width, int height) {
+		// One a frame: translating a program takes a good part of a frame's time.
+		this.warmUpNext();
 		if (this.targets == null || this.targets.width != width || this.targets.height != height) {
 			if (this.targets != null) this.targets.close();
 			this.targets = new RenderTargets(width, height, this.settings);
@@ -1303,6 +1572,12 @@ public final class WorldPipeline implements AutoCloseable {
 
 	@Override
 	public void close() {
+		this.warmUp.clear();
+		for (VariantTask task : this.unfinished) {
+			if (task.compiling != null) discard(task.compiling);
+		}
+		this.unfinished.clear();
+		KnownVariants.save();
 		for (FullscreenPass p : this.deferred) p.close();
 		for (FullscreenPass p : this.composite) p.close();
 		if (this.finalPass != null) this.finalPass.close();

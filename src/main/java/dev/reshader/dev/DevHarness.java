@@ -115,6 +115,7 @@ public final class DevHarness {
 				finished = true;
 				ShaderRenderer.debugStopAfter = "";
 				ShaderRenderer.debugShowTarget = -1;
+				ReShader.LOGGER.info("Dev harness done: {}", ShaderRenderer.buildStats());
 				if (Boolean.getBoolean("reshader.dev.exit")) client.stop();
 			}
 			return;
@@ -197,7 +198,7 @@ public final class DevHarness {
 		pendingShot = null;
 		Minecraft client = Minecraft.getInstance();
 		Screenshot.grab(client.gameDirectory, name, client.gameRenderer.mainRenderTarget(), 1, message -> { });
-		ReShader.LOGGER.info("Dev harness shot {}: {} chunk sections in the shadow map, {}", name, ShaderRenderer.shadowSectionCount(), ShaderRenderer.shadowCuller());
+		ReShader.LOGGER.info("Dev harness shot {}: {} chunk sections in the shadow map, {}; {}", name, ShaderRenderer.shadowSectionCount(), ShaderRenderer.shadowCuller(), ShaderRenderer.buildStats());
 	}
 
 	private static String[] views;

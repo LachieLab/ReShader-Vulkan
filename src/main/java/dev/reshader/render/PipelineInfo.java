@@ -15,6 +15,8 @@ public final class PipelineInfo {
 	/** Variants of this pipeline, indexed by {@link Phase}; valid for {@link #generation} only. */
 	Variant[] variants;
 	int generation = -1;
+	/** Variants started ahead of their first use, indexed like {@link #variants}; null when there are none. */
+	WorldPipeline.VariantTask[] pending;
 
 	/** Programs another mod assigned to this pipeline, as of {@link #assignments}. */
 	ProgramId assignedMain, assignedShadow;

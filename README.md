@@ -63,6 +63,19 @@ detect it simply see that Iris is absent.
 
 Sodium is supported (terrain is drawn by Sodium, shaded by the pack).
 
+## Performance
+
+- **Shadow casters are culled by the camera's view.** Only chunk sections and entities that lie
+  between something on screen and the light are drawn into the shadow map; in most directions
+  that is less than half of what the shadow map covers. Packs can steer this with
+  `shadow.culling` as in Iris; a pack that records the blocks around the player while drawing
+  the shadow map keeps every caster in range.
+- **Pipelines are compiled on background threads.** A pack's fullscreen programs are compiled
+  side by side when it loads. The pack's version of each of the game's pipelines is built when
+  the pipeline first draws something; ReShader remembers which ones those were
+  (`config/reshader-pipelines.txt`, safe to delete) and from then on starts them ahead of time
+  whenever a pack, a dimension or the game is loaded.
+
 ## Development
 
 `-Dreshader.debug.pipelines=true` logs which pack program every pipeline is routed to, which is

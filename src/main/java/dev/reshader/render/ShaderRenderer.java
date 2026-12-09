@@ -306,6 +306,11 @@ public final class ShaderRenderer {
 		return pipeline == null ? null : pipeline.shadowCuller();
 	}
 
+	/** What building pipelines has cost since the game started. */
+	public static String buildStats() {
+		return WorldPipeline.buildStats();
+	}
+
 	/** How many chunk sections went into the last shadow map. */
 	public static int shadowSectionCount() {
 		WorldPipeline pipeline = world;
