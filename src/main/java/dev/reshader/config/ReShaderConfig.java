@@ -9,8 +9,11 @@ import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Properties;
+import java.util.stream.Stream;
 
 /** User settings, stored in {@code config/reshader.properties}. */
 public final class ReShaderConfig {
@@ -24,7 +27,10 @@ public final class ReShaderConfig {
 	}
 
 	public void load() {
-		if (!Files.isRegularFile(this.file)) return;
+		if (!Files.isRegularFile(this.file)) {
+			this.firstRun();
+			return;
+		}
 		Properties p = new Properties();
 		try (Reader reader = Files.newBufferedReader(this.file, StandardCharsets.UTF_8)) {
 			p.load(reader);
@@ -34,6 +40,48 @@ public final class ReShaderConfig {
 		}
 		this.enabled = !"false".equalsIgnoreCase(p.getProperty("enabled", "true").trim());
 		this.shaderPack = p.getProperty("shaderPack", "").trim();
+	}
+
+	/**
+	 * Without settings of its own, ReShader starts from what is already there: the pack chosen in
+	 * Iris if its settings file exists, otherwise the only pack in the shaderpacks folder.
+	 */
+	private void firstRun() {
+		Path iris = this.file.resolveSibling("iris.properties");
+		if (Files.isRegularFile(iris)) {
+			Properties p = new Properties();
+			try (Reader reader = Files.newBufferedReader(iris, StandardCharsets.UTF_8)) {
+				p.load(reader);
+				this.shaderPack = p.getProperty("shaderPack", "").trim();
+				this.enabled = !"false".equalsIgnoreCase(p.getProperty("enableShaders", "true").trim());
+				if (!this.shaderPack.isEmpty()) ReShader.LOGGER.info("Taking over the shader pack selected in Iris: {}", this.shaderPack);
+			} catch (IOException | IllegalArgumentException e) {
+				ReShader.LOGGER.warn("Could not read {}", iris, e);
+			}
+		}
+
+		Path packs = ReShader.shaderPacksDirectory();
+		if (!this.shaderPack.isEmpty() && !Files.exists(packs.resolve(this.shaderPack))) this.shaderPack = "";
+		if (this.shaderPack.isEmpty() && Files.isDirectory(packs)) {
+			try (Stream<Path> list = Files.list(packs)) {
+				List<String> found = list.filter(ReShaderConfig::looksLikePack).map(path -> path.getFileName().toString()).sorted().toList();
+				if (found.size() == 1) {
+					this.shaderPack = found.get(0);
+					ReShader.LOGGER.info("Selecting the only installed shader pack: {}", this.shaderPack);
+				}
+			} catch (IOException e) {
+				ReShader.LOGGER.warn("Could not list {}", packs, e);
+			}
+		}
+		this.save();
+	}
+
+	/** A zip file, or a folder with a "shaders" folder in it. */
+	public static boolean looksLikePack(Path path) {
+		String name = path.getFileName().toString();
+		if (name.startsWith(".")) return false;
+		if (Files.isDirectory(path)) return Files.isDirectory(path.resolve("shaders"));
+		return name.toLowerCase(Locale.ROOT).endsWith(".zip") && Files.isRegularFile(path);
 	}
 
 	public void save() {

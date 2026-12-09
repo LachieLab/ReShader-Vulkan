@@ -16,6 +16,10 @@ public final class PipelineInfo {
 	Variant[] variants;
 	int generation = -1;
 
+	/** Programs another mod assigned to this pipeline, as of {@link #assignments}. */
+	ProgramId assignedMain, assignedShadow;
+	int assignments = -1;
+
 	/** The same pipeline for chunk meshes in the extended terrain format, once needed. */
 	CompiledRenderPipeline extended;
 	/** Whether the pipeline draws chunk meshes: 0 unknown, 1 yes, 2 no. */

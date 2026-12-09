@@ -50,6 +50,24 @@ public final class ReShader implements ClientModInitializer {
 		DevHarness.init();
 	}
 
+	/** Turns shader packs on or off, remembers the choice and applies it. */
+	public static void setShadersEnabled(boolean enabled) {
+		if (config == null || config.enabled == enabled) return;
+		config.enabled = enabled;
+		config.save();
+		reloadPack();
+	}
+
+	/**
+	 * The screen for choosing and configuring shader packs.
+	 *
+	 * @param parent the screen to return to (a {@code Screen}); may be null
+	 */
+	public static Object createPackScreen(Object parent) {
+		// The selection screen is not written yet; stay on the caller's screen until it is.
+		return parent;
+	}
+
 	/** (Re)loads the configured pack. Safe to call from any thread. */
 	public static void reloadPack() {
 		Minecraft mc = Minecraft.getInstance();

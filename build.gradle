@@ -18,6 +18,9 @@ loom {
 		client {
 			// Dev-only switches read by dev.reshader.dev.DevHarness; ignored when unset.
 			if (project.hasProperty('reshaderDev')) property 'reshader.dev', project.property('reshaderDev').toString()
+			// -PreshaderRunDir=<dir> uses another game directory (for example one holding a whole modpack).
+			if (project.hasProperty('reshaderRunDir')) runDir project.property('reshaderRunDir').toString()
+			if (project.hasProperty('reshaderJvmArgs')) vmArgs project.property('reshaderJvmArgs').toString().split(' ')
 			// -Prs.<key>=<value> becomes -Dreshader.<key>=<value>
 			project.properties.findAll { it.key.startsWith('rs.') }.each { key, value -> property 'reshader.' + key.substring(3), value.toString() }
 		}

@@ -44,6 +44,13 @@ public final class ProgramMapping {
 			&& isElement(format, "a_TexCoord", GpuFormat.RG16_UINT) && isElement(format, "a_LightAndData", GpuFormat.RGBA8_UINT);
 	}
 
+	private static boolean isWorldText(RenderPipeline pipeline) {
+		// Single-channel glyph pages are expanded by the game's own text shader; those keep it.
+		if (pipeline.getShaderDefines().flags().contains("IS_GRAYSCALE")) return false;
+		List<VertexFormat> bindings = pipeline.getVertexFormatBindings();
+		return !bindings.isEmpty() && bindings.get(0) != null && bindings.get(0).contains("UV2") && bindings.get(0).contains("UV0");
+	}
+
 	private static boolean isElement(VertexFormat format, String name, GpuFormat expected) {
 		for (VertexFormatElement element : format.getElements()) {
 			if (element.name().equals(name)) return element.format() == expected;
@@ -51,8 +58,64 @@ public final class ProgramMapping {
 		return false;
 	}
 
-	/** @return the program to use, or null when the pipeline should keep its own shaders */
-	public static Target classify(RenderPipeline pipeline, Phase phase) {
+	private static int stageOf(ProgramId program, Phase phase) {
+		return switch (program) {
+			case TERRAIN, TERRAIN_SOLID, SHADOW_SOLID -> STAGE_TERRAIN_SOLID;
+			case TERRAIN_CUTOUT, SHADOW_CUTOUT -> STAGE_TERRAIN_CUTOUT;
+			case WATER, SHADOW_WATER -> STAGE_TERRAIN_TRANSLUCENT;
+			case BLOCK, BLOCK_TRANSLUCENT, BEACON_BEAM, SHADOW_BLOCK -> STAGE_BLOCK_ENTITIES;
+			case ENTITIES, ENTITIES_TRANSLUCENT, ENTITIES_GLOWING, SPIDER_EYES, LIGHTNING, ARMOR_GLINT, SHADOW_ENTITIES, SHADOW_LIGHTNING -> STAGE_ENTITIES;
+			case PARTICLES, PARTICLES_TRANSLUCENT -> STAGE_PARTICLES;
+			case WEATHER -> STAGE_RAIN_SNOW;
+			case CLOUDS -> STAGE_CLOUDS;
+			case SKY_BASIC, SKY_TEXTURED -> STAGE_SKY;
+			case DAMAGED_BLOCK -> STAGE_DESTROY;
+			case HAND -> STAGE_HAND_SOLID;
+			case HAND_WATER -> STAGE_HAND_TRANSLUCENT;
+			case LINE -> phase == Phase.OTHER ? STAGE_DEBUG : STAGE_OUTLINE;
+			default -> STAGE_NONE;
+		};
+	}
+
+	/** The program for a pipeline another mod assigned explicitly. */
+	private static Target assigned(RenderPipeline pipeline, Phase phase, ProgramId main, ProgramId shadow) {
+		if (phase == Phase.SHADOW) {
+			if (shadow == null && main != null) {
+				// Solid things cast shadows by default; effects (particles, overlays, sky) do not.
+				shadow = switch (main) {
+					case TERRAIN, TERRAIN_SOLID -> ProgramId.SHADOW_SOLID;
+					case TERRAIN_CUTOUT -> ProgramId.SHADOW_CUTOUT;
+					case WATER -> ProgramId.SHADOW_WATER;
+					case BLOCK, BLOCK_TRANSLUCENT -> ProgramId.SHADOW_BLOCK;
+					case ENTITIES, ENTITIES_TRANSLUCENT -> ProgramId.SHADOW_ENTITIES;
+					default -> null;
+				};
+			}
+			return shadow == null ? null : new Target(shadow, stageOf(shadow, phase));
+		}
+		if (main == null) return null;
+		if (phase == Phase.HAND) {
+			// Whatever is drawn as part of the hand belongs to the hand programs.
+			main = switch (main) {
+				case ARMOR_GLINT, LINE, HAND, HAND_WATER -> main;
+				case ENTITIES_TRANSLUCENT, BLOCK_TRANSLUCENT, PARTICLES_TRANSLUCENT, WATER -> ProgramId.HAND_WATER;
+				default -> ProgramId.HAND;
+			};
+		}
+		return new Target(main, stageOf(main, phase));
+	}
+
+	/**
+	 * @param assignedMain   the program another mod assigned to this pipeline, or null
+	 * @param assignedShadow the shadow program another mod assigned to this pipeline, or null
+	 * @return the program to use, or null when the pipeline should keep its own shaders
+	 */
+	public static Target classify(RenderPipeline pipeline, Phase phase, ProgramId assignedMain, ProgramId assignedShadow) {
+		if (assignedMain != null || assignedShadow != null) {
+			Target target = assigned(pipeline, phase, assignedMain, assignedShadow);
+			if (target != null || phase == Phase.SHADOW || assignedMain != null) return target;
+		}
+
 		Identifier vertex = pipeline.getShaders().get(ShaderType.VERTEX);
 		if (vertex == null) return null;
 
@@ -91,6 +154,7 @@ public final class ProgramMapping {
 					translucent ? new Target(ProgramId.HAND_WATER, STAGE_HAND_TRANSLUCENT) : new Target(ProgramId.HAND, STAGE_HAND_SOLID);
 				case "core/glint" -> new Target(ProgramId.ARMOR_GLINT, STAGE_HAND_SOLID);
 				case "core/rendertype_lines" -> new Target(ProgramId.LINE, STAGE_HAND_SOLID);
+				case "core/text" -> isWorldText(pipeline) ? new Target(ProgramId.HAND, STAGE_HAND_SOLID) : null;
 				default -> null;
 			};
 		}
@@ -124,6 +188,9 @@ public final class ProgramMapping {
 				return new Target(ProgramId.DAMAGED_BLOCK, STAGE_DESTROY);
 			case "core/glint":
 				return new Target(ProgramId.ARMOR_GLINT, STAGE_ENTITIES);
+			case "core/text":
+				// Signs, name tags and other text in the world; text without a lightmap is an overlay.
+				return isWorldText(pipeline) ? new Target(ProgramId.ENTITIES_TRANSLUCENT, STAGE_ENTITIES) : null;
 			case "core/rendertype_leash":
 				return new Target(ProgramId.BASIC, STAGE_ENTITIES);
 			case "core/world_border":

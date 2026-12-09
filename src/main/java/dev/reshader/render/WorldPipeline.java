@@ -529,6 +529,18 @@ public final class WorldPipeline implements AutoCloseable {
 
 	Variant variantFor(PipelineInfo info, Phase phase) {
 		Variant[] variants = info.variants;
+		int assignments = PipelineAssignments.revision();
+		if (info.assignments != assignments) {
+			// Another mod (re)assigned programs; only pipelines whose own assignment changed are rebuilt.
+			info.assignments = assignments;
+			ProgramId main = PipelineAssignments.main(info.source);
+			ProgramId shadow = PipelineAssignments.shadow(info.source);
+			if (main != info.assignedMain || shadow != info.assignedShadow) {
+				info.assignedMain = main;
+				info.assignedShadow = shadow;
+				if (variants != null) info.generation = -1;
+			}
+		}
 		if (variants == null || info.generation != this.generation) {
 			if (variants != null) {
 				for (Variant old : variants) {
@@ -551,13 +563,17 @@ public final class WorldPipeline implements AutoCloseable {
 		RenderPipeline source = info.source;
 		boolean shadow = phase == Phase.SHADOW;
 		if (!shadow && this.hidden(source, phase)) return this.nullVariant(source.getPrimitiveTopology(), false);
+		ProgramMapping.Target target = null;
 		try {
-			ProgramMapping.Target target = ProgramMapping.classify(source, phase);
+			target = ProgramMapping.classify(source, phase, info.assignedMain, info.assignedShadow);
 			if (target != null) {
 				ProgramSource program = this.resolve(target.program());
 				if (program != null) {
 					Variant variant = this.buildPackVariant(info, target, program, shadow);
-					if (variant != null) return variant;
+					if (variant != null) {
+						logVariant(source, phase, program.name);
+						return variant;
+					}
 				}
 			}
 		} catch (RuntimeException e) {
@@ -565,17 +581,36 @@ public final class WorldPipeline implements AutoCloseable {
 		}
 
 		// Only geometry a shadow program handles ends up in the shadow map.
-		if (shadow) return this.nullVariant(source.getPrimitiveTopology(), true);
+		if (shadow) {
+			logVariant(source, phase, "(not drawn)");
+			return this.nullVariant(source.getPrimitiveTopology(), true);
+		}
 
 		try {
 			Variant variant = this.buildPassthrough(info);
-			if (variant != null) return variant;
+			if (variant != null) {
+				logVariant(source, phase, target == null ? "(own shaders)" : "(own shaders; no usable " + target.program().fileName + ")");
+				return variant;
+			}
 		} catch (RuntimeException e) {
 			this.warnOnce("Could not rebuild pipeline " + source.getLocation() + ": " + e);
 		}
 
 		this.warnOnce("Pipeline " + source.getLocation() + " cannot be drawn with the active shader pack; its geometry is skipped");
 		return this.nullVariant(source.getPrimitiveTopology(), false);
+	}
+
+	/** Diagnostics: -Dreshader.debug.pipelines=true logs how every pipeline is routed. */
+	private static final boolean LOG_PIPELINES = Boolean.getBoolean("reshader.debug.pipelines");
+
+	private static void logVariant(RenderPipeline source, Phase phase, String outcome) {
+		if (!LOG_PIPELINES) return;
+		ReShader.LOGGER.info("pipeline {} [{} / {}] in {} -> {}", source.getLocation(), source.getShaders().get(ShaderType.VERTEX),
+			source.getShaders().get(ShaderType.FRAGMENT), phase, outcome);
+	}
+
+	float sunPathRotation() {
+		return this.uniforms.sunPathRotation;
 	}
 
 	/** Parts of the game's own rendering the pack asked to remove. */

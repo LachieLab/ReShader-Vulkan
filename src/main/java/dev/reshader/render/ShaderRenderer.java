@@ -8,6 +8,7 @@ import com.mojang.renderpearl.api.pipeline.CompiledRenderPipeline;
 import com.mojang.renderpearl.api.textures.GpuTexture;
 import com.mojang.renderpearl.api.textures.GpuTextureView;
 import dev.reshader.ReShader;
+import dev.reshader.dev.DevHarness;
 import dev.reshader.pack.IdMap;
 import dev.reshader.pack.ShaderPack;
 import dev.reshader.terrain.BlockIds;
@@ -44,6 +45,7 @@ public final class ShaderRenderer {
 	private static PassContext pendingContext;
 	private static GpuTextureView sceneDepth;
 	private static int failureDumps;
+	private static boolean renderingShadows;
 
 	/**
 	 * Diagnostics: name of the last full-screen program to run ("gbuffers" runs none), and the
@@ -267,11 +269,25 @@ public final class ShaderRenderer {
 	public static void renderShadows(ShadowScene scene) {
 		WorldPipeline pipeline = frame;
 		if (pipeline == null) return;
+		renderingShadows = true;
 		try {
 			pipeline.renderShadows(scene);
 		} catch (Throwable t) {
 			fail("the shadow pass failed", t);
+		} finally {
+			renderingShadows = false;
 		}
+	}
+
+	/** Whether the geometry being submitted right now is drawn into the shadow map. */
+	public static boolean isRenderingShadows() {
+		return renderingShadows;
+	}
+
+	/** The active pack's sunPathRotation, in degrees. */
+	public static float sunPathRotation() {
+		WorldPipeline pipeline = world;
+		return pipeline == null ? 0.0f : pipeline.sunPathRotation();
 	}
 
 	/** Whether chunk sections outside the camera's view are needed as shadow casters. */
@@ -313,19 +329,21 @@ public final class ShaderRenderer {
 	/** Called once the world and the hand have been drawn. */
 	public static void finishWorld() {
 		WorldPipeline pipeline = frame;
-		if (pipeline == null) return;
-		frame = null;
-		pendingContext = null;
-		phase = Phase.OTHER;
+		if (pipeline != null) {
+			frame = null;
+			pendingContext = null;
+			phase = Phase.OTHER;
 
-		try {
-			RenderTarget main = Minecraft.getInstance().gameRenderer.mainRenderTarget();
-			pipeline.runFinal(sceneDepth, main.getColorTextureView());
-		} catch (Throwable t) {
-			fail("composite passes failed", t);
+			try {
+				RenderTarget main = Minecraft.getInstance().gameRenderer.mainRenderTarget();
+				pipeline.runFinal(sceneDepth, main.getColorTextureView());
+			} catch (Throwable t) {
+				fail("composite passes failed", t);
+			}
+
+			if (failed) closeWorld();
 		}
-
-		if (failed) closeWorld();
+		DevHarness.afterWorld();
 	}
 
 	public static Matrix4f handProjection(Matrix4f projection) {

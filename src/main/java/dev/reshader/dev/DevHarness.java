@@ -1,11 +1,11 @@
 package dev.reshader.dev;
 
 import dev.reshader.ReShader;
-import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientLifecycleEvents;
 import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents;
 import dev.reshader.render.ShaderRenderer;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.Screenshot;
+import net.minecraft.client.gui.screens.LoadingOverlay;
 import net.minecraft.client.gui.screens.TitleScreen;
 import net.minecraft.world.level.GameType;
 import net.minecraft.world.level.LevelSettings;
@@ -29,9 +29,29 @@ public final class DevHarness {
 		String world = System.getProperty("reshader.dev.world", "");
 		if (world.isEmpty()) return;
 
-		ClientLifecycleEvents.CLIENT_STARTED.register(client -> client.execute(() -> open(client, world)));
-		ClientTickEvents.END_CLIENT_TICK.register(DevHarness::tick);
+		ClientTickEvents.END_CLIENT_TICK.register(client -> {
+			if (!opened) {
+				// Wait for the initial resource load to finish, as a player would have to.
+				boolean loading = !client.isGameLoadFinished() || client.gui.overlay() instanceof LoadingOverlay || client.level != null;
+				idleTicks = loading ? 0 : idleTicks + 1;
+				if (idleTicks == 1 || idleTicks > 0 && idleTicks % 100 == 0) {
+					ReShader.LOGGER.info("Dev harness waiting: loaded {}, overlay {}, screen {}", client.isGameLoadFinished(),
+						client.gui.overlay() == null ? null : client.gui.overlay().getClass().getName(),
+						client.gui.screen() == null ? null : client.gui.screen().getClass().getName());
+				}
+				if (idleTicks < 40) return;
+				// Whatever other mods put in front of the title screen is dismissed, as a player would.
+				if (client.gui.overlay() != null) client.gui.setOverlay(null);
+				opened = true;
+				open(client, world);
+				return;
+			}
+			tick(client);
+		});
 	}
+
+	private static boolean opened;
+	private static int idleTicks;
 
 	private static void open(Minecraft client, String world) {
 		try {
@@ -85,6 +105,11 @@ public final class DevHarness {
 		}
 
 		String view = views[index].trim();
+		if (view.startsWith("/")) {
+			// A command to run at this point of the sequence; no screenshot.
+			if (phase == 0) client.player.connection.sendCommand(view.substring(1));
+			return;
+		}
 		if (phase == 0 && view.equals("off")) {
 			// "off" and "on" switch the pack off and back on; the screenshot shows the result.
 			ShaderRenderer.setPack(null);
@@ -96,9 +121,19 @@ public final class DevHarness {
 			ShaderRenderer.debugShowTarget = parts.length >= 2 ? Integer.parseInt(parts[1]) : -1;
 			ShaderRenderer.debugValue = parts.length >= 3 ? Integer.parseInt(parts[2]) : 0;
 		} else if (phase == perView - 1) {
-			String name = String.format("dev_%02d_%s.png", index, view.replace(':', '_'));
-			Screenshot.grab(client.gameDirectory, name, client.gameRenderer.mainRenderTarget(), 1, message -> { });
+			pendingShot = String.format("dev_%02d_%s.png", index, view.replace(':', '_'));
 		}
+	}
+
+	private static String pendingShot;
+
+	/** Called once the world has been drawn and before the HUD and screens are: captures show the world only. */
+	public static void afterWorld() {
+		String name = pendingShot;
+		if (name == null) return;
+		pendingShot = null;
+		Minecraft client = Minecraft.getInstance();
+		Screenshot.grab(client.gameDirectory, name, client.gameRenderer.mainRenderTarget(), 1, message -> { });
 	}
 
 	private static String[] views;
