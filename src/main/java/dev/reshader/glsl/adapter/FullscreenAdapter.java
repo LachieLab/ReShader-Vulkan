@@ -31,7 +31,20 @@ public final class FullscreenAdapter implements VertexAdapter {
 		const int rs_InstanceId = 0;
 		""";
 
+	/** The part of the target that is drawn to, as scale and offset in each direction, or null for all of it. */
+	private final float[] region;
+
 	private FullscreenAdapter() {
+		this.region = null;
+	}
+
+	private FullscreenAdapter(float[] region) {
+		this.region = region;
+	}
+
+	/** An adapter for a program that draws to a part of its targets only: its size and its lower left corner, as fractions. */
+	public static FullscreenAdapter scaled(float scale, float offsetX, float offsetY) {
+		return new FullscreenAdapter(new float[]{scale, offsetX, offsetY});
 	}
 
 	@Override
@@ -77,7 +90,10 @@ public final class FullscreenAdapter implements VertexAdapter {
 
 	@Override
 	public String vertexPost(Set<String> used) {
-		return "";
+		if (this.region == null) return "";
+		// There is no viewport to set, so the triangle itself is moved; a scissor cuts off what sticks out.
+		return "\tgl_Position.xy = (((gl_Position.xy / gl_Position.w * 0.5 + 0.5) * " + this.region[0] + " + vec2(" + this.region[1] + ", " + this.region[2]
+			+ ")) * 2.0 - 1.0) * gl_Position.w;\n";
 	}
 
 	@Override

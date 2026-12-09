@@ -32,6 +32,7 @@ import dev.reshader.glsl.adapter.HostAdapter;
 import dev.reshader.glsl.adapter.SodiumAdapter;
 import dev.reshader.mixin.RenderPipelineInvoker;
 import dev.reshader.pack.PackDirectives;
+import dev.reshader.pack.TextureDirective;
 import dev.reshader.pack.ProgramSource;
 import dev.reshader.pack.PropertiesFile;
 import dev.reshader.pack.ShaderPack;
@@ -270,6 +271,7 @@ public final class WorldPipeline implements AutoCloseable {
 		if (finalSource != null) this.collectConsts(finalSource, consts);
 
 		this.settings = new TargetSettings(consts);
+		this.settings.applySizes(this.directives);
 		this.applyConsts(consts);
 
 		this.shadowSettings = hasShadow ? new ShadowSettings(consts) : null;
@@ -280,6 +282,8 @@ public final class WorldPipeline implements AutoCloseable {
 		Arrays.fill(this.shadowSlot, -1);
 		for (int slot = 0; slot < this.shadowColorTargets.length; slot++) this.shadowSlot[this.shadowColorTargets[slot]] = slot;
 
+		// Geometry is drawn at the size of the view; a target of another size cannot take part in that.
+		attached.removeIf(target -> target != 0 && this.settings.size[target] != null);
 		while (attached.size() > MAX_ATTACHMENTS) attached.pollLast();
 		this.gbufferTargets = attached.stream().mapToInt(Integer::intValue).toArray();
 		Arrays.fill(this.gbufferSlot, -1);
@@ -290,7 +294,18 @@ public final class WorldPipeline implements AutoCloseable {
 
 		PropertiesFile properties = pack.shaderProperties();
 		for (Map.Entry<String, String> e : properties.withPrefix("texture.").entrySet()) {
-			this.customTexturePaths.put(e.getKey(), e.getValue().trim());
+			// "<stage>.<sampler>", or "noise". Plain pixel data stands in only for samplers of as many dimensions as
+			// it has, so a sampler name can have one texture of each kind; anything after the name tells their keys apart.
+			String[] key = e.getKey().split("\\.");
+			String value = e.getValue().trim();
+			TextureDirective directive = TextureDirective.parse(value);
+			if (key.length < 2) {
+				this.customTexturePaths.put(key[0], value);
+			} else if (directive != null && directive.raw()) {
+				this.customTexturePaths.put(key[0] + "." + key[1] + "#" + directive.dimensions(), value);
+			} else {
+				this.customTexturePaths.put(key[0] + "." + key[1], value);
+			}
 		}
 		for (Map.Entry<String, String> e : properties.withPrefix("customTexture.").entrySet()) {
 			this.customTexturePaths.put("custom." + e.getKey(), e.getValue().trim());
@@ -607,7 +622,8 @@ public final class WorldPipeline implements AutoCloseable {
 
 			ShaderTranslator.Options options = new ShaderTranslator.Options();
 			options.name = source.name;
-			options.adapter = FullscreenAdapter.INSTANCE;
+			PackDirectives.Scale scale = isFinal ? null : this.directives.scale(source.name);
+			options.adapter = scale == null ? FullscreenAdapter.INSTANCE : FullscreenAdapter.scaled(scale.scale(), scale.offsetX(), scale.offsetY());
 			options.drawBuffers = buffers;
 			options.volume = name -> this.volume(stage, name);
 			if (this.custom != null) options.customUniforms = this.custom.block();
@@ -703,8 +719,16 @@ public final class WorldPipeline implements AutoCloseable {
 		} catch (RuntimeException e) {
 			// reported when the program was translated
 		}
+		// What is drawn to changes places with what was read, unless the pack has it otherwise.
+		List<Integer> flipped = new ArrayList<>();
+		for (int target = 0; target < TargetSettings.COUNT; target++) {
+			Boolean flip = this.directives.flip(source.name, "colortex" + target);
+			if (flip == null && target < 8) flip = this.directives.flip(source.name, legacyName("colortex" + target));
+			if (flip != null ? flip : indexOf(build.written, target) >= 0) flipped.add(target);
+		}
 		return new FullscreenPass(
-			source.name, build.written, result.samplers.keySet().toArray(new String[0]), mipTargets, result.usesFrameBlock, result.usesCustomBlock, compiled
+			source.name, build.written, flipped.stream().mapToInt(Integer::intValue).toArray(), this.directives.scale(source.name),
+			result.samplers.keySet().toArray(new String[0]), mipTargets, result.usesFrameBlock, result.usesCustomBlock, compiled
 		);
 	}
 
@@ -1283,12 +1307,13 @@ public final class WorldPipeline implements AutoCloseable {
 		// A pack's own texture stands in for a colour target only until a fullscreen pass has drawn to that target.
 		int colortex = colortexIndex(name);
 		boolean drawn = colortex >= 0 && (this.passWritten >> colortex & 1) != 0;
-		DefaultTextures.PackTexture custom = this.packTexture(stage, name);
-		if (custom != null && custom.volume()) {
+		if (name.startsWith(ShaderTranslator.VOLUME_PREFIX)) {
 			// an atlas of slices, which the shader finds its own way around in
-			pass.setUniform(name, custom.view(), linear);
+			DefaultTextures.PackTexture volume = this.packTexture(stage, name.substring(ShaderTranslator.VOLUME_PREFIX.length()), true);
+			pass.setUniform(name, volume != null ? volume.view() : this.textures.white, linear);
 			return;
 		}
+		DefaultTextures.PackTexture custom = this.packTexture(stage, name, false);
 		if (custom != null && !drawn) {
 			FilterMode filter = custom.blur() ? FilterMode.LINEAR : FilterMode.NEAREST;
 			pass.setUniform(name, custom.view(), custom.clamp() ? RenderSystem.getSamplerCache().getClampToEdge(filter) : RenderSystem.getSamplerCache().getRepeat(filter));
@@ -1329,19 +1354,25 @@ public final class WorldPipeline implements AutoCloseable {
 		}
 	}
 
-	/** The texture of its own a pack has a sampler of a stage read, or null. */
-	private DefaultTextures.PackTexture packTexture(Stage stage, String name) {
-		String directive = this.customTexturePaths.get(stage.key + "." + name);
-		if (directive == null) directive = this.customTexturePaths.get(stage.key + "." + legacyName(name));
+	/** The texture of its own a pack has a sampler of a stage read - one of three dimensions or one of fewer - or null. */
+	private DefaultTextures.PackTexture packTexture(Stage stage, String name, boolean volume) {
+		String legacy = legacyName(name);
+		String directive = null;
+		for (String suffix : volume ? new String[]{"#3"} : new String[]{"#2", "#1", ""}) {
+			directive = this.customTexturePaths.get(stage.key + "." + name + suffix);
+			if (directive == null) directive = this.customTexturePaths.get(stage.key + "." + legacy + suffix);
+			if (directive != null) break;
+		}
 		if (directive == null) directive = this.customTexturePaths.get("custom." + name);
-		if (directive == null && name.equals("noisetex")) directive = this.customTexturePaths.get("noise");
-		return directive == null ? null : this.textures.loadedPackTexture(directive);
+		if (directive == null && !volume && name.equals("noisetex")) directive = this.customTexturePaths.get("noise");
+		DefaultTextures.PackTexture texture = directive == null ? null : this.textures.loadedPackTexture(directive);
+		return texture != null && texture.volume() == volume ? texture : null;
 	}
 
 	/** How the texture of three dimensions that a sampler reads is laid out, for the translator. */
 	private ShaderTranslator.Volume volume(Stage stage, String name) {
-		DefaultTextures.PackTexture texture = this.packTexture(stage, name);
-		if (texture == null || !texture.volume()) return null;
+		DefaultTextures.PackTexture texture = this.packTexture(stage, name, true);
+		if (texture == null) return null;
 		return new ShaderTranslator.Volume(texture.width(), texture.height(), texture.depth(), RawPixels.columns(texture.depth()), texture.blur(), texture.clamp());
 	}
 
@@ -1586,16 +1617,34 @@ public final class WorldPipeline implements AutoCloseable {
 			if (p.name.equals(stopAfter)) this.debugStopped = true;
 			this.prepareMipmaps(encoder, p);
 			RenderPassDescriptor.Builder descriptor = RenderPassDescriptor.builder(() -> "ReShader " + p.name);
+			if (!this.sameSize(p)) continue;
 			for (int target : p.targets) descriptor.withColorAttachment(this.targets.alternate(target));
 			try (RenderPass pass = encoder.createRenderPass(descriptor.build())) {
+				if (p.scale != null && p.targets.length > 0) {
+					int width = this.targets.width(p.targets[0]);
+					int height = this.targets.height(p.targets[0]);
+					pass.enableScissor(
+						Math.round(p.scale.offsetX() * width), Math.round(p.scale.offsetY() * height),
+						Math.max(1, Math.round(p.scale.scale() * width)), Math.max(1, Math.round(p.scale.scale() * height))
+					);
+				}
 				this.draw(pass, p, stage);
 			}
 			this.mipSampled = 0;
-			for (int target : p.targets) {
-				this.targets.flip(target);
-				this.passWritten |= 1 << target;
+			for (int target : p.flipped) this.targets.flip(target);
+			for (int target : p.targets) this.passWritten |= 1 << target;
+		}
+	}
+
+	/** Whether the targets a program draws to are all of one size, as they have to be. */
+	private boolean sameSize(FullscreenPass p) {
+		for (int i = 1; i < p.targets.length; i++) {
+			if (this.targets.width(p.targets[i]) != this.targets.width(p.targets[0]) || this.targets.height(p.targets[i]) != this.targets.height(p.targets[0])) {
+				this.warnOnce("Program " + p.name + " draws to targets of different sizes; skipping it");
+				return false;
 			}
 		}
+		return true;
 	}
 
 	/** Fills in the mip levels of the targets a pass is about to read them from. */

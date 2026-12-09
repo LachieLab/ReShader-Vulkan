@@ -6,6 +6,7 @@ import com.mojang.renderpearl.api.commands.CommandEncoder;
 import com.mojang.renderpearl.api.device.GpuDevice;
 import com.mojang.renderpearl.api.textures.GpuTexture;
 import com.mojang.renderpearl.api.textures.GpuTextureView;
+import dev.reshader.pack.PackDirectives;
 import org.joml.Vector4f;
 
 /**
@@ -42,6 +43,19 @@ public final class RenderTargets implements AutoCloseable {
 		this.settings = settings;
 	}
 
+	/** A target's width: the view's, unless the pack gives the target a size of its own. */
+	public int width(int index) {
+		PackDirectives.BufferSize size = this.settings.size[index];
+		if (size == null) return this.width;
+		return Math.clamp(size.relative() ? Math.round(this.width * size.width()) : Math.round(size.width()), 1, 16384);
+	}
+
+	public int height(int index) {
+		PackDirectives.BufferSize size = this.settings.size[index];
+		if (size == null) return this.height;
+		return Math.clamp(size.relative() ? Math.round(this.height * size.height()) : Math.round(size.height()), 1, 16384);
+	}
+
 	public GpuFormat format(int index) {
 		return this.settings.format[index];
 	}
@@ -49,7 +63,7 @@ public final class RenderTargets implements AutoCloseable {
 	/** How many mip levels a target has: all of them where a program asks for mip levels, otherwise one. */
 	public int levels(int index) {
 		if (!this.settings.mipmap[index] || TargetSettings.isInteger(this.settings.format[index])) return 1;
-		return 32 - Integer.numberOfLeadingZeros(Math.max(this.width, this.height));
+		return 32 - Integer.numberOfLeadingZeros(Math.max(this.width(index), this.height(index)));
 	}
 
 	private GpuTextureView view(int side, int index) {
@@ -59,7 +73,7 @@ public final class RenderTargets implements AutoCloseable {
 			final int s = side;
 			int levels = this.levels(index);
 			GpuTexture texture = device.createTexture(
-				() -> "ReShader colortex" + index + (s == 0 ? "" : " (alt)"), USAGE, this.settings.format[index], this.width, this.height, 1, levels
+				() -> "ReShader colortex" + index + (s == 0 ? "" : " (alt)"), USAGE, this.settings.format[index], this.width(index), this.height(index), 1, levels
 			);
 			this.textures[side][index] = texture;
 			// Only a single level can be drawn to.

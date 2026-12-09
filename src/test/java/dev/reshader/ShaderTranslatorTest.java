@@ -186,8 +186,9 @@ class ShaderTranslatorTest {
 				gl_FragData[0] = blur(colortex0, uv) + texture(colortex6, p) * density(depthtex2, p * size) + texture3D(noisetex, p);
 			}
 			""");
-		assertTrue(result.volumeSamplers.contains("colortex6") && result.volumeSamplers.contains("depthtex2"), result.volumeSamplers.toString());
-		assertTrue(result.fragment.contains("density(depthtex2, rs_vol_depthtex2,"), result.fragment);
+		assertTrue(result.volumeSamplers.contains("rs_v3_colortex6") && result.volumeSamplers.contains("rs_v3_depthtex2"), result.volumeSamplers.toString());
+		assertTrue(result.samplers.containsKey("rs_v3_colortex6") && result.samplers.containsKey("colortex0"), result.samplers.toString());
+		assertTrue(result.fragment.contains("density(rs_v3_depthtex2, rs_vol_depthtex2,"), result.fragment);
 		assertTrue(result.fragment.contains("rs_texture3D(tex, rs_vol_tex, p)"), result.fragment);
 		// a sampler of two dimensions that shares a name with a parameter elsewhere is left alone
 		assertTrue(result.fragment.contains("texture(tex, p) + textureLod(tex, p, 1.0)"), result.fragment);

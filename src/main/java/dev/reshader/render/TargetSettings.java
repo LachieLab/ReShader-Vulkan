@@ -1,6 +1,7 @@
 package dev.reshader.render;
 
 import com.mojang.renderpearl.api.GpuFormat;
+import dev.reshader.pack.PackDirectives;
 import org.joml.Vector4f;
 
 import java.util.Locale;
@@ -20,6 +21,8 @@ public final class TargetSettings {
 	public final boolean[] clear = new boolean[COUNT];
 	public final Vector4f[] clearColor = new Vector4f[COUNT];
 	public final boolean[] mipmap = new boolean[COUNT];
+	/** Targets a pack gives a size of their own ({@code size.buffer.<name>}); null for the size of the view. */
+	public final PackDirectives.BufferSize[] size = new PackDirectives.BufferSize[COUNT];
 
 	public TargetSettings(Map<String, String> consts) {
 		for (int i = 0; i < COUNT; i++) {
@@ -46,6 +49,15 @@ public final class TargetSettings {
 			if (mip != null && mip.trim().equals("true")) found[count++] = i;
 		}
 		return java.util.Arrays.copyOf(found, count);
+	}
+
+	/** Takes the sizes a pack gives its targets in {@code shaders.properties}. */
+	public void applySizes(PackDirectives directives) {
+		for (int i = 0; i < COUNT; i++) {
+			PackDirectives.BufferSize size = directives.bufferSize("colortex" + i);
+			if (size == null && i < LEGACY.length) size = directives.bufferSize(LEGACY[i]);
+			this.size[i] = size;
+		}
 	}
 
 	private static String lookup(Map<String, String> consts, int index, String suffix) {

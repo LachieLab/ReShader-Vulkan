@@ -164,23 +164,21 @@ public final class Expression {
 				int start = this.pos;
 				while (this.pos < this.text.length() && Character.isLetterOrDigit(this.text.charAt(this.pos))) this.pos++;
 				node = swizzle(node, this.text.substring(start, this.pos));
-			} else if (node.size == 16 && this.pos < this.text.length() && this.text.charAt(this.pos) == '.') {
-				// An element of a matrix: name.row.column
-				int row = this.matrixIndex();
-				int column = this.matrixIndex();
-				node = new Swizzle(node, new int[]{column * 4 + row});
+			} else if (node.size > 1 && this.pos + 1 < this.text.length() && this.text.charAt(this.pos) == '.' && Character.isDigit(this.text.charAt(this.pos + 1))) {
+				// A number picks a column of a matrix, or a component of a vector: an element is name.column.row
+				int index = this.text.charAt(this.pos + 1) - '0';
+				this.pos += 2;
+				if (node.size == 16) {
+					if (index > 3) throw this.error("a matrix has columns 0 to 3");
+					node = new Swizzle(node, new int[]{index * 4, index * 4 + 1, index * 4 + 2, index * 4 + 3});
+				} else {
+					if (index >= node.size) throw this.error("no component " + index);
+					node = new Swizzle(node, new int[]{index});
+				}
 			} else {
 				return node;
 			}
 		}
-	}
-
-	private int matrixIndex() throws ParseException {
-		if (this.pos + 1 >= this.text.length() || this.text.charAt(this.pos) != '.') throw this.error("a matrix element is written name.row.column");
-		int digit = this.text.charAt(this.pos + 1) - '0';
-		if (digit < 0 || digit > 3) throw this.error("a matrix has rows and columns 0 to 3");
-		this.pos += 2;
-		return digit;
 	}
 
 	private Node swizzle(Node node, String members) throws ParseException {
@@ -281,25 +279,14 @@ public final class Expression {
 				return new If(args.toArray(new Node[0]));
 			}
 			case "smooth" -> {
-				// smooth([id], value, [fadeUpTime, [fadeDownTime]]); the id is not needed, every call
-				// site keeps its own state.
-				Node value;
-				Node up = null;
-				Node down = null;
-				if (n == 1) {
-					value = args.get(0);
-				} else if (n == 2) {
-					value = args.get(1);
-				} else if (n == 3) {
-					value = args.get(1);
-					up = args.get(2);
-				} else if (n == 4) {
-					value = args.get(1);
-					up = args.get(2);
-					down = args.get(3);
-				} else {
-					throw this.error("smooth takes 1 to 4 arguments");
-				}
+				// smooth([id], value, [fadeUpTime, [fadeDownTime]]). The id, a plain number, is not needed -
+				// every call site keeps its own state - but it decides what the arguments after it are.
+				boolean id = n == 4 || (n >= 2 && args.get(0) instanceof Const);
+				int first = id ? 1 : 0;
+				if (n < 1 || n - first > 3) throw this.error("smooth takes 1 to 4 arguments");
+				Node value = args.get(first);
+				Node up = n - first > 1 ? args.get(first + 1) : null;
+				Node down = n - first > 2 ? args.get(first + 2) : null;
 				return new Smooth(value, up, down, this.clock);
 			}
 			case "in" -> {
@@ -532,7 +519,8 @@ public final class Expression {
 	 * has been followed almost completely (99%).
 	 */
 	private static final class Smooth extends Node {
-		private static final double LN_100 = Math.log(100.0);
+		/** The times given are tenths of the seconds in which the distance to the input halves. */
+		private static final double DECAY = Math.log(2.0) / 0.1;
 
 		private final Node input;
 		private final Node fadeUp;
@@ -568,7 +556,7 @@ public final class Expression {
 				if (fade <= 0.0 || Double.isNaN(current)) {
 					this.value[i] = goal;
 				} else {
-					this.value[i] = goal + (current - goal) * Math.exp(-dt * LN_100 / fade);
+					this.value[i] = goal + (current - goal) * Math.exp(-dt * DECAY / fade);
 				}
 			}
 			return this.value;

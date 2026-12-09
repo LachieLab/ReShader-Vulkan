@@ -50,7 +50,7 @@ class CustomUniformsTest {
 
 	@Test
 	void matrixElements() throws Exception {
-		// Stored column by column; an element is named by row, then column.
+		// Stored column by column; an element is named by column, then row.
 		Expression.Scope scope = name -> name.equals("m") ? new Expression.Node(16) {
 			@Override
 			public double[] eval() {
@@ -59,8 +59,11 @@ class CustomUniformsTest {
 			}
 		} : null;
 		assertEquals(5.0, Expression.parse("m.1.1", scope, new Expression.Clock()).eval()[0]);
-		assertEquals(14.0, Expression.parse("1.0 * m.2.3 + 0", scope, new Expression.Clock()).eval()[0]);
-		assertEquals(0.5 / Math.atan(0.25), Expression.parse("1.0 / atan(1.0 / m.0.1) * 0.5", scope, new Expression.Clock()).eval()[0], 1.0e-9);
+		assertEquals(11.0, Expression.parse("1.0 * m.2.3 + 0", scope, new Expression.Clock()).eval()[0]);
+		assertEquals(0.5 / Math.atan(0.25), Expression.parse("1.0 / atan(1.0 / m.1.0) * 0.5", scope, new Expression.Clock()).eval()[0], 1.0e-9);
+		// a column on its own is a vector
+		assertEquals(4, Expression.parse("m.3", scope, new Expression.Clock()).size);
+		assertEquals(13.0, Expression.parse("m.3.y", scope, new Expression.Clock()).eval()[0]);
 	}
 
 	@Test
@@ -75,13 +78,43 @@ class CustomUniformsTest {
 			}
 		} : null, clock);
 
+		// the times are tenths of the seconds in which the distance to the input halves
 		assertEquals(0.0, node.eval()[0]);
 		target[0] = 1.0;
-		clock.deltaSeconds = 2.0;
-		assertEquals(0.99, node.eval()[0], 1e-6);
+		clock.deltaSeconds = 0.2;
+		assertEquals(0.5, node.eval()[0], 1e-6);
 		target[0] = 0.0;
-		clock.deltaSeconds = 4.0;
-		assertEquals(0.0099, node.eval()[0], 1e-6);
+		clock.deltaSeconds = 0.8;
+		assertEquals(0.125, node.eval()[0], 1e-6);
+	}
+
+	@Test
+	void smoothTakesAnIdOnlyAsAPlainNumber() throws Exception {
+		Expression.Clock clock = new Expression.Clock();
+		double[] target = {3.0};
+		Expression.Scope scope = name -> name.equals("x") ? new Expression.Node(1) {
+			@Override
+			public double[] eval() {
+				this.value[0] = target[0];
+				return this.value;
+			}
+		} : null;
+
+		// value, fade up, fade down: the value is what is followed, not the 60
+		Expression.Node threeValues = Expression.parse("smooth(if(x > 1, x, 0.0), 60.0, 30.0)", scope, clock);
+		assertEquals(3.0, threeValues.eval()[0]);
+		// id, value, fade
+		Expression.Node withId = Expression.parse("smooth(11, x * 2, 10)", scope, clock);
+		assertEquals(6.0, withId.eval()[0]);
+		// value, fade
+		Expression.Node twoValues = Expression.parse("smooth(x, 5)", scope, clock);
+		assertEquals(3.0, twoValues.eval()[0]);
+
+		target[0] = 5.0;
+		clock.deltaSeconds = 1.0;
+		assertEquals(5.0 - 2.0 * Math.pow(0.5, 1.0 / 6.0), threeValues.eval()[0], 1e-6);
+		assertEquals(10.0 - 4.0 * 0.5, withId.eval()[0], 1e-6);
+		assertEquals(5.0 - 2.0 * 0.25, twoValues.eval()[0], 1e-6);
 	}
 
 	@Test

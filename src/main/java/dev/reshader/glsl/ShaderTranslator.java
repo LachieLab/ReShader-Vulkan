@@ -52,7 +52,7 @@ public final class ShaderTranslator {
 		 */
 		public boolean shadowPass;
 		/**
-		 * The texture of three dimensions bound to a sampler, by the name it is bound under, or null.
+		 * The texture of three dimensions bound to a sampler, by the pack's name for the sampler, or null.
 		 * The renderer has no such textures; they are held as atlases of their slices, and the code
 		 * that reads them has to know how those are laid out.
 		 */
@@ -573,6 +573,9 @@ public final class ShaderTranslator {
 		}
 	}
 
+	/** What the name a sampler of three dimensions is bound under begins with; the pack's name for it follows. */
+	public static final String VOLUME_PREFIX = "rs_v3_";
+
 	private static final Map<String, String> VOLUME_CALLS = Map.of(
 		"texture", "rs_texture3D",
 		"texture3D", "rs_texture3D",
@@ -1006,7 +1009,9 @@ public final class ShaderTranslator {
 		String name = dc.name;
 
 		if (type.startsWith("sampler") || type.startsWith("isampler") || type.startsWith("usampler")) {
-			String binding = this.resolveSampler(name);
+			// A sampler of three dimensions is bound under a name of its own: a pack may have one of two
+			// dimensions by the same name elsewhere, and each reads a texture of its own kind.
+			String binding = st.volumeUniforms.contains(name) ? VOLUME_PREFIX + name : this.resolveSampler(name);
 			st.samplerDecls.put(binding, type);
 			if (!binding.equals(name)) st.samplerRenames.put(name, binding);
 			return;
@@ -1322,12 +1327,11 @@ public final class ShaderTranslator {
 		if (st.used.contains("rs_volume")) {
 			sb.append(VOLUME_FUNCTIONS);
 			for (String name : st.volumeUniforms) {
-				String binding = st.samplerRenames.getOrDefault(name, name);
-				Volume v = this.options.volume.apply(binding);
+				Volume v = this.options.volume.apply(name);
 				if (v == null) v = Volume.NONE;
 				sb.append("const rs_Volume rs_vol_").append(name).append(" = rs_Volume(ivec3(").append(v.width()).append(", ").append(v.height())
 					.append(", ").append(v.depth()).append("), ").append(v.columns()).append(", ").append((v.clamp() ? 1 : 0) | (v.blur() ? 2 : 0)).append(");\n");
-				result.volumeSamplers.add(binding);
+				result.volumeSamplers.add(VOLUME_PREFIX + name);
 			}
 		}
 
