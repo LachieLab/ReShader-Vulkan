@@ -82,6 +82,9 @@ public final class SodiumAdapter implements VertexAdapter {
 		if (this.has("rs_Tangent")) sb.append("layout(location = ").append(loc++).append(") in vec4 rs_Tangent;\n");
 		if (this.has("rs_MidBlock")) sb.append("layout(location = ").append(loc++).append(") in vec4 rs_MidBlock;\n");
 
+		// Per section: when it first appeared, in the time the push constants count in, or less than nought if it does not fade.
+		if (this.fades(used)) sb.append("uniform isamplerBuffer u_SectionTimeInfo;\n");
+
 		sb.append(HostAdapter.MATRIX_GLOBALS);
 		sb.append(HostAdapter.VERTEX_GLOBALS);
 		this.appendConstants(sb);
@@ -125,7 +128,20 @@ public final class SodiumAdapter implements VertexAdapter {
 		sb.append("\trs_mc_midTexCoord = ").append(this.has("rs_MidTexCoord") ? "vec4(rs_MidTexCoord, 0.0, 1.0)" : "rs_MultiTexCoord0").append(";\n");
 		sb.append("\trs_at_tangent = ").append(this.has("rs_Tangent") ? "rs_Tangent" : "vec4(1.0, 0.0, 0.0, 1.0)").append(";\n");
 		sb.append("\trs_at_midBlock = ").append(this.has("rs_MidBlock") ? "rs_MidBlock * 127.0" : "vec4(0.0)").append(";\n");
+		if (this.fades(used)) {
+			sb.append("""
+					int rs_appeared = texelFetch(u_SectionTimeInfo, int(u_RegionID * 256u + uint(a_LightAndData.w))).r;
+					rs_mc_chunkFade = rs_appeared < 0 ? 1.0 : clamp(float(u_CurrentTime - rs_appeared) * u_FadePeriodInv, 0.0, 1.0);
+				""");
+		} else {
+			sb.append("\trs_mc_chunkFade = -1.0;\n");
+		}
 		return sb.toString();
+	}
+
+	/** Whether the program asks how far each section has faded in, and Sodium keeps what it takes to tell. */
+	private boolean fades(Set<String> used) {
+		return this.c.sodiumFade && used.contains("rs_mc_chunkFade");
 	}
 
 	@Override

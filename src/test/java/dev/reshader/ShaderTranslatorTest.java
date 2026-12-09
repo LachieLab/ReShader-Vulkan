@@ -217,6 +217,62 @@ class ShaderTranslatorTest {
 	}
 
 	@Test
+	void theFadeOfNewChunksComesFromWhateverDrawsTheTerrain() {
+		String vertex = """
+			#version 330 compatibility
+			flat out float chunkFade;
+			void main() {
+				gl_Position = ftransform();
+				chunkFade = mc_chunkFade < 0.0 ? 1.0 : mc_chunkFade;
+			}
+			""";
+		String fragment = """
+			#version 330 compatibility
+			flat in float chunkFade;
+			void main() {
+				gl_FragData[0] = vec4(chunkFade);
+			}
+			""";
+		ShaderTranslator.Result game = translate("gbuffers_terrain", vertex, fragment);
+		assertTrue(game.vertex.contains("rs_mc_chunkFade = ChunkVisibility;"), game.vertex);
+
+		ShaderTranslator.Options options = new ShaderTranslator.Options();
+		options.name = "gbuffers_terrain";
+		options.adapter = PackCompileHarness.adapterFor("gbuffers_terrain", true);
+		options.hasHostTextures = true;
+		options.attachmentLocation = buffer -> buffer == 0 ? 0 : -1;
+		ShaderTranslator.Result sodium = ShaderTranslator.translate(vertex, fragment, options);
+		assertNull(ShadercTool.validate("gbuffers_terrain.vsh", sodium.vertex, false), sodium.vertex);
+		assertTrue(sodium.vertex.contains("uniform isamplerBuffer u_SectionTimeInfo;"), sodium.vertex);
+		assertTrue(sodium.vertex.contains("float(u_CurrentTime - rs_appeared) * u_FadePeriodInv"), sodium.vertex);
+
+		// whatever is not terrain says so with less than nought, as packs expect of it
+		ShaderTranslator.Result entities = translate("gbuffers_entities", vertex, fragment);
+		assertTrue(entities.vertex.contains("rs_mc_chunkFade = -1.0;"), entities.vertex);
+
+		// a program that never asks is spared the buffer
+		ShaderTranslator.Result plain = ShaderTranslator.translate(vertex.replace("mc_chunkFade", "1.0"), fragment, options);
+		assertTrue(!plain.vertex.contains("u_SectionTimeInfo"), plain.vertex);
+	}
+
+	@Test
+	void comparingShadowSamplersGoByNamesOfTheirOwn() {
+		ShaderTranslator.Result result = translate("composite", FULLSCREEN_VERTEX, """
+			#version 330 compatibility
+			uniform sampler2DShadow shadowtex0HW, shadowtex1HW;
+			uniform sampler2D shadowtex0;
+			in vec2 uv;
+			void main() {
+				float lit = texture(shadowtex0HW, vec3(uv, 0.5)) * texture(shadowtex1HW, vec3(uv, 0.5));
+				gl_FragData[0] = vec4(lit, texture(shadowtex0, uv).r, 0.0, 1.0);
+			}
+			""");
+		assertTrue(result.samplers.keySet().containsAll(java.util.List.of("shadowtex0HW", "shadowtex1HW", "shadowtex0")), result.samplers.toString());
+		assertTrue(result.fragment.contains("texture(shadowtex0, uv).r"), result.fragment);
+		assertTrue(!result.fragment.contains("texture(shadowtex0HW") && !result.fragment.contains("sampler2DShadow"), result.fragment);
+	}
+
+	@Test
 	void shadowSamplersCanBeGathered() {
 		translate("composite", FULLSCREEN_VERTEX, """
 			#version 400 compatibility

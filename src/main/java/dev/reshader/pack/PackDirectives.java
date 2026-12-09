@@ -11,9 +11,9 @@ import java.util.Set;
  * blend and test alpha, which parts of the game's own rendering are kept, and so on.
  */
 public final class PackDirectives {
-	/** Optional pack-format features ReShader implements; packs enable code paths based on them. */
 	/** The optional parts of the pack format that ReShader has; a pack is told of those it lists. */
-	public static final Set<String> SUPPORTED_FEATURES = Set.of("ENTITY_TRANSLUCENT", "PER_BUFFER_BLENDING", "REVERSED_CULLING", "BLOCK_EMISSION_ATTRIBUTE");
+	public static final Set<String> SUPPORTED_FEATURES = Set.of("ENTITY_TRANSLUCENT", "PER_BUFFER_BLENDING", "REVERSED_CULLING", "BLOCK_EMISSION_ATTRIBUTE", "FADE_VARIABLE",
+		"SEPARATE_HARDWARE_SAMPLERS");
 
 	/** {@code blend.<program>[.<buffer>]}: null factors mean blending is off. */
 	public record Blend(String srcColor, String dstColor, String srcAlpha, String dstAlpha) {

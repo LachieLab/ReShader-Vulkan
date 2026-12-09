@@ -60,6 +60,8 @@ public final class HostAdapter implements VertexAdapter {
 		public String sodiumGlobals;
 		/** Sodium terrain: the camera's position within its block is subtracted in the shader (Sodium 0.9.4 and later). */
 		public boolean sodiumCameraOffset;
+		/** Sodium terrain: the time each section appeared can be read, as Sodium does to fade new ones in. */
+		public boolean sodiumFade;
 	}
 
 	private final Config c;
@@ -139,6 +141,7 @@ public final class HostAdapter implements VertexAdapter {
 		vec4 rs_mc_midTexCoord;
 		vec4 rs_at_tangent;
 		vec4 rs_at_midBlock;
+		float rs_mc_chunkFade;
 		const vec4 rs_at_velocity = vec4(0.0);
 		const vec4 rs_SecondaryColor = vec4(0.0);
 		const float rs_FogCoord = 0.0;
@@ -246,6 +249,8 @@ public final class HostAdapter implements VertexAdapter {
 		sb.append("\trs_at_tangent = ").append(this.has("rs_Tangent") ? "rs_Tangent" : "vec4(1.0, 0.0, 0.0, 1.0)").append(";\n");
 		// Stored as signed normalised bytes; packs expect 1/64 blocks in xyz and the light level in w.
 		sb.append("\trs_at_midBlock = ").append(this.has("rs_MidBlock") ? "rs_MidBlock * 127.0" : "vec4(0.0)").append(";\n");
+		// How far a newly built section has faded in, from nought to one; below nought where nothing fades.
+		sb.append("\trs_mc_chunkFade = ").append(this.terrain() ? "ChunkVisibility" : "-1.0").append(";\n");
 		return sb.toString();
 	}
 

@@ -1200,10 +1200,13 @@ public final class WorldPipeline implements AutoCloseable {
 	private static final Pattern SODIUM_GLOBALS = Pattern.compile("uniform\\s+u_Globals\\s*\\{([^{}#]*)\\}\\s*;");
 
 	/** Reads how the installed Sodium declares its terrain uniforms, so that the block layout matches whatever version it is. */
-	private static void readSodiumGlobals(HostAdapter.Config config, PipelineInfo info, Identifier vertex) {
+	private static void readSodiumGlobals(HostAdapter.Config config, PipelineInfo info, Identifier vertex, Set<String> layout) {
 		try {
 			String main = info.shaderSource.getShader(vertex, ShaderType.VERTEX);
 			config.sodiumCameraOffset = main != null && main.contains("u_CameraOffset");
+			// Sodium fades new sections in by the time each appeared, which it keeps in a buffer of its own.
+			boolean fade = main != null && layout.contains("u_SectionTimeInfo") && main.contains("u_CurrentTime") && main.contains("u_RegionID");
+			config.sodiumFade = fade;
 
 			ShaderSource.CachedIncludeSource include = info.shaderSource.getInclude(Identifier.fromNamespaceAndPath("sodium", "globals.glsl"));
 			if (include == null || include.includeResultPtr() == 0L) return;
@@ -1215,6 +1218,7 @@ public final class WorldPipeline implements AutoCloseable {
 			if (!members.contains("u_ModelViewMatrix") || !members.contains("u_TexCoordShrink")) return;
 			config.sodiumGlobals = members;
 			config.sodiumCameraOffset = members.contains("u_CameraOffset");
+			config.sodiumFade = fade && members.contains("u_FadePeriodInv");
 		} catch (RuntimeException e) {
 			ReShader.LOGGER.debug("Could not read Sodium's uniform block", e);
 		}
@@ -1236,7 +1240,7 @@ public final class WorldPipeline implements AutoCloseable {
 
 		if (vertex != null && ProgramMapping.isSodiumTerrain(source, vertex)) {
 			config.transform = HostAdapter.Transform.SODIUM;
-			readSodiumGlobals(config, info, vertex);
+			readSodiumGlobals(config, info, vertex, layout);
 		} else if (layout.contains("DynamicTransforms")) {
 			config.transform = HostAdapter.Transform.DYNAMIC;
 		} else if (elements.contains("ChunkPosition")) {
@@ -1617,8 +1621,10 @@ public final class WorldPipeline implements AutoCloseable {
 		// The shadow map cannot be read while it is being drawn.
 		ShadowTargets shadow = stage == Stage.SHADOW || !this.shadowsRendered ? null : this.shadowTargets;
 		switch (name) {
-			case "shadowtex0" -> pass.setUniform(name, shadow != null ? shadow.depthView : this.textures.white, nearest);
-			case "shadowtex1" -> pass.setUniform(name, shadow != null ? shadow.depthOpaqueView : this.textures.white, nearest);
+			// The comparing samplers of a pack are worked out in its programs, from the same depth: so the names
+			// packs give the ones they compare through, next to the ones they read plainly, lead to the same textures.
+			case "shadowtex0", "shadowtex0HW" -> pass.setUniform(name, shadow != null ? shadow.depthView : this.textures.white, nearest);
+			case "shadowtex1", "shadowtex1HW" -> pass.setUniform(name, shadow != null ? shadow.depthOpaqueView : this.textures.white, nearest);
 			case "shadowcolor0", "shadowcolor1" -> {
 				int index = name.charAt(name.length() - 1) - '0';
 				int slot = this.shadowSlot[index];

@@ -64,7 +64,9 @@ supported:
   else for a hand that holds a see-through block;
 - the enchantment glint drawn by the pack's `gbuffers_armor_glint` program. The game itself
   now draws an enchanted thing and its glint in one go; with a pack it is drawn a second time
-  for the glint alone, which is what packs are written for.
+  for the glint alone, which is what packs are written for;
+- new chunks fading in, for packs that do it themselves (`mc_chunkFade`): from the game's own
+  terrain and from Sodium's alike.
 
 The game's Vulkan renderer has no compute shaders, images, storage buffers, geometry shaders or
 tessellation shaders, so neither has ReShader:

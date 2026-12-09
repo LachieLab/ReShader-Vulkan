@@ -81,6 +81,7 @@ public final class FullscreenAdapter implements VertexAdapter {
 			const vec4 rs_at_tangent = vec4(1.0, 0.0, 0.0, 1.0);
 			const vec4 rs_at_midBlock = vec4(0.0);
 			const vec4 rs_at_velocity = vec4(0.0);
+			const float rs_mc_chunkFade = -1.0;
 			""";
 	}
 

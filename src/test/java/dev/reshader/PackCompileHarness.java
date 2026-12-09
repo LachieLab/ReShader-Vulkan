@@ -66,6 +66,7 @@ public final class PackCompileHarness {
 			c.transform = HostAdapter.Transform.SODIUM;
 			c.albedoSampler = "u_BlockTex";
 			c.lightmapSampler = "u_LightTex";
+			c.sodiumFade = true;
 			return new SodiumAdapter(c);
 		}
 		switch (program) {
@@ -176,7 +177,11 @@ public final class PackCompileHarness {
 	/** What the game's renderer would refuse in code that is valid GLSL, or null. */
 	private static String rendererObjection(String source) {
 		Matcher sampler = UNSUPPORTED_SAMPLER.matcher(source);
-		if (sampler.find()) return "the renderer has no textures for " + sampler.group(1) + " (" + sampler.group(2) + ")";
+		while (sampler.find()) {
+			// Sodium's own buffer of when each section appeared, which it binds itself.
+			if (sampler.group(2).equals("u_SectionTimeInfo")) continue;
+			return "the renderer has no textures for " + sampler.group(1) + " (" + sampler.group(2) + ")";
+		}
 		Matcher variable = INTERFACE_VARIABLE.matcher(source);
 		while (variable.find()) {
 			if (!INTERFACE_TYPES.contains(variable.group(1))) {

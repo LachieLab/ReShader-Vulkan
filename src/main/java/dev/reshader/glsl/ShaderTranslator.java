@@ -274,6 +274,7 @@ public final class ShaderTranslator {
 		Map.entry("at_tangent", "rs_at_tangent"),
 		Map.entry("at_midBlock", "rs_at_midBlock"),
 		Map.entry("at_velocity", "rs_at_velocity"),
+		Map.entry("mc_chunkFade", "rs_mc_chunkFade"),
 		Map.entry("vaPosition", "rs_Vertex"),
 		Map.entry("vaColor", "rs_Color"),
 		Map.entry("vaUV0", "rs_MultiTexCoord0"),
@@ -298,7 +299,9 @@ public final class ShaderTranslator {
 		Map.entry("vaUV0", "vec2"),
 		Map.entry("vaUV1", "ivec2"),
 		Map.entry("vaUV2", "ivec2"),
-		Map.entry("vaNormal", "vec3")
+		Map.entry("vaNormal", "vec3"),
+		// How far a newly built chunk has faded in; packs read it without declaring it.
+		Map.entry("mc_chunkFade", "float")
 	);
 
 	private final Options options;
