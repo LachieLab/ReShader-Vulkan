@@ -80,7 +80,9 @@ import java.util.regex.Pattern;
 public final class WorldPipeline implements AutoCloseable {
 	/** A part of the frame; the key is the one a pack's textures are assigned to it under. */
 	enum Stage {
+		BEGIN("begin"),
 		SHADOW("gbuffers"),
+		SHADOWCOMP("shadowcomp"),
 		PREPARE("prepare"),
 		GBUFFERS("gbuffers"),
 		DEFERRED("deferred"),
@@ -192,6 +194,12 @@ public final class WorldPipeline implements AutoCloseable {
 	private final boolean[] flippedTargets = new boolean[TargetSettings.COUNT];
 
 	private final List<FullscreenPass> prepare = new ArrayList<>();
+	/** Run first thing in a frame, before the shadow map is drawn. */
+	private final List<FullscreenPass> begin = new ArrayList<>();
+	/** Run on the shadow map once it is drawn; these draw to the shadow colour targets. */
+	private final List<FullscreenPass> shadowcomp = new ArrayList<>();
+	/** The shadow colour targets the shadowcomp programs draw to, one bit each: those need a second texture to draw into. */
+	private int shadowAlternates;
 	private final List<FullscreenPass> deferred = new ArrayList<>();
 	private final List<FullscreenPass> composite = new ArrayList<>();
 	private FullscreenPass finalPass;
@@ -283,6 +291,15 @@ public final class WorldPipeline implements AutoCloseable {
 			}
 		}
 
+		List<ProgramSource> beginSources = this.findFullscreen("begin");
+		List<ProgramSource> shadowcompSources = hasShadow ? this.findFullscreen("shadowcomp") : List.of();
+		for (ProgramSource s : beginSources) this.collectConsts(s, consts);
+		for (ProgramSource s : shadowcompSources) {
+			this.collectConsts(s, consts);
+			for (int buffer : drawBuffers(s)) {
+				if (buffer >= 0 && buffer < ShadowSettings.COLOR_COUNT) shadowAttached.add(buffer);
+			}
+		}
 		List<ProgramSource> prepareSources = this.findFullscreen("prepare");
 		List<ProgramSource> deferredSources = this.findFullscreen("deferred");
 		List<ProgramSource> compositeSources = this.findFullscreen("composite");
@@ -357,6 +374,10 @@ public final class WorldPipeline implements AutoCloseable {
 				mipBuilds.put(format, startUtility("mip_" + format.name().toLowerCase(Locale.ROOT), MIP_FRAGMENT, format));
 			}
 		}
+		List<FullscreenBuild> beginBuilds = new ArrayList<>();
+		List<FullscreenBuild> shadowcompBuilds = new ArrayList<>();
+		for (ProgramSource s : beginSources) beginBuilds.add(this.startFullscreen(s, Stage.BEGIN, false));
+		for (ProgramSource s : shadowcompSources) shadowcompBuilds.add(this.startFullscreen(s, Stage.SHADOWCOMP, false));
 		List<FullscreenBuild> prepareBuilds = new ArrayList<>();
 		List<FullscreenBuild> deferredBuilds = new ArrayList<>();
 		List<FullscreenBuild> compositeBuilds = new ArrayList<>();
@@ -372,6 +393,8 @@ public final class WorldPipeline implements AutoCloseable {
 		for (Map.Entry<GpuFormat, CompletableFuture<CompiledRenderPipeline.Pending>> e : mipBuilds.entrySet()) {
 			this.mipPipelines.put(e.getKey(), finishUtility("mip", e.getValue()));
 		}
+		for (FullscreenBuild build : beginBuilds) this.addFullscreen(this.begin, build);
+		for (FullscreenBuild build : shadowcompBuilds) this.addFullscreen(this.shadowcomp, build);
 		for (FullscreenBuild build : prepareBuilds) this.addFullscreen(this.prepare, build);
 		for (FullscreenBuild build : deferredBuilds) this.addFullscreen(this.deferred, build);
 		for (FullscreenBuild build : compositeBuilds) this.addFullscreen(this.composite, build);
@@ -678,7 +701,7 @@ public final class WorldPipeline implements AutoCloseable {
 
 	/** A fullscreen program on its way through the compiler. */
 	private record FullscreenBuild(
-		ProgramSource source, int[] written, ShaderTranslator.Result result, CompletableFuture<CompiledRenderPipeline.Pending> compiling
+		ProgramSource source, Stage stage, int[] written, ShaderTranslator.Result result, CompletableFuture<CompiledRenderPipeline.Pending> compiling
 	) {
 	}
 
@@ -687,6 +710,9 @@ public final class WorldPipeline implements AutoCloseable {
 		try {
 			int[] buffers = isFinal ? new int[]{0} : drawBuffers(source);
 			String vertex = source.vertex() != null ? source.vertex() : DEFAULT_FULLSCREEN_VERTEX;
+			// A shadowcomp program draws to the shadow colour targets; its buffers are numbered among those.
+			boolean toShadow = stage == Stage.SHADOWCOMP;
+			int targetCount = toShadow ? ShadowSettings.COLOR_COUNT : TargetSettings.COUNT;
 
 			ShaderTranslator.Options options = new ShaderTranslator.Options();
 			options.name = source.name;
@@ -708,7 +734,7 @@ public final class WorldPipeline implements AutoCloseable {
 				List<Integer> list = new ArrayList<>();
 				for (int k = 0; k < declared.length && list.size() < MAX_ATTACHMENTS; k++) {
 					int target = declared[k];
-					if (target < 0 || target >= TargetSettings.COUNT || list.contains(target)) continue;
+					if (target < 0 || target >= targetCount || list.contains(target)) continue;
 					if (result.writtenLocations.contains(k)) list.add(target);
 				}
 				written = list.stream().mapToInt(Integer::intValue).toArray();
@@ -734,6 +760,11 @@ public final class WorldPipeline implements AutoCloseable {
 			} else {
 				states = new ColorTargetState[written.length];
 				for (int k = 0; k < written.length; k++) {
+					if (toShadow) {
+						states[k] = new ColorTargetState(Optional.empty(), this.shadowSettings.colorFormat[written[k]], ColorTargetState.WRITE_ALL);
+						this.shadowAlternates |= 1 << written[k];
+						continue;
+					}
 					states[k] = new ColorTargetState(Optional.empty(), this.settings.format[written[k]], ColorTargetState.WRITE_ALL);
 					this.usedTargets[written[k]] = true;
 					this.flippedTargets[written[k]] = true;
@@ -759,7 +790,7 @@ public final class WorldPipeline implements AutoCloseable {
 				0
 			);
 			if (ShaderRenderer.DUMP_ALL) ShaderRenderer.dumpFailure(source.name, result.vertex, result.fragment);
-			return new FullscreenBuild(source, written, result, startCompile(pipeline, new GeneratedSource(result.vertex, result.fragment)));
+			return new FullscreenBuild(source, stage, written, result, startCompile(pipeline, new GeneratedSource(result.vertex, result.fragment)));
 		} catch (RuntimeException e) {
 			this.warnOnce("Program " + source.name + " could not be translated: " + e);
 			return null;
@@ -780,6 +811,12 @@ public final class WorldPipeline implements AutoCloseable {
 			this.warnOnce("Program " + source.name + " failed to compile; skipping it");
 			ShaderRenderer.dumpFailure(source.name, result.vertex, result.fragment);
 			return null;
+		}
+		if (build.stage == Stage.SHADOWCOMP) {
+			return new FullscreenPass(
+				source.name, build.written, build.written.clone(), this.directives.scale(source.name),
+				result.samplers.keySet().toArray(new String[0]), new int[0], result.usesFrameBlock, result.usesCustomBlock, compiled
+			);
 		}
 		int[] mipTargets = new int[0];
 		try {
@@ -1530,7 +1567,7 @@ public final class WorldPipeline implements AutoCloseable {
 	void renderShadows(ShadowScene scene) {
 		ShadowSettings settings = this.shadowSettings;
 		if (settings == null) return;
-		if (this.shadowTargets == null) this.shadowTargets = new ShadowTargets(settings, this.shadowColorTargets.length);
+		if (this.shadowTargets == null) this.shadowTargets = new ShadowTargets(settings, this.shadowColorTargets, this.shadowAlternates);
 		ShadowTargets shadow = this.shadowTargets;
 
 		Frustum frustum = new Frustum(this.uniforms.shadowModelView, this.uniforms.shadowProjection);
@@ -1591,6 +1628,26 @@ public final class WorldPipeline implements AutoCloseable {
 		}
 
 		this.shadowsRendered = true;
+		this.runShadowcomp(encoder, shadow);
+	}
+
+	/** Runs the pack's programs that work on the finished shadow map. */
+	private void runShadowcomp(CommandEncoder encoder, ShadowTargets shadow) {
+		for (FullscreenPass p : this.shadowcomp) {
+			RenderPassDescriptor.Builder descriptor = RenderPassDescriptor.builder(() -> "ReShader " + p.name);
+			for (int target : p.targets) descriptor.withColorAttachment(shadow.alternateView[this.shadowSlot[target]]);
+			try (RenderPass pass = encoder.createRenderPass(descriptor.build())) {
+				if (p.scale != null) {
+					int size = shadow.resolution;
+					pass.enableScissor(
+						Math.round(p.scale.offsetX() * size), Math.round(p.scale.offsetY() * size),
+						Math.max(1, Math.round(p.scale.scale() * size)), Math.max(1, Math.round(p.scale.scale() * size))
+					);
+				}
+				this.draw(pass, p, Stage.SHADOWCOMP);
+			}
+			for (int target : p.flipped) shadow.flip(this.shadowSlot[target]);
+		}
 	}
 
 	boolean hasShadowPass() {
@@ -1761,12 +1818,17 @@ public final class WorldPipeline implements AutoCloseable {
 
 	/** Whether the pack draws into the colour targets before any geometry, so that they must not be cleared after that. */
 	boolean hasPrepare() {
-		return !this.prepare.isEmpty();
+		return !this.prepare.isEmpty() || !this.begin.isEmpty();
+	}
+
+	/** Runs first thing in a frame, before the shadow map is drawn. */
+	void runBegin() {
+		this.debugStopped = false;
+		this.run(this.begin, Stage.BEGIN);
 	}
 
 	/** Runs after the shadow map is drawn and before the first geometry. */
 	void runPrepare() {
-		this.debugStopped = false;
 		this.run(this.prepare, Stage.PREPARE);
 	}
 
@@ -1811,6 +1873,8 @@ public final class WorldPipeline implements AutoCloseable {
 		}
 		this.unfinished.clear();
 		KnownVariants.save();
+		for (FullscreenPass p : this.begin) p.close();
+		for (FullscreenPass p : this.shadowcomp) p.close();
 		for (FullscreenPass p : this.prepare) p.close();
 		for (FullscreenPass p : this.deferred) p.close();
 		for (FullscreenPass p : this.composite) p.close();

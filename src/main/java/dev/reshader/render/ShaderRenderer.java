@@ -275,6 +275,12 @@ public final class ShaderRenderer {
 	public static void renderShadows(ShadowScene scene) {
 		WorldPipeline pipeline = frame;
 		if (pipeline == null) return;
+		try {
+			pipeline.runBegin();
+		} catch (Throwable t) {
+			fail("a begin pass failed", t);
+		}
+		if (frame != pipeline) return;
 		renderingShadows = true;
 		try {
 			pipeline.renderShadows(scene);

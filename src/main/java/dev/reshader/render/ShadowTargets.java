@@ -22,10 +22,22 @@ final class ShadowTargets implements AutoCloseable {
 	final GpuTextureView depthView;
 	final GpuTexture depthOpaque;
 	final GpuTextureView depthOpaqueView;
+	/** The colour targets, by attachment slot. */
 	final GpuTexture[] color;
 	final GpuTextureView[] colorView;
+	/**
+	 * A second texture for each colour target that programs draw to while reading the shadow map
+	 * (shadowcomp); null for the others. It changes places with the first after such a program.
+	 */
+	final GpuTexture[] alternate;
+	final GpuTextureView[] alternateView;
 
-	ShadowTargets(ShadowSettings settings, int colorCount) {
+	/**
+	 * @param colorTargets the shadowcolor index of each attachment slot
+	 * @param alternates   the shadowcolor indices that need a second texture, one bit each
+	 */
+	ShadowTargets(ShadowSettings settings, int[] colorTargets, int alternates) {
+		int colorCount = colorTargets.length;
 		GpuDevice device = RenderSystem.getDevice();
 		this.resolution = settings.resolution;
 		this.depth = device.createTexture(() -> "ReShader shadowtex0", USAGE, GpuFormat.D32_FLOAT, this.resolution, this.resolution, 1, 1);
@@ -35,11 +47,27 @@ final class ShadowTargets implements AutoCloseable {
 
 		this.color = new GpuTexture[colorCount];
 		this.colorView = new GpuTextureView[colorCount];
+		this.alternate = new GpuTexture[colorCount];
+		this.alternateView = new GpuTextureView[colorCount];
 		for (int i = 0; i < colorCount; i++) {
-			final int index = i;
-			this.color[i] = device.createTexture(() -> "ReShader shadowcolor" + index, USAGE, settings.colorFormat[i], this.resolution, this.resolution, 1, 1);
+			final int index = colorTargets[i];
+			GpuFormat format = settings.colorFormat[index];
+			this.color[i] = device.createTexture(() -> "ReShader shadowcolor" + index, USAGE, format, this.resolution, this.resolution, 1, 1);
 			this.colorView[i] = device.createTextureView(this.color[i]);
+			if ((alternates >> index & 1) == 0) continue;
+			this.alternate[i] = device.createTexture(() -> "ReShader shadowcolor" + index + " (alternate)", USAGE, format, this.resolution, this.resolution, 1, 1);
+			this.alternateView[i] = device.createTextureView(this.alternate[i]);
 		}
+	}
+
+	/** Makes what was drawn into the second texture of a colour target the target's contents. */
+	void flip(int slot) {
+		GpuTexture texture = this.color[slot];
+		GpuTextureView view = this.colorView[slot];
+		this.color[slot] = this.alternate[slot];
+		this.colorView[slot] = this.alternateView[slot];
+		this.alternate[slot] = texture;
+		this.alternateView[slot] = view;
 	}
 
 	@Override
@@ -51,6 +79,9 @@ final class ShadowTargets implements AutoCloseable {
 		for (int i = 0; i < this.color.length; i++) {
 			this.colorView[i].close();
 			this.color[i].close();
+			if (this.alternate[i] == null) continue;
+			this.alternateView[i].close();
+			this.alternate[i].close();
 		}
 	}
 }
