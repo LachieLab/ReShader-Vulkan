@@ -354,6 +354,35 @@ class ShaderTranslatorTest {
 	}
 
 	@Test
+	void aVariableCalledLikeASamplerKeepsItsName() {
+		// Two samplers of the pack can end up reading the same texture. A variable called like one of them
+		// must not follow it there, or it would stand in front of the other one as well.
+		ShaderTranslator.Result result = translate("composite", FULLSCREEN_VERTEX, """
+			#version 330 compatibility
+			uniform sampler2D gtexture;
+			uniform sampler2D lightmap;
+			uniform sampler2D tex;
+			in vec2 uv;
+			vec4 read(sampler2D tex, vec2 at) { return texture(tex, at) * texture(lightmap, at); }
+			vec3 first = texture(gtexture, uv).rgb;
+			void main() {
+				vec3 lightmap = vec3(0.7, 0.7, 1.0);
+				vec4 albedo = texture(gtexture, uv);
+				{
+					vec4 tex = texture(tex, uv);
+					albedo += tex;
+				}
+				gl_FragData[0] = albedo * vec4(lightmap + first, 1.0) + read(gtexture, uv) + texture(tex, uv);
+			}
+			""");
+		assertTrue(result.fragment.contains("vec3 lightmap = vec3(0.7, 0.7, 1.0);"), result.fragment);
+		assertTrue(result.fragment.contains("vec4 tex = texture(rs_white, uv);"), result.fragment);
+		assertTrue(result.fragment.contains("albedo += tex;"), result.fragment);
+		assertTrue(result.fragment.contains("read(rs_white, uv) + texture(rs_white, uv)"), result.fragment);
+		assertTrue(result.fragment.contains("return texture(tex, at) * texture(rs_white, at);"), result.fragment);
+	}
+
+	@Test
 	void shadowSamplersCanBeGathered() {
 		translate("composite", FULLSCREEN_VERTEX, """
 			#version 400 compatibility

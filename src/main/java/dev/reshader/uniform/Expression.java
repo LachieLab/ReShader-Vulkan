@@ -313,12 +313,28 @@ public final class Expression {
 				if (n < 2) throw this.error(name + " needs at least two arguments");
 				return new Func(name, args);
 			}
-			case "atan2", "pow", "fmod" -> {
+			case "mix", "lerp", "smoothstep" -> {
+				// OptiFine's lerp(t, a, b) and Iris's mix(a, b, t) are the same thing asked for in a different order.
+				this.arity(name, n, 3);
+				return new Func(name, args);
+			}
+			case "atan2", "pow", "fmod", "mod", "step" -> {
 				this.arity(name, n, 2);
 				return new Func(name, args);
 			}
+			case "dot", "distance" -> {
+				this.arity(name, n, 2);
+				if (args.get(0).size != args.get(1).size) throw this.error(name + " needs two values of the same size");
+				return new Func(name, args);
+			}
+			case "cross" -> {
+				this.arity(name, n, 2);
+				if (args.get(0).size != 3 || args.get(1).size != 3) throw this.error("cross needs two vec3");
+				return new Func(name, args);
+			}
 			case "sin", "cos", "tan", "asin", "acos", "atan", "torad", "todeg", "abs", "floor", "ceil", "exp", "frac",
-				 "log", "round", "signum", "sqrt" -> {
+				 "log", "round", "signum", "sqrt", "fract", "sign", "trunc", "exp2", "exp10", "log2", "log10",
+				 "inversesqrt", "radians", "degrees", "sinh", "cosh", "tanh", "length", "normalize" -> {
 				this.arity(name, n, 1);
 				return new Func(name, args);
 			}
@@ -576,7 +592,13 @@ public final class Expression {
 		}
 
 		private static int resultSize(String name, List<Node> args) {
-			if (name.equals("between") || name.equals("equals") || name.equals("random")) return 1;
+			switch (name) {
+				case "between", "equals", "random", "length", "distance", "dot" -> {
+					return 1;
+				}
+				default -> {
+				}
+			}
 			int size = 1;
 			for (Node a : args) size = Math.max(size, a.size);
 			return size;
@@ -614,7 +636,58 @@ public final class Expression {
 						}
 					}
 				}
-				case "atan2", "pow", "fmod" -> {
+				case "mix", "lerp", "smoothstep" -> {
+					boolean lerp = this.name.equals("lerp");
+					Node first = a[lerp ? 1 : 0];
+					Node second = a[lerp ? 2 : 1];
+					Node third = a[lerp ? 0 : 2];
+					double[] x = first.eval();
+					double[] y = second.eval();
+					double[] t = third.eval();
+					for (int i = 0; i < this.size; i++) {
+						double p = at(x, first, i);
+						double q = at(y, second, i);
+						double r = at(t, third, i);
+						if (this.name.equals("smoothstep")) {
+							double f = Math.max(0.0, Math.min(1.0, (r - p) / (q - p)));
+							this.value[i] = f * f * (3.0 - 2.0 * f);
+						} else {
+							this.value[i] = p + (q - p) * r;
+						}
+					}
+				}
+				case "length" -> {
+					double[] x = a[0].eval();
+					double sum = 0.0;
+					for (int i = 0; i < a[0].size; i++) sum += x[i] * x[i];
+					this.value[0] = Math.sqrt(sum);
+				}
+				case "normalize" -> {
+					double[] x = a[0].eval();
+					double sum = 0.0;
+					for (int i = 0; i < this.size; i++) sum += x[i] * x[i];
+					double scale = sum > 0.0 ? 1.0 / Math.sqrt(sum) : 0.0;
+					for (int i = 0; i < this.size; i++) this.value[i] = x[i] * scale;
+				}
+				case "dot", "distance" -> {
+					double[] x = a[0].eval();
+					double[] y = a[1].eval();
+					boolean dot = this.name.equals("dot");
+					double sum = 0.0;
+					for (int i = 0; i < a[0].size; i++) sum += dot ? x[i] * y[i] : (x[i] - y[i]) * (x[i] - y[i]);
+					this.value[0] = dot ? sum : Math.sqrt(sum);
+				}
+				case "cross" -> {
+					double[] x = a[0].eval();
+					double[] y = a[1].eval();
+					double cx = x[1] * y[2] - x[2] * y[1];
+					double cy = x[2] * y[0] - x[0] * y[2];
+					double cz = x[0] * y[1] - x[1] * y[0];
+					this.value[0] = cx;
+					this.value[1] = cy;
+					this.value[2] = cz;
+				}
+				case "atan2", "pow", "fmod", "mod", "step" -> {
 					double[] x = a[0].eval();
 					double[] y = a[1].eval();
 					for (int i = 0; i < this.size; i++) {
@@ -623,6 +696,7 @@ public final class Expression {
 						this.value[i] = switch (this.name) {
 							case "atan2" -> Math.atan2(p, q);
 							case "pow" -> Math.pow(p, q);
+							case "step" -> q < p ? 0.0 : 1.0;
 							default -> p - q * Math.floor(p / q);
 						};
 					}
@@ -638,16 +712,25 @@ public final class Expression {
 							case "asin" -> Math.asin(p);
 							case "acos" -> Math.acos(p);
 							case "atan" -> Math.atan(p);
-							case "torad" -> Math.toRadians(p);
-							case "todeg" -> Math.toDegrees(p);
+							case "torad", "radians" -> Math.toRadians(p);
+							case "todeg", "degrees" -> Math.toDegrees(p);
+							case "sinh" -> Math.sinh(p);
+							case "cosh" -> Math.cosh(p);
+							case "tanh" -> Math.tanh(p);
+							case "exp2" -> Math.pow(2.0, p);
+							case "exp10" -> Math.pow(10.0, p);
+							case "log2" -> Math.log(p) / Math.log(2.0);
+							case "log10" -> Math.log10(p);
+							case "inversesqrt" -> 1.0 / Math.sqrt(p);
+							case "trunc" -> p < 0.0 ? Math.ceil(p) : Math.floor(p);
 							case "abs" -> Math.abs(p);
 							case "floor" -> Math.floor(p);
 							case "ceil" -> Math.ceil(p);
 							case "exp" -> Math.exp(p);
-							case "frac" -> p - Math.floor(p);
+							case "frac", "fract" -> p - Math.floor(p);
 							case "log" -> Math.log(p);
 							case "round" -> Math.rint(p);
-							case "signum" -> Math.signum(p);
+							case "signum", "sign" -> Math.signum(p);
 							default -> Math.sqrt(p);
 						};
 					}

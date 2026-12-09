@@ -43,6 +43,23 @@ class CustomUniformsTest {
 	}
 
 	@Test
+	void blendingGoesByEitherLoadersName() throws Exception {
+		// OptiFine blends with lerp(t, a, b), Iris with mix(a, b, t); packs written for both ask for whichever is there.
+		assertEquals(2.5, eval("mix(2, 4, 0.25)"));
+		assertEquals(2.5, eval("lerp(0.25, 2, 4)"));
+		assertEquals(6.0, eval("mix(vec2(0, 4), vec2(2, 8), 0.5).y"));
+		assertEquals(0.5, eval("smoothstep(0, 2, 1)"));
+		assertEquals(1.0, eval("step(1, 2)"));
+		assertEquals(5.0, eval("length(vec2(3, 4))"));
+		assertEquals(11.0, eval("dot(vec2(1, 2), vec2(3, 4))"));
+		assertEquals(1.0, eval("cross(vec3(1, 0, 0), vec3(0, 1, 0)).z"));
+		assertEquals(0.6, eval("normalize(vec2(3, 4)).x"), 1e-9);
+		assertEquals(8.0, eval("exp2(3)"));
+		assertEquals(0.5, eval("fract(-1.5)"));
+		assertEquals(-1.0, eval("trunc(-1.5)"));
+	}
+
+	@Test
 	void vectorsAndSwizzles() throws Exception {
 		assertEquals(2.0, eval("vec3(1, 2, 3).y"));
 		assertEquals(9.0, eval("(vec2(1, 2) * 3).y + vec3(4).z - 1"));

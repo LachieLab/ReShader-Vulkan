@@ -88,6 +88,9 @@ public final class PackCompileHarness {
 				c.overlay = true;
 			}
 		}
+		// What is drawn without a texture or without the light map reads a white one in its place, as in the game.
+		if (!c.elements.contains("UV0")) c.albedoSampler = "rs_white";
+		if (!c.elements.contains("UV2")) c.lightmapSampler = "rs_white";
 		return new HostAdapter(c);
 	}
 

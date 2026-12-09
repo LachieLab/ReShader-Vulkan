@@ -220,6 +220,12 @@ public final class ShaderTranslator {
 
 	private static final Set<String> OFFSET_CONSTRUCTORS = Set.of("int", "ivec2", "ivec3", "ivec4");
 
+	/** Words that can stand in front of a name without making it the declaration of a variable. */
+	private static final Set<String> NOT_A_TYPE = Set.of(
+		"return", "else", "do", "case", "in", "out", "inout", "const", "uniform", "varying", "attribute", "flat", "smooth",
+		"noperspective", "centroid", "highp", "mediump", "lowp", "precise", "invariant", "struct", "layout", "discard"
+	);
+
 	private static final Map<String, String> VERTEX_BUILTINS = Map.ofEntries(
 		Map.entry("gl_Vertex", "rs_Vertex"),
 		Map.entry("gl_Normal", "rs_Normal"),
@@ -1400,6 +1406,10 @@ public final class ShaderTranslator {
 		// parameters, which may share the name of a comparing sampler declared outside.
 		Set<String> comparing = new HashSet<>();
 		Set<String> hidden = new HashSet<>();
+		// Variables of the function that are called like one of the pack's samplers, with the depth of
+		// the block each belongs to. One being declared only hides the sampler once its declaration is over.
+		Map<String, Integer> locals = new HashMap<>();
+		String declaring = null;
 		int braces = 0;
 		int parens = 0;
 
@@ -1412,14 +1422,23 @@ public final class ShaderTranslator {
 					if (--braces == 0) {
 						comparing.clear();
 						hidden.clear();
+						locals.clear();
+					} else if (!locals.isEmpty()) {
+						int depth = braces;
+						locals.values().removeIf(d -> d > depth);
 					}
 				} else if (t.is("(")) {
 					parens++;
 				} else if (t.is(")")) {
 					parens--;
-				} else if (t.is(";") && braces == 0) {
-					comparing.clear();
-					hidden.clear();
+				} else if (t.is(";")) {
+					if (braces == 0) {
+						comparing.clear();
+						hidden.clear();
+					} else if (declaring != null) {
+						locals.put(declaring, braces);
+					}
+					declaring = null;
 				}
 				continue;
 			}
@@ -1435,8 +1454,20 @@ public final class ShaderTranslator {
 				if (st.shadowParameters.contains(t)) {
 					comparing.add(text);
 					hidden.remove(text);
-				} else if (!comparing.contains(text)) {
+				} else if (!comparing.contains(text) && prev != null && prev.isIdent() && !NOT_A_TYPE.contains(prev.text)) {
+					// a name behind a type; what a global variable is worked out from stands in brackets as well
 					hidden.add(text);
+				}
+			}
+
+			boolean declared = false;
+			if (braces > 0 && next != null && prev != null && prev.isIdent() && !NOT_A_TYPE.contains(prev.text)
+				&& (st.samplerRenames.containsKey(text) || st.shadowSamplers.contains(text))) {
+				if (next.is("=")) {
+					declaring = text;
+					declared = true;
+				} else if (next.is(";") || next.is(",") || next.is("[")) {
+					locals.put(text, braces);
 				}
 			}
 
@@ -1451,7 +1482,7 @@ public final class ShaderTranslator {
 				Integer compared = st.comparingOverloads.get(text);
 				if (compared != null) {
 					Tok arg = argument(toks, i, compared);
-					if (arg != null && (comparing.contains(arg.text) || (st.shadowSamplers.contains(arg.text) && !hidden.contains(arg.text)))) {
+					if (arg != null && (comparing.contains(arg.text) || (st.shadowSamplers.contains(arg.text) && !hidden.contains(arg.text) && !locals.containsKey(arg.text)))) {
 						t.text = text + COMPARED;
 					}
 				}
@@ -1459,7 +1490,7 @@ public final class ShaderTranslator {
 				String shadowCall = SHADOW_CALLS.get(text);
 				if (shadowCall != null) {
 					Tok arg = firstArgument(toks, i);
-					if (arg != null && (comparing.contains(arg.text) || (st.shadowSamplers.contains(arg.text) && !hidden.contains(arg.text)))) {
+					if (arg != null && (comparing.contains(arg.text) || (st.shadowSamplers.contains(arg.text) && !hidden.contains(arg.text) && !locals.containsKey(arg.text)))) {
 						t.text = shadowCall;
 						st.used.add("rs_shadow");
 					}
@@ -1485,7 +1516,9 @@ public final class ShaderTranslator {
 
 			String sampler = st.samplerRenames.get(text);
 			if (sampler != null) {
-				t.text = sampler;
+				// A parameter or a variable of the same name is not the sampler, and keeps the name it has:
+				// under the sampler's new one it could get in the way of another sampler bound to the same texture.
+				if (!declared && !hidden.contains(text) && !locals.containsKey(text)) t.text = sampler;
 				continue;
 			}
 
