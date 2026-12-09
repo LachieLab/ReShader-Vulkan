@@ -27,6 +27,8 @@ public final class ShadowSettings {
 	public final float intervalSize;
 	public final float nearPlane;
 	public final float farPlane;
+	/** Half the side length of the cube around the player a pack records blocks in while drawing the shadow map. */
+	public final float voxelDistance;
 
 	public final GpuFormat[] colorFormat = new GpuFormat[COLOR_COUNT];
 	public final boolean[] colorClear = new boolean[COLOR_COUNT];
@@ -42,6 +44,7 @@ public final class ShadowSettings {
 		this.intervalSize = number(consts, "shadowIntervalSize", 2.0f);
 		this.nearPlane = number(consts, "shadowNearPlane", 0.05f);
 		this.farPlane = number(consts, "shadowFarPlane", 256.0f);
+		this.voxelDistance = Math.max(0.0f, number(consts, "voxelDistance", 0.0f));
 
 		for (int i = 0; i < COLOR_COUNT; i++) {
 			String format = consts.get("shadowcolor" + i + "Format");

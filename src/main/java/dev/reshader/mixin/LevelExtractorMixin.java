@@ -4,6 +4,7 @@ import com.llamalad7.mixinextras.injector.wrapoperation.Operation;
 import com.llamalad7.mixinextras.injector.wrapoperation.WrapOperation;
 import dev.reshader.render.ShaderRenderer;
 import dev.reshader.render.ShadowCasters;
+import dev.reshader.render.ShadowCuller;
 import dev.reshader.render.ShadowScene;
 import it.unimi.dsi.fastutil.ints.IntOpenHashSet;
 import net.minecraft.client.Camera;
@@ -15,6 +16,7 @@ import net.minecraft.client.renderer.entity.EntityRenderDispatcher;
 import net.minecraft.client.renderer.entity.state.EntityRenderState;
 import net.minecraft.world.TickRateManager;
 import net.minecraft.world.entity.Entity;
+import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
 import org.spongepowered.asm.mixin.Unique;
 import dev.reshader.terrain.TerrainFormat;
@@ -40,6 +42,10 @@ import java.util.List;
 public abstract class LevelExtractorMixin {
 	/** Most meshes built per frame for sections only the shadow pass needs. */
 	private static final int SHADOW_COMPILES_PER_FRAME = 32;
+
+	/** Blocks added around an entity's box before asking whether its shadow can matter. */
+	@Unique
+	private static final float CASTER_ALLOWANCE = 4.0f;
 
 	@Shadow
 	@Final
@@ -150,6 +156,7 @@ public abstract class LevelExtractorMixin {
 
 			Frustum shadowVolume = ShaderRenderer.shadowFrustum();
 			if (shadowVolume == null) return;
+			ShadowCuller culler = ShaderRenderer.shadowCuller();
 			double reach = ShaderRenderer.shadowEntityDistance();
 			double reachSq = reach * reach;
 			Vec3 cameraPos = camera.position();
@@ -160,6 +167,16 @@ public abstract class LevelExtractorMixin {
 				if (entity.distanceToSqr(cameraPos) > reachSq) continue;
 				float partialTicks = deltaTracker.getGameTimeDeltaPartialTick(!tickRate.isEntityFrozen(entity));
 				if (!dispatcher.shouldRender(entity, shadowVolume, cameraPos.x, cameraPos.y, cameraPos.z, partialTicks)) continue;
+				if (culler != null) {
+					// The culler is the last frame's; the allowance covers what the camera turns in one and models larger than their box.
+					AABB box = entity.getBoundingBox();
+					if (!culler.test(
+						(float) (box.minX - cameraPos.x) - CASTER_ALLOWANCE, (float) (box.minY - cameraPos.y) - CASTER_ALLOWANCE, (float) (box.minZ - cameraPos.z) - CASTER_ALLOWANCE,
+						(float) (box.maxX - cameraPos.x) + CASTER_ALLOWANCE, (float) (box.maxY - cameraPos.y) + CASTER_ALLOWANCE, (float) (box.maxZ - cameraPos.z) + CASTER_ALLOWANCE
+					)) {
+						continue;
+					}
+				}
 				ShadowCasters.add(this.extractEntity(entity, partialTicks));
 			}
 		} finally {

@@ -3,7 +3,6 @@ package dev.reshader.render;
 import com.mojang.renderpearl.api.commands.RenderPass;
 import net.minecraft.client.renderer.chunk.SectionRenderDispatcher;
 import net.minecraft.client.renderer.culling.Frustum;
-import org.joml.FrustumIntersection;
 import org.joml.Matrix4fc;
 
 import java.util.List;
@@ -15,18 +14,20 @@ import java.util.List;
  */
 public interface ShadowScene {
 	/**
-	 * Collects the chunk sections inside the shadow volume and prepares their draws.
+	 * Collects the chunk sections worth drawing into the shadow map and prepares their draws.
 	 *
 	 * @param frustum the volume the shadow map covers
-	 * @param volume the same volume, for tests in camera-relative coordinates
-	 * @param maxDistance sections further than this from the camera along any axis are left out
+	 * @param culler tells which boxes, in camera-relative coordinates, are worth drawing
 	 * @param cameraModelView the camera's view rotation, as used for the main terrain pass
 	 */
-	void reshader$prepareShadowTerrain(Frustum frustum, FrustumIntersection volume, double maxDistance, Matrix4fc cameraModelView);
+	void reshader$prepareShadowTerrain(Frustum frustum, ShadowCuller culler, Matrix4fc cameraModelView);
 
 	void reshader$drawShadowTerrain(RenderPass pass, boolean translucent);
 
 	void reshader$drawShadowFeatures(RenderPass pass, boolean translucent);
+
+	/** How many chunk sections the last shadow pass selected. */
+	int reshader$shadowSectionCount();
 
 	/** The sections the last shadow pass wanted to draw, whether or not their meshes were ready. */
 	List<SectionRenderDispatcher.RenderSection> reshader$shadowSections();

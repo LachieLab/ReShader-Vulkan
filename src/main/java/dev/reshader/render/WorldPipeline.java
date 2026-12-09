@@ -42,7 +42,6 @@ import net.minecraft.client.renderer.GameRenderer;
 import net.minecraft.client.renderer.ShaderDefines;
 import net.minecraft.client.renderer.culling.Frustum;
 import net.minecraft.resources.Identifier;
-import org.joml.FrustumIntersection;
 import org.joml.Matrix4f;
 import org.joml.Vector4f;
 import org.lwjgl.system.MemoryUtil;
@@ -56,6 +55,7 @@ import java.util.HashMap;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
 import java.util.OptionalDouble;
@@ -245,6 +245,7 @@ public final class WorldPipeline implements AutoCloseable {
 
 		this.shadowSettings = hasShadow ? new ShadowSettings(consts) : null;
 		this.uniforms.shadow = this.shadowSettings;
+		if (hasShadow) this.shadowCulling = this.shadowCullingMode();
 		if (shadowAttached.isEmpty()) shadowAttached.add(0);
 		this.shadowColorTargets = shadowAttached.stream().mapToInt(Integer::intValue).toArray();
 		Arrays.fill(this.shadowSlot, -1);
@@ -282,8 +283,10 @@ public final class WorldPipeline implements AutoCloseable {
 
 		ReShader.LOGGER.info(
 			"Loaded pack '{}' for {}: geometry targets {}, {} deferred, {} composite, final {}, shadows {}",
-			pack.name(), dimensionFolder, Arrays.toString(this.gbufferTargets), this.deferred.size(), this.composite.size(), this.finalPass != null,
-			this.shadowSettings == null ? "off" : this.shadowSettings.resolution + "px over " + this.shadowSettings.distance + " blocks"
+			pack.name(), dimensionFolder == null || dimensionFolder.isEmpty() ? "every dimension" : dimensionFolder,
+			Arrays.toString(this.gbufferTargets), this.deferred.size(), this.composite.size(), this.finalPass != null,
+			this.shadowSettings == null ? "off" : this.shadowSettings.resolution + "px over " + this.shadowSettings.distance + " blocks, "
+				+ (this.shadowCulling == CULL_DISTANCE || !ShadowCuller.viewCulling ? "all casters in range" : this.shadowCulling == CULL_SAFE_ZONE ? "casters by view and safe zone" : "casters by view")
 		);
 	}
 
@@ -1091,13 +1094,27 @@ public final class WorldPipeline implements AutoCloseable {
 		frustum.prepare(this.uniforms.cameraPos.x, this.uniforms.cameraPos.y, this.uniforms.cameraPos.z);
 		double maxDistance = settings.renderDistanceMul > 0.0f ? settings.distance * settings.renderDistanceMul : Double.MAX_VALUE;
 
+		Matrix4f shadowView = this.uniforms.shadowModelView;
+		ShadowCuller culler = this.shadowCuller;
+		culler.reset(this.uniforms.shadowProjection.mul(shadowView, this.cullMatrix), maxDistance);
+		if (this.shadowCulling != CULL_DISTANCE && ShadowCuller.viewCulling) {
+			// The light is where the shadow map's view looks from: along its positive z axis.
+			culler.limitToView(this.uniforms.projection.mul(this.uniforms.modelView, this.cullMatrix), shadowView.m02(), shadowView.m12(), shadowView.m22());
+			if (this.shadowCulling == CULL_SAFE_ZONE) {
+				culler.setSafeZone(settings.voxelDistance * (settings.renderDistanceMul > 0.0f ? settings.renderDistanceMul : 1.0f));
+			}
+		}
+
 		this.shadowFrustum = frustum;
+		this.shadowCullerReady = true;
 		boolean terrain = this.directives.flag("shadowTerrain", true);
 		boolean translucent = this.directives.flag("shadowTranslucent", true);
 		boolean entities = this.shadowEntityMode() != ShadowCasters.NONE;
 		if (terrain) {
-			FrustumIntersection volume = new FrustumIntersection(new Matrix4f(this.uniforms.shadowProjection).mul(this.uniforms.shadowModelView), false);
-			scene.reshader$prepareShadowTerrain(frustum, volume, maxDistance, this.uniforms.modelView);
+			scene.reshader$prepareShadowTerrain(frustum, culler, this.uniforms.modelView);
+			this.shadowSectionCount = scene.reshader$shadowSectionCount();
+		} else {
+			this.shadowSectionCount = 0;
 		}
 
 		CommandEncoder encoder = RenderSystem.getDevice().createCommandEncoder();
@@ -1149,6 +1166,52 @@ public final class WorldPipeline implements AutoCloseable {
 		return this.shadowFrustum;
 	}
 
+	/** Tells which boxes the last shadow map had use for, or null before the first one. */
+	ShadowCuller shadowCuller() {
+		return this.shadowCullerReady ? this.shadowCuller : null;
+	}
+
+	/** How many chunk sections went into the last shadow map. */
+	int shadowSectionCount() {
+		return this.shadowSectionCount;
+	}
+
+	/**
+	 * What the pack lets the shadow pass leave out ({@code shadow.culling}). A pack that says
+	 * nothing gets the most that is safe for it: one that records the blocks around the player
+	 * while drawing the shadow map needs them all, whichever way the camera faces.
+	 */
+	private int shadowCullingMode() {
+		String value = this.directives.value("shadow.culling", "").toLowerCase(Locale.ROOT);
+		switch (value) {
+			case "true":
+				return CULL_VIEW;
+			case "false":
+				return CULL_DISTANCE;
+			case "reversed":
+			case "safe_zone":
+				return CULL_SAFE_ZONE;
+			case "":
+				break;
+			default:
+				this.warnOnce("Unknown shadow.culling value '" + value + "'");
+		}
+
+		String folder = this.dimensionFolder == null || this.dimensionFolder.isEmpty() ? "" : this.dimensionFolder + "/";
+		if (this.pack.source().exists(folder + "shadow.gsh")) return CULL_DISTANCE;
+		ProgramSource shadow = this.programs.getOrDefault(ProgramId.SHADOW, Optional.empty()).orElse(null);
+		if (shadow != null) {
+			try {
+				String vertex = shadow.vertex();
+				if (vertex != null && IMAGE_WRITE.matcher(vertex).find()) return CULL_DISTANCE;
+				if (IMAGE_WRITE.matcher(shadow.fragment()).find()) return CULL_DISTANCE;
+			} catch (RuntimeException e) {
+				// The program does not preprocess; that is reported where it is compiled.
+			}
+		}
+		return CULL_VIEW;
+	}
+
 	/** How far from the camera entities are still drawn into the shadow map. */
 	double shadowEntityDistance() {
 		ShadowSettings settings = this.shadowSettings;
@@ -1156,6 +1219,19 @@ public final class WorldPipeline implements AutoCloseable {
 	}
 
 	private Frustum shadowFrustum;
+
+	private static final int CULL_DISTANCE = 0;
+	private static final int CULL_VIEW = 1;
+	private static final int CULL_SAFE_ZONE = 2;
+
+
+	private static final Pattern IMAGE_WRITE = Pattern.compile("\\bimage(Store|Atomic\\w+)\\s*\\(");
+
+	private final ShadowCuller shadowCuller = new ShadowCuller();
+	private final Matrix4f cullMatrix = new Matrix4f();
+	private int shadowCulling = CULL_VIEW;
+	private boolean shadowCullerReady;
+	private int shadowSectionCount;
 
 	/** Diagnostic views beyond the colour targets: 100/101 show shadowtex0/1, 102/103 shadowcolor0/1. */
 	private GpuTextureView debugShadowView(int show) {

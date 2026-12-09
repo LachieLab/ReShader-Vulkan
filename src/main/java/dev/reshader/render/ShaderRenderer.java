@@ -300,6 +300,18 @@ public final class ShaderRenderer {
 		return pipeline == null ? null : pipeline.shadowFrustum();
 	}
 
+	/** Tells which boxes the last shadow map had use for, or null when there was none. */
+	public static ShadowCuller shadowCuller() {
+		WorldPipeline pipeline = world;
+		return pipeline == null ? null : pipeline.shadowCuller();
+	}
+
+	/** How many chunk sections went into the last shadow map. */
+	public static int shadowSectionCount() {
+		WorldPipeline pipeline = world;
+		return pipeline == null ? 0 : pipeline.shadowSectionCount();
+	}
+
 	public static double shadowEntityDistance() {
 		WorldPipeline pipeline = world;
 		return pipeline == null ? 0.0 : pipeline.shadowEntityDistance();

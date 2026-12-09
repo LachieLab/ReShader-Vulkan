@@ -9,6 +9,7 @@ import com.mojang.renderpearl.api.vertex.VertexFormat;
 import dev.reshader.compat.Compat;
 import dev.reshader.render.ShaderRenderer;
 import dev.reshader.render.ShadowCasters;
+import dev.reshader.render.ShadowCuller;
 import dev.reshader.render.ShadowScene;
 import dev.reshader.render.ShadowTerrain;
 import dev.reshader.terrain.TerrainFormat;
@@ -29,7 +30,6 @@ import net.minecraft.client.renderer.texture.TextureAtlas;
 import net.minecraft.client.renderer.texture.TextureManager;
 import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
-import org.joml.FrustumIntersection;
 import org.joml.Matrix4fc;
 import org.spongepowered.asm.mixin.Final;
 import org.spongepowered.asm.mixin.Mixin;
@@ -152,7 +152,7 @@ public abstract class LevelRendererMixin implements ShadowScene {
 	}
 
 	@Override
-	public void reshader$prepareShadowTerrain(Frustum frustum, FrustumIntersection volume, double maxDistance, Matrix4fc cameraModelView) {
+	public void reshader$prepareShadowTerrain(Frustum frustum, ShadowCuller culler, Matrix4fc cameraModelView) {
 		ObjectArrayList<SectionRenderDispatcher.RenderSection> sections = this.reshader$shadowSections;
 		sections.clear();
 		this.reshader$shadowTerrain = null;
@@ -164,7 +164,7 @@ public abstract class LevelRendererMixin implements ShadowScene {
 		if (Compat.replacesTerrain()) {
 			ShadowTerrain external = Compat.shadowTerrain();
 			Vec3 camera = this.levelRenderState.cameraRenderState.pos;
-			if (external != null && external.prepare((LevelRenderer) (Object) this, volume, camera.x, camera.y, camera.z, maxDistance)) {
+			if (external != null && external.prepare((LevelRenderer) (Object) this, culler, camera.x, camera.y, camera.z)) {
 				this.reshader$externalTerrain = external;
 			}
 			return;
@@ -173,17 +173,15 @@ public abstract class LevelRendererMixin implements ShadowScene {
 		final double x = frustum.getCamX();
 		final double y = frustum.getCamY();
 		final double z = frustum.getCamZ();
-		final boolean limited = maxDistance < 1.0e9;
 		this.sectionOcclusionGraph.getOctree().visitNodes((node, fullyVisible, depth, close) -> {
 			SectionRenderDispatcher.RenderSection section = node.getSection();
 			if (section == null) return;
-			if (limited) {
-				AABB box = section.getBoundingBox();
-				if (box.minX > x + maxDistance || box.maxX < x - maxDistance
-					|| box.minY > y + maxDistance || box.maxY < y - maxDistance
-					|| box.minZ > z + maxDistance || box.maxZ < z - maxDistance) {
-					return;
-				}
+			AABB box = section.getBoundingBox();
+			if (!culler.test(
+				(float) (box.minX - x), (float) (box.minY - y), (float) (box.minZ - z),
+				(float) (box.maxX - x), (float) (box.maxY - y), (float) (box.maxZ - z)
+			)) {
+				return;
 			}
 			sections.add(section);
 		}, frustum, 0);
@@ -231,6 +229,12 @@ public abstract class LevelRendererMixin implements ShadowScene {
 		} else {
 			frame.executeSolid(pass);
 		}
+	}
+
+	@Override
+	public int reshader$shadowSectionCount() {
+		ShadowTerrain external = this.reshader$externalTerrain;
+		return external != null ? external.sectionCount() : this.reshader$shadowSections.size();
 	}
 
 	@Override

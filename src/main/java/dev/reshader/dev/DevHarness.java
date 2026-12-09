@@ -134,6 +134,16 @@ public final class DevHarness {
 			return;
 		}
 		if (phase == 0) guiView = false;
+		if (view.startsWith("cull:")) {
+			// Switches the view-dependent shadow culling; no screenshot.
+			if (phase == 0) dev.reshader.render.ShadowCuller.viewCulling = view.endsWith("on");
+			return;
+		}
+		if (view.startsWith("pack:")) {
+			// Selects another pack, as the shader pack screen would; no screenshot.
+			if (phase == 0) ReShader.selectPack(view.substring(5), true);
+			return;
+		}
 		if (view.startsWith("/")) {
 			// A command to run at this point of the sequence; no screenshot.
 			if (phase == 0) client.player.connection.sendCommand(view.substring(1));
@@ -149,7 +159,8 @@ public final class DevHarness {
 			ShaderRenderer.debugStopAfter = parts.length >= 2 ? parts[0] : "";
 			ShaderRenderer.debugShowTarget = parts.length >= 2 ? Integer.parseInt(parts[1]) : -1;
 			ShaderRenderer.debugValue = parts.length >= 3 ? Integer.parseInt(parts[2]) : 0;
-		} else if (phase == perView - 1) {
+		} else if (phase == Math.max(1, perView - 12)) {
+			// Several ticks can pass between two frames; the next view must not begin before this one is drawn.
 			pendingShot = String.format("dev_%02d_%s.png", index, view.replace(':', '_'));
 		}
 	}
@@ -186,6 +197,7 @@ public final class DevHarness {
 		pendingShot = null;
 		Minecraft client = Minecraft.getInstance();
 		Screenshot.grab(client.gameDirectory, name, client.gameRenderer.mainRenderTarget(), 1, message -> { });
+		ReShader.LOGGER.info("Dev harness shot {}: {} chunk sections in the shadow map, {}", name, ShaderRenderer.shadowSectionCount(), ShaderRenderer.shadowCuller());
 	}
 
 	private static String[] views;

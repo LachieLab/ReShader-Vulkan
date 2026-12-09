@@ -5,6 +5,7 @@ import com.mojang.renderpearl.api.textures.GpuSampler;
 import dev.reshader.compat.Compat;
 import dev.reshader.mixin.sodium.SodiumWorldRendererAccessor;
 import dev.reshader.mixin.sodium.SortedRenderListsInvoker;
+import dev.reshader.render.ShadowCuller;
 import dev.reshader.render.ShadowTerrain;
 import it.unimi.dsi.fastutil.objects.ObjectArrayList;
 import net.caffeinemc.mods.sodium.client.render.SodiumWorldRenderer;
@@ -16,7 +17,6 @@ import net.caffeinemc.mods.sodium.client.render.chunk.region.RenderRegion;
 import net.caffeinemc.mods.sodium.client.world.LevelRendererExtension;
 import net.minecraft.client.renderer.LevelRenderer;
 import net.minecraft.client.renderer.chunk.ChunkSectionLayerGroup;
-import org.joml.FrustumIntersection;
 
 /**
  * Draws Sodium's chunk meshes into the shadow map. The sections are chosen here, for the
@@ -35,6 +35,7 @@ public final class SodiumShadowTerrain implements ShadowTerrain {
 	private boolean[] cameraDraw = new boolean[0];
 	private boolean[] shadowDraw = new boolean[0];
 	private int frame;
+	private int sectionCount;
 
 	private SodiumWorldRenderer renderer;
 	private ShadowDrawState drawState;
@@ -49,10 +50,11 @@ public final class SodiumShadowTerrain implements ShadowTerrain {
 	}
 
 	@Override
-	public boolean prepare(LevelRenderer levelRenderer, FrustumIntersection volume, double cameraX, double cameraY, double cameraZ, double maxDistance) {
+	public boolean prepare(LevelRenderer levelRenderer, ShadowCuller culler, double cameraX, double cameraY, double cameraZ) {
 		this.renderer = null;
+		this.sectionCount = 0;
 		try {
-			return this.prepareLists(levelRenderer, volume, cameraX, cameraY, cameraZ, maxDistance);
+			return this.prepareLists(levelRenderer, culler, cameraX, cameraY, cameraZ);
 		} catch (RuntimeException | LinkageError e) {
 			active = false;
 			Compat.disableShadowTerrain(e);
@@ -60,7 +62,12 @@ public final class SodiumShadowTerrain implements ShadowTerrain {
 		}
 	}
 
-	private boolean prepareLists(LevelRenderer levelRenderer, FrustumIntersection volume, double cameraX, double cameraY, double cameraZ, double maxDistance) {
+	@Override
+	public int sectionCount() {
+		return this.sectionCount;
+	}
+
+	private boolean prepareLists(LevelRenderer levelRenderer, ShadowCuller culler, double cameraX, double cameraY, double cameraZ) {
 		LevelRendererExtension extension = (LevelRendererExtension) levelRenderer;
 		SodiumWorldRenderer renderer = extension.sodium$getWorldRenderer();
 		ChunkRenderMatrices matrices = extension.sodium$getMatrices();
@@ -71,7 +78,7 @@ public final class SodiumShadowTerrain implements ShadowTerrain {
 		ObjectArrayList<ChunkRenderList> lists = this.lists;
 		lists.clear();
 		int frame = ++this.frame;
-		float limit = (float) Math.min(maxDistance, 1.0e9);
+		int sections = 0;
 
 		for (RenderRegion region : manager.regions.getLoadedRegions()) {
 			if (region.getResources() == null) continue;
@@ -82,12 +89,9 @@ public final class SodiumShadowTerrain implements ShadowTerrain {
 			float maxX = minX + RenderRegion.REGION_WIDTH * 16.0f;
 			float maxY = minY + RenderRegion.REGION_HEIGHT * 16.0f;
 			float maxZ = minZ + RenderRegion.REGION_LENGTH * 16.0f;
-			if (minX > limit || maxX < -limit || minY > limit || maxY < -limit || minZ > limit || maxZ < -limit) continue;
-
-			int result = volume.intersectAab(minX, minY, minZ, maxX, maxY, maxZ);
-			if (result >= 0) continue;
-			boolean partly = result != FrustumIntersection.INSIDE
-				|| minX < -limit || maxX > limit || minY < -limit || maxY > limit || minZ < -limit || maxZ > limit;
+			int result = culler.intersect(minX, minY, minZ, maxX, maxY, maxZ);
+			if (result == ShadowCuller.OUTSIDE) continue;
+			boolean partly = result != ShadowCuller.INSIDE;
 
 			ShadowRegion shadowRegion = (ShadowRegion) region;
 			ChunkRenderList list = shadowRegion.reshader$shadowList();
@@ -99,16 +103,17 @@ public final class SodiumShadowTerrain implements ShadowTerrain {
 					float x = minX + (index >> 5 & 7) * 16.0f;
 					float y = minY + (index & 3) * 16.0f;
 					float z = minZ + (index >> 2 & 7) * 16.0f;
-					if (x > limit || x + 16.0f < -limit || y > limit || y + 16.0f < -limit || z > limit || z + 16.0f < -limit) continue;
-					if (!volume.testAab(x, y, z, x + 16.0f, y + 16.0f, z + 16.0f)) continue;
+					if (!culler.test(x, y, z, x + 16.0f, y + 16.0f, z + 16.0f)) continue;
 				}
 				list.add(index);
 			}
 			if (list.getSectionsWithGeometryCount() == 0) continue;
+			sections += list.getSectionsWithGeometryCount();
 
 			shadowRegion.reshader$clearShadowBatches();
 			lists.add(list);
 		}
+		this.sectionCount = sections;
 		if (lists.isEmpty()) return false;
 
 		ShadowDrawState drawState = (ShadowDrawState) manager.getChunkRenderer();

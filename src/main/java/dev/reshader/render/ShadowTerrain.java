@@ -3,7 +3,6 @@ package dev.reshader.render;
 import com.mojang.renderpearl.api.commands.RenderPass;
 import com.mojang.renderpearl.api.textures.GpuSampler;
 import net.minecraft.client.renderer.LevelRenderer;
-import org.joml.FrustumIntersection;
 
 /**
  * Draws chunk meshes into the shadow map on behalf of a terrain renderer that replaces the
@@ -11,14 +10,16 @@ import org.joml.FrustumIntersection;
  */
 public interface ShadowTerrain {
 	/**
-	 * Selects the chunk sections inside the shadow volume and prepares their draws. Called
-	 * while no render pass is open.
+	 * Selects the chunk sections worth drawing into the shadow map and prepares their draws.
+	 * Called while no render pass is open.
 	 *
-	 * @param volume      the volume covered by the shadow map, in camera-relative coordinates
-	 * @param maxDistance sections further than this from the camera along any axis are left out
+	 * @param culler tells which boxes, in camera-relative coordinates, are worth drawing
 	 * @return whether there is anything to draw
 	 */
-	boolean prepare(LevelRenderer levelRenderer, FrustumIntersection volume, double cameraX, double cameraY, double cameraZ, double maxDistance);
+	boolean prepare(LevelRenderer levelRenderer, ShadowCuller culler, double cameraX, double cameraY, double cameraZ);
+
+	/** How many chunk sections the last {@link #prepare} selected. */
+	int sectionCount();
 
 	void draw(RenderPass pass, boolean translucent, GpuSampler sampler);
 }
