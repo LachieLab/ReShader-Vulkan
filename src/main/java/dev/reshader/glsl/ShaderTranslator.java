@@ -449,6 +449,7 @@ public final class ShaderTranslator {
 
 		this.renameTypes(st, toks);
 		toks = emulateVolumes(st, toks);
+		emulateLines(st, toks);
 		st.items = GlobalParser.split(toks);
 		renameRedefinedBuiltins(st.items, toks);
 
@@ -698,6 +699,97 @@ public final class ShaderTranslator {
 		}
 
 		return out;
+	}
+
+	private static final Map<String, String> LINE_CALLS = Map.of(
+		"texture", "rs_texture1D",
+		"texture1D", "rs_texture1D",
+		"textureLod", "rs_textureLod1D",
+		"texture1DLod", "rs_textureLod1D",
+		"textureGrad", "rs_textureGrad1D",
+		"texelFetch", "rs_texelFetch1D",
+		"texelFetch1D", "rs_texelFetch1D",
+		"textureSize", "rs_textureSize1D"
+	);
+
+	/**
+	 * The renderer has no textures of one dimension either. A sampler of one becomes a sampler of a
+	 * texture one texel high, and the built-in functions that read it are given the missing coordinate.
+	 */
+	private static void emulateLines(StageState st, List<Tok> toks) {
+		boolean any = false;
+		for (Tok t : toks) {
+			if (t.is("sampler1D")) {
+				any = true;
+				break;
+			}
+		}
+		if (!any) return;
+		st.used.add("rs_line");
+
+		Set<String> uniforms = new HashSet<>();
+		Set<String> parameters = new HashSet<>(); // those of the function being read that are such samplers
+		Set<String> hidden = new HashSet<>(); // its other parameters, which may share a uniform's name
+		boolean declaring = false;
+		int braces = 0;
+		int parens = 0;
+		int n = toks.size();
+
+		for (int i = 0; i < n; i++) {
+			Tok t = toks.get(i);
+			if (!t.isIdent()) {
+				if (t.is("{")) {
+					braces++;
+				} else if (t.is("}")) {
+					if (--braces == 0) {
+						parameters.clear();
+						hidden.clear();
+					}
+				} else if (t.is("(")) {
+					parens++;
+				} else if (t.is(")")) {
+					parens--;
+				} else if (t.is(";") && braces == 0) {
+					declaring = false;
+					parameters.clear();
+					hidden.clear();
+				}
+				continue;
+			}
+
+			if (t.is("sampler1D")) {
+				t.text = "sampler2D";
+				if (braces == 0 && parens > 0) {
+					Tok name = nextSolid(toks, i);
+					if (name != null && name.isIdent()) {
+						parameters.add(name.text);
+						hidden.remove(name.text);
+					}
+				} else if (braces == 0) {
+					declaring = true;
+				}
+				continue;
+			}
+
+			if (braces == 0) {
+				if (declaring) {
+					uniforms.add(t.text);
+				} else if (parens > 0 && !parameters.contains(t.text)) {
+					Tok next = nextSolid(toks, i);
+					if (next != null && (next.is(",") || next.is(")"))) hidden.add(t.text);
+				}
+				continue;
+			}
+
+			if (!parameters.contains(t.text) && (hidden.contains(t.text) || !uniforms.contains(t.text))) continue;
+			int before = previousSolidIndex(toks, i);
+			if (before < 0 || !toks.get(before).is("(")) continue;
+			int callee = previousSolidIndex(toks, before);
+			if (callee >= 0 && toks.get(callee).isIdent()) {
+				String mapped = LINE_CALLS.get(toks.get(callee).text);
+				if (mapped != null) toks.get(callee).text = mapped;
+			}
+		}
 	}
 
 	private static int previousSolidIndex(List<Tok> toks, int i) {
@@ -1342,6 +1434,7 @@ public final class ShaderTranslator {
 			result.samplers.putIfAbsent(s.getKey(), s.getValue());
 		}
 
+		if (st.used.contains("rs_line")) sb.append(LINE_FUNCTIONS);
 		if (st.used.contains("rs_volume")) {
 			sb.append(VOLUME_FUNCTIONS);
 			for (String name : st.volumeUniforms) {
@@ -1578,6 +1671,16 @@ public final class ShaderTranslator {
 		String s = Float.toString(f);
 		return s.contains(".") || s.contains("E") ? s : s + ".0";
 	}
+
+	/** Reading a texture of one dimension from one a single texel high. */
+	private static final String LINE_FUNCTIONS = """
+		vec4 rs_texture1D(sampler2D s, float x) { return texture(s, vec2(x, 0.5)); }
+		vec4 rs_texture1D(sampler2D s, float x, float bias) { return texture(s, vec2(x, 0.5)); }
+		vec4 rs_textureLod1D(sampler2D s, float x, float lod) { return textureLod(s, vec2(x, 0.5), lod); }
+		vec4 rs_textureGrad1D(sampler2D s, float x, float dx, float dy) { return textureGrad(s, vec2(x, 0.5), vec2(dx, 0.0), vec2(dy, 0.0)); }
+		vec4 rs_texelFetch1D(sampler2D s, int x, int lod) { return texelFetch(s, ivec2(x, 0), lod); }
+		int rs_textureSize1D(sampler2D s, int lod) { return textureSize(s, lod).x; }
+		""";
 
 	/**
 	 * Reading a texture of three dimensions from the atlas of its slices. Each slice has a border of

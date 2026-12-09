@@ -196,6 +196,27 @@ class ShaderTranslatorTest {
 	}
 
 	@Test
+	void texturesOfOneDimensionAreReadFromOnesATexelHigh() {
+		ShaderTranslator.Result result = translate("composite", FULLSCREEN_VERTEX, """
+			#version 330 compatibility
+			uniform sampler1D colortex5, gaux3;
+			uniform sampler2D colortex0;
+			in vec2 uv;
+			vec4 ramp(sampler1D lut, float x) { return texture(lut, x) + texelFetch(lut, int(x * float(textureSize(lut, 0))), 0); }
+			vec4 plain(sampler2D lut, vec2 p) { return texture(lut, p); }
+			void main() {
+				gl_FragData[0] = plain(colortex0, uv) + ramp(colortex5, uv.x) + texture1D(gaux3, uv.y) + textureLod(colortex5, uv.x, 0.0);
+			}
+			""");
+		assertTrue(result.samplers.containsKey("colortex5") && result.samplers.containsKey("colortex0"), result.samplers.toString());
+		assertTrue(result.fragment.contains("rs_texture1D(lut, x) + rs_texelFetch1D(lut, int(x * float(rs_textureSize1D(lut, 0))), 0)"), result.fragment);
+		assertTrue(result.fragment.contains("rs_textureLod1D(colortex5, uv.x, 0.0)"), result.fragment);
+		// a sampler of two dimensions that shares a name with a parameter elsewhere is left alone
+		assertTrue(result.fragment.contains("return texture(lut, p);"), result.fragment);
+		assertTrue(!result.fragment.contains("sampler1D") && !result.fragment.contains("texture1D(gaux3"), result.fragment);
+	}
+
+	@Test
 	void shadowSamplersCanBeGathered() {
 		translate("composite", FULLSCREEN_VERTEX, """
 			#version 400 compatibility
