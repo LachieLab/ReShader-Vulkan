@@ -55,6 +55,14 @@ java {
 
 test {
 	useJUnitPlatform()
+	// Optional third-party packs for translator stress tests (not part of the repository).
+	systemProperty 'reshader.testPacks', (project.findProperty('reshaderTestPacks') ?: '').toString()
+	systemProperty 'java.io.tmpdir', layout.buildDirectory.dir('tmp/test-out').get().asFile.absolutePath
+	doFirst { layout.buildDirectory.dir('tmp/test-out').get().asFile.mkdirs() }
+	testLogging {
+		showStandardStreams = true
+		exceptionFormat = 'full'
+	}
 }
 
 jar {
