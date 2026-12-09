@@ -1,0 +1,823 @@
+package dev.reshader.render;
+
+import com.mojang.blaze3d.systems.RenderSystem;
+import com.mojang.renderpearl.api.GpuFormat;
+import com.mojang.renderpearl.api.commands.CommandEncoder;
+import com.mojang.renderpearl.api.commands.RenderPass;
+import com.mojang.renderpearl.api.commands.RenderPassDescriptor;
+import com.mojang.renderpearl.api.pipeline.BindGroupLayout;
+import com.mojang.renderpearl.api.pipeline.ColorTargetState;
+import com.mojang.renderpearl.api.pipeline.CompiledRenderPipeline;
+import com.mojang.renderpearl.api.pipeline.PolygonMode;
+import com.mojang.renderpearl.api.pipeline.PrimitiveTopology;
+import com.mojang.renderpearl.api.pipeline.RenderPipeline;
+import com.mojang.renderpearl.api.pipeline.ShaderSource;
+import com.mojang.renderpearl.api.pipeline.ShaderType;
+import com.mojang.renderpearl.api.pipeline.UniformType;
+import com.mojang.renderpearl.api.textures.FilterMode;
+import com.mojang.renderpearl.api.textures.GpuSampler;
+import com.mojang.renderpearl.api.textures.GpuTextureView;
+import com.mojang.renderpearl.api.vertex.VertexFormat;
+import com.mojang.renderpearl.api.vertex.VertexFormatElement;
+import dev.reshader.ReShader;
+import dev.reshader.glsl.ShaderTranslator;
+import dev.reshader.glsl.adapter.FullscreenAdapter;
+import dev.reshader.glsl.adapter.HostAdapter;
+import dev.reshader.mixin.RenderPipelineInvoker;
+import dev.reshader.pack.ProgramSource;
+import dev.reshader.pack.PropertiesFile;
+import dev.reshader.pack.ShaderPack;
+import dev.reshader.uniform.BuiltinUniforms;
+import net.minecraft.client.renderer.GameRenderer;
+import net.minecraft.client.renderer.ShaderDefines;
+import net.minecraft.resources.Identifier;
+import org.joml.Matrix4f;
+import org.joml.Vector4f;
+
+import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.EnumMap;
+import java.util.HashMap;
+import java.util.HashSet;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Optional;
+import java.util.Set;
+import java.util.TreeSet;
+
+/**
+ * Everything needed to render one dimension with one shader pack: the pack's programs, its
+ * render targets and the logic that derives pack-driven variants of the host's pipelines.
+ */
+public final class WorldPipeline implements AutoCloseable {
+	enum Stage {
+		GBUFFERS("gbuffers"),
+		DEFERRED("deferred"),
+		COMPOSITE("composite");
+
+		final String key;
+
+		Stage(String key) {
+			this.key = key;
+		}
+	}
+
+	private static final int[] DEFAULT_DRAW_BUFFERS = {0, 1};
+	private static final int MAX_ATTACHMENTS = 8;
+
+	private static final String DEFAULT_GEOMETRY_VERTEX = """
+		#version 120
+		void main() {
+			gl_Position = ftransform();
+			gl_TexCoord[0] = gl_TextureMatrix[0] * gl_MultiTexCoord0;
+			gl_FrontColor = gl_Color;
+		}
+		""";
+
+	private static final String DEFAULT_FULLSCREEN_VERTEX = """
+		#version 120
+		void main() {
+			gl_Position = ftransform();
+			gl_TexCoord[0] = gl_MultiTexCoord0;
+		}
+		""";
+
+	private static final String UTIL_VERTEX = """
+		#version 450
+		void main() {
+			vec2 uv = vec2(float((gl_VertexIndex << 1) & 2), float(gl_VertexIndex & 2));
+			gl_Position = vec4(uv * 2.0 - 1.0, 0.0, 1.0);
+		}
+		""";
+
+	private static final String DEPTH_CONVERT_FRAGMENT = """
+		#version 450
+		uniform sampler2D rs_source;
+		layout(location = 0) out float rs_out;
+		void main() {
+			rs_out = 1.0 - texelFetch(rs_source, ivec2(gl_FragCoord.xy), 0).r;
+		}
+		""";
+
+	private static final String BLIT_FRAGMENT = """
+		#version 450
+		uniform sampler2D rs_source;
+		layout(location = 0) out vec4 rs_out;
+		void main() {
+			rs_out = vec4(texelFetch(rs_source, ivec2(gl_FragCoord.xy), 0).rgb, 1.0);
+		}
+		""";
+
+	private static final String NULL_FRAGMENT = """
+		#version 450
+		void main() {
+		}
+		""";
+
+	private static final String NULL_VERTEX = """
+		#version 450
+		void main() {
+			gl_Position = vec4(2.0, 2.0, 2.0, 1.0);
+		}
+		""";
+
+	private static int nextGeneration = 1;
+	private static int nextId;
+
+	public final ShaderPack pack;
+	public final String dimensionFolder;
+	public final int generation = nextGeneration++;
+
+	private final TargetSettings settings;
+	private final EnumMap<ProgramId, Optional<ProgramSource>> programs = new EnumMap<>(ProgramId.class);
+	/** colortex indices attached while geometry is drawn, ascending. */
+	private final int[] gbufferTargets;
+	/** colortex index to attachment slot during geometry passes, or -1. */
+	private final int[] gbufferSlot = new int[TargetSettings.COUNT];
+	private final boolean[] usedTargets = new boolean[TargetSettings.COUNT];
+	private final boolean[] flippedTargets = new boolean[TargetSettings.COUNT];
+
+	private final List<FullscreenPass> deferred = new ArrayList<>();
+	private final List<FullscreenPass> composite = new ArrayList<>();
+	private FullscreenPass finalPass;
+
+	private final Map<String, String> customTexturePaths = new HashMap<>();
+	private final Map<String, Integer> bindingBits = new LinkedHashMap<>();
+	private final Set<String> warned = new HashSet<>();
+	private final Map<PrimitiveTopology, Variant> nullVariants = new HashMap<>();
+
+	public final FrameUniforms uniforms = new FrameUniforms();
+	private final DefaultTextures textures = new DefaultTextures();
+	private RenderTargets targets;
+	private CompiledRenderPipeline depthConvert;
+	private CompiledRenderPipeline blit;
+	private int noiseResolution = 256;
+	private GpuFormat outputFormat = GpuFormat.RGBA8_UNORM;
+
+	public WorldPipeline(ShaderPack pack, String dimensionFolder, GpuFormat outputFormat) {
+		this.pack = pack;
+		this.dimensionFolder = dimensionFolder;
+		this.outputFormat = outputFormat;
+
+		// Load every program up front: the const directives of all of them decide the target formats.
+		Map<String, String> consts = new HashMap<>();
+		TreeSet<Integer> attached = new TreeSet<>();
+		attached.add(0);
+
+		for (ProgramId id : ProgramId.VALUES) {
+			ProgramSource source = pack.program(dimensionFolder, id.fileName);
+			this.programs.put(id, Optional.ofNullable(source));
+			if (source == null) continue;
+			this.collectConsts(source, consts);
+			for (int buffer : drawBuffers(source)) {
+				if (buffer >= 0 && buffer < TargetSettings.COUNT) attached.add(buffer);
+			}
+		}
+
+		List<ProgramSource> deferredSources = this.findFullscreen("deferred");
+		List<ProgramSource> compositeSources = this.findFullscreen("composite");
+		ProgramSource finalSource = pack.program(dimensionFolder, "final");
+		for (ProgramSource s : deferredSources) this.collectConsts(s, consts);
+		for (ProgramSource s : compositeSources) this.collectConsts(s, consts);
+		if (finalSource != null) this.collectConsts(finalSource, consts);
+
+		this.settings = new TargetSettings(consts);
+		this.applyConsts(consts);
+
+		while (attached.size() > MAX_ATTACHMENTS) attached.pollLast();
+		this.gbufferTargets = attached.stream().mapToInt(Integer::intValue).toArray();
+		Arrays.fill(this.gbufferSlot, -1);
+		for (int slot = 0; slot < this.gbufferTargets.length; slot++) {
+			this.gbufferSlot[this.gbufferTargets[slot]] = slot;
+			this.usedTargets[this.gbufferTargets[slot]] = true;
+		}
+
+		PropertiesFile properties = pack.shaderProperties();
+		for (Map.Entry<String, String> e : properties.withPrefix("texture.").entrySet()) {
+			this.customTexturePaths.put(e.getKey(), e.getValue().trim());
+		}
+		for (Map.Entry<String, String> e : properties.withPrefix("customTexture.").entrySet()) {
+			this.customTexturePaths.put("custom." + e.getKey(), e.getValue().trim());
+		}
+
+		this.depthConvert = this.compileUtility("depth_convert", DEPTH_CONVERT_FRAGMENT, GpuFormat.R32_FLOAT);
+		this.blit = this.compileUtility("blit", BLIT_FRAGMENT, outputFormat);
+
+		for (ProgramSource s : deferredSources) this.addFullscreen(this.deferred, s, false);
+		for (ProgramSource s : compositeSources) this.addFullscreen(this.composite, s, false);
+		if (finalSource != null) this.finalPass = this.buildFullscreen(finalSource, true);
+
+		ReShader.LOGGER.info(
+			"Loaded pack '{}' for {}: geometry targets {}, {} deferred, {} composite, final {}",
+			pack.name(), dimensionFolder, Arrays.toString(this.gbufferTargets), this.deferred.size(), this.composite.size(), this.finalPass != null
+		);
+	}
+
+	// ------------------------------------------------------------------------------------------
+	// Loading
+	// ------------------------------------------------------------------------------------------
+
+	private static int[] drawBuffers(ProgramSource source) {
+		int[] buffers = source.drawBuffers();
+		return buffers != null ? buffers : DEFAULT_DRAW_BUFFERS;
+	}
+
+	private void collectConsts(ProgramSource source, Map<String, String> consts) {
+		try {
+			consts.putAll(source.constDirectives());
+		} catch (RuntimeException e) {
+			this.warnOnce("Program " + source.name + " failed to preprocess: " + e.getMessage());
+		}
+	}
+
+	private void applyConsts(Map<String, String> consts) {
+		this.noiseResolution = (int) parseFloat(consts.get("noiseTextureResolution"), 256.0f);
+		this.uniforms.sunPathRotation = parseFloat(consts.get("sunPathRotation"), 0.0f);
+		this.uniforms.wetnessHalflife = parseFloat(consts.get("wetnessHalflife"), 600.0f);
+		this.uniforms.drynessHalflife = parseFloat(consts.get("drynessHalflife"), 200.0f);
+		this.uniforms.eyeBrightnessHalflife = parseFloat(consts.get("eyeBrightnessHalflife"), 10.0f);
+	}
+
+	private static float parseFloat(String text, float fallback) {
+		if (text == null) return fallback;
+		try {
+			return Float.parseFloat(text.trim().replaceAll("[fF]$", ""));
+		} catch (NumberFormatException e) {
+			return fallback;
+		}
+	}
+
+	private List<ProgramSource> findFullscreen(String prefix) {
+		List<ProgramSource> list = new ArrayList<>();
+		for (int i = 0; i < 100; i++) {
+			ProgramSource source = this.pack.program(this.dimensionFolder, i == 0 ? prefix : prefix + i);
+			if (source != null) list.add(source);
+		}
+		return list;
+	}
+
+	private void addFullscreen(List<FullscreenPass> list, ProgramSource source, boolean isFinal) {
+		FullscreenPass pass = this.buildFullscreen(source, isFinal);
+		if (pass != null) list.add(pass);
+	}
+
+	private void warnOnce(String message) {
+		if (this.warned.add(message)) ReShader.LOGGER.warn(message);
+	}
+
+	private ProgramSource resolve(ProgramId id) {
+		for (ProgramId p = id; p != null; p = p.fallback) {
+			Optional<ProgramSource> source = this.programs.get(p);
+			if (source != null && source.isPresent()) return source.get();
+		}
+		return null;
+	}
+
+	// ------------------------------------------------------------------------------------------
+	// Pipeline construction
+	// ------------------------------------------------------------------------------------------
+
+	private static Identifier pipelineId(String kind, String name) {
+		String clean = name.toLowerCase(java.util.Locale.ROOT).replaceAll("[^a-z0-9/._-]", "_");
+		return Identifier.fromNamespaceAndPath(ReShader.MOD_ID, kind + "/" + (nextId++) + "/" + clean);
+	}
+
+	private static CompiledRenderPipeline compile(RenderPipeline pipeline, ShaderSource source) {
+		CompiledRenderPipeline.Pending pending = RenderSystem.getDevice().compilePipeline(pipeline, source, Runnable::run).join();
+		return pending == null ? null : pending.finishCompile();
+	}
+
+	private static BindGroupLayout layoutOf(Map<String, UniformType> uniforms) {
+		BindGroupLayout.Builder builder = BindGroupLayout.builder();
+		for (Map.Entry<String, UniformType> e : uniforms.entrySet()) builder.withUniform(e.getKey(), e.getValue());
+		return builder.build();
+	}
+
+	private static ColorTargetState masked(GpuFormat format) {
+		return new ColorTargetState(Optional.empty(), format, ColorTargetState.WRITE_NONE);
+	}
+
+	private CompiledRenderPipeline compileUtility(String name, String fragment, GpuFormat format) {
+		Map<String, UniformType> uniforms = new LinkedHashMap<>();
+		uniforms.put("rs_source", UniformType.COMBINED_IMAGE_SAMPLER);
+		RenderPipeline pipeline = RenderPipelineInvoker.reshader$create(
+			pipelineId("util", name),
+			Map.of(ShaderType.VERTEX, GeneratedSource.ID, ShaderType.FRAGMENT, GeneratedSource.ID),
+			ShaderDefines.EMPTY,
+			List.of(layoutOf(uniforms)),
+			new ColorTargetState[]{new ColorTargetState(Optional.empty(), format, ColorTargetState.WRITE_ALL)},
+			null,
+			PolygonMode.FILL,
+			false,
+			new VertexFormat[16],
+			PrimitiveTopology.TRIANGLES,
+			0,
+			0
+		);
+		CompiledRenderPipeline compiled = compile(pipeline, new GeneratedSource(UTIL_VERTEX, fragment));
+		if (compiled == null) throw new IllegalStateException("ReShader utility pipeline '" + name + "' failed to compile");
+		return compiled;
+	}
+
+	private FullscreenPass buildFullscreen(ProgramSource source, boolean isFinal) {
+		try {
+			int[] buffers = isFinal ? new int[]{0} : drawBuffers(source);
+			String vertex = source.vertex() != null ? source.vertex() : DEFAULT_FULLSCREEN_VERTEX;
+
+			ShaderTranslator.Options options = new ShaderTranslator.Options();
+			options.name = source.name;
+			options.adapter = FullscreenAdapter.INSTANCE;
+			options.drawBuffers = buffers;
+
+			// First pass: find out which of the declared draw buffers the shader really writes.
+			final int[] declared = buffers;
+			options.attachmentLocation = isFinal ? (i -> i == 0 ? 0 : -1) : (i -> indexOf(declared, i));
+			ShaderTranslator.Result result = ShaderTranslator.translate(vertex, source.fragment(), options);
+
+			int[] written;
+			if (isFinal) {
+				written = new int[0];
+			} else {
+				List<Integer> list = new ArrayList<>();
+				for (int k = 0; k < declared.length && list.size() < MAX_ATTACHMENTS; k++) {
+					int target = declared[k];
+					if (target < 0 || target >= TargetSettings.COUNT || list.contains(target)) continue;
+					if (result.writtenLocations.contains(k)) list.add(target);
+				}
+				written = list.stream().mapToInt(Integer::intValue).toArray();
+				if (written.length == 0) {
+					this.warnOnce("Program " + source.name + " writes no render target; skipping it");
+					return null;
+				}
+				if (written.length != declared.length || !Arrays.equals(written, declared)) {
+					final int[] w = written;
+					options.attachmentLocation = i -> indexOf(w, i);
+					result = ShaderTranslator.translate(vertex, source.fragment(), options);
+				}
+			}
+
+			Map<String, UniformType> uniforms = new LinkedHashMap<>();
+			if (result.usesFrameBlock) uniforms.put(BuiltinUniforms.BLOCK_NAME, UniformType.UNIFORM_BUFFER);
+			for (String sampler : result.samplers.keySet()) uniforms.put(sampler, UniformType.COMBINED_IMAGE_SAMPLER);
+
+			ColorTargetState[] states;
+			if (isFinal) {
+				states = new ColorTargetState[]{new ColorTargetState(Optional.empty(), this.outputFormat, ColorTargetState.WRITE_ALL)};
+			} else {
+				states = new ColorTargetState[written.length];
+				for (int k = 0; k < written.length; k++) {
+					states[k] = new ColorTargetState(Optional.empty(), this.settings.format[written[k]], ColorTargetState.WRITE_ALL);
+					this.usedTargets[written[k]] = true;
+					this.flippedTargets[written[k]] = true;
+				}
+			}
+			for (String sampler : result.samplers.keySet()) {
+				int index = colortexIndex(sampler);
+				if (index >= 0) this.usedTargets[index] = true;
+			}
+
+			RenderPipeline pipeline = RenderPipelineInvoker.reshader$create(
+				pipelineId("fullscreen", source.name),
+				Map.of(ShaderType.VERTEX, GeneratedSource.ID, ShaderType.FRAGMENT, GeneratedSource.ID),
+				ShaderDefines.EMPTY,
+				List.of(layoutOf(uniforms)),
+				states,
+				null,
+				PolygonMode.FILL,
+				false,
+				new VertexFormat[16],
+				PrimitiveTopology.TRIANGLES,
+				0,
+				0
+			);
+			CompiledRenderPipeline compiled = compile(pipeline, new GeneratedSource(result.vertex, result.fragment));
+			if (compiled == null) {
+				this.warnOnce("Program " + source.name + " failed to compile; skipping it");
+				ShaderRenderer.dumpFailure(source.name, result.vertex, result.fragment);
+				return null;
+			}
+			return new FullscreenPass(source.name, written, result.samplers.keySet().toArray(new String[0]), result.usesFrameBlock, result.usesCustomBlock, compiled);
+		} catch (RuntimeException e) {
+			this.warnOnce("Program " + source.name + " could not be translated: " + e);
+			return null;
+		}
+	}
+
+	private static int indexOf(int[] array, int value) {
+		for (int i = 0; i < array.length; i++) {
+			if (array[i] == value) return i;
+		}
+		return -1;
+	}
+
+	private static int colortexIndex(String sampler) {
+		if (!sampler.startsWith("colortex")) return -1;
+		try {
+			int index = Integer.parseInt(sampler.substring(8));
+			return index >= 0 && index < TargetSettings.COUNT ? index : -1;
+		} catch (NumberFormatException e) {
+			return -1;
+		}
+	}
+
+	// ------------------------------------------------------------------------------------------
+	// Geometry pipeline variants
+	// ------------------------------------------------------------------------------------------
+
+	Variant variantFor(PipelineInfo info, Phase phase) {
+		Variant[] variants = info.variants;
+		if (variants == null || info.generation != this.generation) {
+			if (variants != null) {
+				for (Variant old : variants) {
+					if (old != null && old.owned) old.pipeline.close();
+				}
+			}
+			variants = info.variants = new Variant[Phase.VALUES.length];
+			info.generation = this.generation;
+		}
+
+		Variant variant = variants[phase.ordinal()];
+		if (variant == null) {
+			variant = this.createVariant(info, phase);
+			variants[phase.ordinal()] = variant;
+		}
+		return variant;
+	}
+
+	private Variant createVariant(PipelineInfo info, Phase phase) {
+		RenderPipeline source = info.source;
+		try {
+			ProgramMapping.Target target = ProgramMapping.classify(source, phase);
+			if (target != null) {
+				ProgramSource program = this.resolve(target.program());
+				if (program != null) {
+					Variant variant = this.buildPackVariant(info, target, program);
+					if (variant != null) return variant;
+				}
+			}
+		} catch (RuntimeException e) {
+			this.warnOnce("Could not build a pack pipeline for " + source.getLocation() + ": " + e);
+		}
+
+		try {
+			Variant variant = this.buildPassthrough(info);
+			if (variant != null) return variant;
+		} catch (RuntimeException e) {
+			this.warnOnce("Could not rebuild pipeline " + source.getLocation() + ": " + e);
+		}
+
+		this.warnOnce("Pipeline " + source.getLocation() + " cannot be drawn with the active shader pack; its geometry is skipped");
+		return this.nullVariant(source.getPrimitiveTopology());
+	}
+
+	private static Set<String> layoutNames(RenderPipeline pipeline) {
+		Set<String> names = new HashSet<>();
+		for (BindGroupLayout.UniformDescription u : BindGroupLayout.flattenUniforms(pipeline.getBindGroupLayouts())) names.add(u.name());
+		return names;
+	}
+
+	private static VertexFormat[] vertexFormats(RenderPipeline pipeline) {
+		VertexFormat[] formats = new VertexFormat[16];
+		List<VertexFormat> bindings = pipeline.getVertexFormatBindings();
+		for (int i = 0; i < Math.min(16, bindings.size()); i++) formats[i] = bindings.get(i);
+		return formats;
+	}
+
+	private HostAdapter.Config adapterConfig(RenderPipeline source, Set<String> layout, int renderStage) {
+		HostAdapter.Config config = new HostAdapter.Config();
+		Set<String> elements = new HashSet<>();
+		for (VertexFormat format : source.getVertexFormatBindings()) {
+			if (format == null) continue;
+			for (VertexFormatElement element : format.getElements()) elements.add(element.name());
+		}
+		config.elements = elements;
+
+		ShaderDefines defines = source.getShaderDefines();
+		Identifier vertex = source.getShaders().get(ShaderType.VERTEX);
+		String shader = vertex == null ? "" : vertex.getPath();
+
+		if (layout.contains("DynamicTransforms")) {
+			config.transform = HostAdapter.Transform.DYNAMIC;
+		} else if (elements.contains("ChunkPosition")) {
+			config.transform = HostAdapter.Transform.TERRAIN_INSTANCED;
+		} else if (layout.contains("ChunkSection")) {
+			config.transform = HostAdapter.Transform.TERRAIN_UBO;
+		} else {
+			throw new IllegalStateException("unknown transform source");
+		}
+
+		config.lines = source.getPrimitiveTopology() == PrimitiveTopology.LINES;
+		config.overlay = elements.contains("UV1") && layout.contains("Sampler1") && !defines.flags().contains("NO_OVERLAY");
+		config.modelOffset = shader.equals("core/block") || shader.equals("core/world_border");
+		config.albedoSampler = layout.contains("Sampler0") ? "Sampler0" : "rs_white";
+		config.lightmapSampler = layout.contains("Sampler2") ? "Sampler2" : "rs_white";
+		config.renderStage = renderStage;
+
+		String cutout = defines.values().get("ALPHA_CUTOUT");
+		if (cutout != null) config.alphaTestRef = parseFloat(cutout, 0.1f);
+		return config;
+	}
+
+	private Variant buildPackVariant(PipelineInfo info, ProgramMapping.Target target, ProgramSource program) {
+		RenderPipeline source = info.source;
+		Set<String> layout = layoutNames(source);
+		HostAdapter.Config config = this.adapterConfig(source, layout, target.renderStage());
+
+		ShaderTranslator.Options options = new ShaderTranslator.Options();
+		options.name = program.name;
+		options.adapter = new HostAdapter(config);
+		options.drawBuffers = drawBuffers(program);
+		options.attachmentLocation = i -> i >= 0 && i < TargetSettings.COUNT ? this.gbufferSlot[i] : -1;
+		options.hasHostTextures = true;
+		if (source.getShaderDefines().values().containsKey("ALPHA_CUTOUT")) options.alphaTest = config.alphaTestRef;
+
+		String vertex = program.vertex() != null ? program.vertex() : DEFAULT_GEOMETRY_VERTEX;
+		ShaderTranslator.Result result = ShaderTranslator.translate(vertex, program.fragment(), options);
+
+		Map<String, UniformType> extra = new LinkedHashMap<>();
+		long bindings = 0L;
+		if (result.usesFrameBlock && !layout.contains(BuiltinUniforms.BLOCK_NAME)) {
+			extra.put(BuiltinUniforms.BLOCK_NAME, UniformType.UNIFORM_BUFFER);
+			bindings |= this.bindingBit(BuiltinUniforms.BLOCK_NAME);
+		}
+		for (String sampler : result.samplers.keySet()) {
+			if (layout.contains(sampler)) continue;
+			extra.put(sampler, UniformType.COMBINED_IMAGE_SAMPLER);
+			bindings |= this.bindingBit(sampler);
+		}
+		// Bound on every pass by the game; the adapter may read them even when the host shader did not.
+		for (String block : new String[]{"Projection", "Globals"}) {
+			if (!layout.contains(block)) extra.put(block, UniformType.UNIFORM_BUFFER);
+		}
+
+		List<BindGroupLayout> layouts = new ArrayList<>(source.getBindGroupLayouts());
+		if (!extra.isEmpty()) layouts.add(layoutOf(extra));
+
+		List<ColorTargetState> sourceStates = source.getColorTargetStates();
+		ColorTargetState base = sourceStates.isEmpty() ? null : sourceStates.get(0);
+		ColorTargetState[] states = new ColorTargetState[this.gbufferTargets.length];
+		for (int slot = 0; slot < states.length; slot++) {
+			GpuFormat format = this.settings.format[this.gbufferTargets[slot]];
+			if (base == null || !result.writtenLocations.contains(slot)) {
+				states[slot] = masked(format);
+			} else {
+				boolean blend = base.blendFunction().isPresent() && !TargetSettings.isInteger(format);
+				states[slot] = new ColorTargetState(blend ? base.blendFunction() : Optional.empty(), format, base.writeMask());
+			}
+		}
+
+		RenderPipeline pipeline = RenderPipelineInvoker.reshader$create(
+			pipelineId("pack", program.name + "/" + source.getLocation().getPath()),
+			Map.of(ShaderType.VERTEX, GeneratedSource.ID, ShaderType.FRAGMENT, GeneratedSource.ID),
+			ShaderDefines.EMPTY,
+			layouts,
+			states,
+			source.getDepthStencilState(),
+			source.getPolygonMode(),
+			source.isCull(),
+			vertexFormats(source),
+			source.getPrimitiveTopology(),
+			source.pushConstantSize(),
+			source.getSortKey()
+		);
+
+		CompiledRenderPipeline compiled = compile(pipeline, new GeneratedSource(result.vertex, result.fragment));
+		if (compiled == null) {
+			this.warnOnce("Program " + program.name + " failed to compile for " + source.getLocation() + "; using the game's own shader instead");
+			ShaderRenderer.dumpFailure(program.name + "_" + source.getLocation().getPath(), result.vertex, result.fragment);
+			return null;
+		}
+		return new Variant(compiled, bindings, true);
+	}
+
+	/** The host pipeline with its own shaders, drawing colour into colortex0 only. */
+	private Variant buildPassthrough(PipelineInfo info) {
+		RenderPipeline source = info.source;
+		List<ColorTargetState> sourceStates = source.getColorTargetStates();
+		ColorTargetState base = sourceStates.isEmpty() ? null : sourceStates.get(0);
+
+		ColorTargetState[] states = new ColorTargetState[this.gbufferTargets.length];
+		for (int slot = 0; slot < states.length; slot++) {
+			GpuFormat format = this.settings.format[this.gbufferTargets[slot]];
+			states[slot] = slot == 0 && base != null ? new ColorTargetState(base.blendFunction(), format, base.writeMask()) : masked(format);
+		}
+
+		RenderPipeline pipeline = RenderPipelineInvoker.reshader$create(
+			pipelineId("host", source.getLocation().getPath()),
+			source.getShaders(),
+			source.getShaderDefines(),
+			source.getBindGroupLayouts(),
+			states,
+			source.getDepthStencilState(),
+			source.getPolygonMode(),
+			source.isCull(),
+			vertexFormats(source),
+			source.getPrimitiveTopology(),
+			source.pushConstantSize(),
+			source.getSortKey()
+		);
+		CompiledRenderPipeline compiled = compile(pipeline, info.shaderSource);
+		return compiled == null ? null : new Variant(compiled, 0L, true);
+	}
+
+	private Variant nullVariant(PrimitiveTopology topology) {
+		return this.nullVariants.computeIfAbsent(topology, t -> {
+			ColorTargetState[] states = new ColorTargetState[this.gbufferTargets.length];
+			for (int slot = 0; slot < states.length; slot++) states[slot] = masked(this.settings.format[this.gbufferTargets[slot]]);
+			RenderPipeline pipeline = RenderPipelineInvoker.reshader$create(
+				pipelineId("null", t.name()),
+				Map.of(ShaderType.VERTEX, GeneratedSource.ID, ShaderType.FRAGMENT, GeneratedSource.ID),
+				ShaderDefines.EMPTY,
+				List.of(),
+				states,
+				null,
+				PolygonMode.FILL,
+				false,
+				new VertexFormat[16],
+				t,
+				0,
+				0
+			);
+			CompiledRenderPipeline compiled = compile(pipeline, new GeneratedSource(NULL_VERTEX, NULL_FRAGMENT));
+			if (compiled == null) throw new IllegalStateException("ReShader fallback pipeline failed to compile");
+			return new Variant(compiled, 0L, false);
+		});
+	}
+
+	// ------------------------------------------------------------------------------------------
+	// Bindings
+	// ------------------------------------------------------------------------------------------
+
+	private long bindingBit(String name) {
+		Integer bit = this.bindingBits.get(name);
+		if (bit == null) {
+			bit = Math.min(63, this.bindingBits.size());
+			this.bindingBits.put(name, bit);
+		}
+		return 1L << bit;
+	}
+
+	/** Binds the uniforms a geometry variant needs that the game itself does not provide. */
+	void bindForGeometry(RenderPass pass, PassContext context, long needed) {
+		long missing = needed & ~context.bound;
+		if (missing == 0L) return;
+		context.bound |= needed & ~(1L << 63);
+
+		for (Map.Entry<String, Integer> e : this.bindingBits.entrySet()) {
+			if ((missing & (1L << e.getValue())) == 0L) continue;
+			String name = e.getKey();
+			if (name.equals(BuiltinUniforms.BLOCK_NAME)) {
+				pass.setUniform(name, this.uniforms.buffer());
+			} else {
+				this.bindSampler(pass, name, Stage.GBUFFERS);
+			}
+		}
+	}
+
+	private void bindSampler(RenderPass pass, String name, Stage stage) {
+		GpuSampler linear = RenderSystem.getSamplerCache().getClampToEdge(FilterMode.LINEAR);
+		GpuSampler nearest = RenderSystem.getSamplerCache().getClampToEdge(FilterMode.NEAREST);
+
+		String customPath = this.customTexturePaths.get(stage.key + "." + name);
+		if (customPath == null) customPath = this.customTexturePaths.get(stage.key + "." + legacyName(name));
+		if (customPath == null) customPath = this.customTexturePaths.get("custom." + name);
+		if (customPath == null && name.equals("noisetex")) customPath = this.customTexturePaths.get("noise");
+		if (customPath != null) {
+			GpuTextureView custom = this.textures.packTexture(this.pack, customPath.split("\\s+")[0]);
+			if (custom != null) {
+				pass.setUniform(name, custom, RenderSystem.getSamplerCache().getRepeat(FilterMode.LINEAR));
+				return;
+			}
+		}
+
+		int colortex = colortexIndex(name);
+		if (colortex >= 0) {
+			// A target attached to the running geometry pass cannot be sampled; read its other half instead.
+			boolean attached = stage == Stage.GBUFFERS && this.gbufferSlot[colortex] >= 0;
+			pass.setUniform(name, attached ? this.targets.alternate(colortex) : this.targets.current(colortex), linear);
+			return;
+		}
+
+		switch (name) {
+			case "depthtex0" -> pass.setUniform(name, stage == Stage.COMPOSITE ? this.targets.depthFull() : this.targets.depthPre(), nearest);
+			case "depthtex1", "depthtex2" -> pass.setUniform(name, this.targets.depthPre(), nearest);
+			case "noisetex" -> pass.setUniform(name, this.textures.noise(this.noiseResolution), RenderSystem.getSamplerCache().getRepeat(FilterMode.LINEAR));
+			case "rs_normals" -> pass.setUniform(name, this.textures.flatNormal, nearest);
+			case "rs_specular" -> pass.setUniform(name, this.textures.black, nearest);
+			default -> pass.setUniform(name, this.textures.white, nearest);
+		}
+	}
+
+	private static String legacyName(String name) {
+		return switch (name) {
+			case "colortex0" -> "gcolor";
+			case "colortex1" -> "gdepth";
+			case "colortex2" -> "gnormal";
+			case "colortex3" -> "composite";
+			case "colortex4" -> "gaux1";
+			case "colortex5" -> "gaux2";
+			case "colortex6" -> "gaux3";
+			case "colortex7" -> "gaux4";
+			default -> name;
+		};
+	}
+
+	// ------------------------------------------------------------------------------------------
+	// Per-frame work
+	// ------------------------------------------------------------------------------------------
+
+	void beginFrame(GameRenderer gameRenderer, Matrix4f projection, int width, int height) {
+		if (this.targets == null || this.targets.width != width || this.targets.height != height) {
+			if (this.targets != null) this.targets.close();
+			this.targets = new RenderTargets(width, height, this.settings);
+		}
+
+		CommandEncoder encoder = RenderSystem.getDevice().createCommandEncoder();
+		for (int i = 0; i < TargetSettings.COUNT; i++) {
+			if (this.usedTargets[i]) this.targets.current(i);
+			if (this.flippedTargets[i]) this.targets.alternate(i);
+		}
+		this.targets.depthPre();
+		this.targets.depthFull();
+		this.targets.clearFresh(encoder);
+
+		this.uniforms.update(gameRenderer, projection, width, height);
+
+		for (int i = 0; i < TargetSettings.COUNT; i++) {
+			if (!this.usedTargets[i] || !this.settings.clear[i] || TargetSettings.isInteger(this.settings.format[i])) continue;
+			encoder.clearColorTexture(this.targets.current(i).texture(), this.settings.clearColor(i, this.uniforms.fogColor));
+		}
+	}
+
+	/** The colour attachments of a geometry pass, in slot order. */
+	GpuTextureView[] geometryAttachments() {
+		GpuTextureView[] views = new GpuTextureView[this.gbufferTargets.length];
+		for (int slot = 0; slot < views.length; slot++) views[slot] = this.targets.current(this.gbufferTargets[slot]);
+		return views;
+	}
+
+	private void convertDepth(GpuTextureView sceneDepth, GpuTextureView destination) {
+		RenderPassDescriptor descriptor = RenderPassDescriptor.builder(() -> "ReShader depth copy").withColorAttachment(destination).build();
+		try (RenderPass pass = RenderSystem.getDevice().createCommandEncoder().createRenderPass(descriptor)) {
+			pass.setPipeline(this.depthConvert);
+			pass.setUniform("rs_source", sceneDepth, RenderSystem.getSamplerCache().getClampToEdge(FilterMode.NEAREST));
+			pass.draw(3, 1, 0, 0);
+		}
+	}
+
+	private void run(List<FullscreenPass> passes, Stage stage) {
+		CommandEncoder encoder = RenderSystem.getDevice().createCommandEncoder();
+		for (FullscreenPass p : passes) {
+			RenderPassDescriptor.Builder descriptor = RenderPassDescriptor.builder(() -> "ReShader " + p.name);
+			for (int target : p.targets) descriptor.withColorAttachment(this.targets.alternate(target));
+			try (RenderPass pass = encoder.createRenderPass(descriptor.build())) {
+				this.draw(pass, p, stage);
+			}
+			for (int target : p.targets) this.targets.flip(target);
+		}
+	}
+
+	private void draw(RenderPass pass, FullscreenPass p, Stage stage) {
+		pass.setPipeline(p.pipeline);
+		if (p.usesFrameBlock) pass.setUniform(BuiltinUniforms.BLOCK_NAME, this.uniforms.buffer());
+		for (String sampler : p.samplers) this.bindSampler(pass, sampler, stage);
+		pass.draw(3, 1, 0, 0);
+	}
+
+	/** Runs between opaque and translucent geometry. */
+	void runDeferred(GpuTextureView sceneDepth) {
+		this.convertDepth(sceneDepth, this.targets.depthPre());
+		this.run(this.deferred, Stage.DEFERRED);
+	}
+
+	/** Runs after all geometry: composite passes, then the final pass into the game's own target. */
+	void runFinal(GpuTextureView sceneDepth, GpuTextureView output) {
+		this.convertDepth(sceneDepth, this.targets.depthFull());
+		this.run(this.composite, Stage.COMPOSITE);
+
+		RenderPassDescriptor descriptor = RenderPassDescriptor.builder(() -> "ReShader final").withColorAttachment(output).build();
+		try (RenderPass pass = RenderSystem.getDevice().createCommandEncoder().createRenderPass(descriptor)) {
+			if (this.finalPass != null) {
+				this.draw(pass, this.finalPass, Stage.COMPOSITE);
+			} else {
+				pass.setPipeline(this.blit);
+				pass.setUniform("rs_source", this.targets.current(0), RenderSystem.getSamplerCache().getClampToEdge(FilterMode.NEAREST));
+				pass.draw(3, 1, 0, 0);
+			}
+		}
+	}
+
+	@Override
+	public void close() {
+		for (FullscreenPass p : this.deferred) p.close();
+		for (FullscreenPass p : this.composite) p.close();
+		if (this.finalPass != null) this.finalPass.close();
+		for (Variant v : this.nullVariants.values()) v.pipeline.close();
+		if (this.depthConvert != null) this.depthConvert.close();
+		if (this.blit != null) this.blit.close();
+		if (this.targets != null) this.targets.close();
+		this.textures.close();
+		this.uniforms.close();
+	}
+}

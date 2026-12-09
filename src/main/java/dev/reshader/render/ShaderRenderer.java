@@ -1,0 +1,261 @@
+package dev.reshader.render;
+
+import com.mojang.blaze3d.pipeline.RenderTarget;
+import com.mojang.blaze3d.systems.RenderSystem;
+import com.mojang.renderpearl.api.commands.RenderPass;
+import com.mojang.renderpearl.api.commands.RenderPassDescriptor;
+import com.mojang.renderpearl.api.pipeline.CompiledRenderPipeline;
+import com.mojang.renderpearl.api.textures.GpuTexture;
+import com.mojang.renderpearl.api.textures.GpuTextureView;
+import dev.reshader.ReShader;
+import dev.reshader.pack.ShaderPack;
+import net.minecraft.client.Minecraft;
+import net.minecraft.client.multiplayer.ClientLevel;
+import net.minecraft.client.renderer.GameRenderer;
+import net.minecraft.resources.Identifier;
+import org.joml.Matrix4f;
+import org.joml.Vector4fc;
+
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.List;
+import java.util.Optional;
+import java.util.OptionalDouble;
+
+/**
+ * Entry points called from the mixins. Tracks where in the frame the game is and redirects
+ * world rendering into the active shader pack's pipeline.
+ */
+public final class ShaderRenderer {
+	/** Scales the hand's depth range into [0.4375, 0.5625] so it never intersects the world (MC_HAND_DEPTH). */
+	private static final Matrix4f HAND_DEPTH = new Matrix4f().m22(0.125f).m32(0.4375f);
+
+	private static ShaderPack pack;
+	private static WorldPipeline world;
+	private static String worldKey;
+
+	/** Pipeline used by the frame in flight; stays valid even if shaders get disabled mid-frame. */
+	private static WorldPipeline frame;
+	private static boolean failed;
+	private static Phase phase = Phase.OTHER;
+	private static PassContext pendingContext;
+	private static GpuTextureView sceneDepth;
+	private static int failureDumps;
+
+	private ShaderRenderer() {
+	}
+
+	// ------------------------------------------------------------------------------------------
+	// Pack management
+	// ------------------------------------------------------------------------------------------
+
+	public static boolean isEnabled() {
+		return pack != null && !failed;
+	}
+
+	public static boolean isRenderingWorld() {
+		return frame != null;
+	}
+
+	public static ShaderPack pack() {
+		return pack;
+	}
+
+	/** Replaces the active pack. Must be called on the render thread, outside world rendering. */
+	public static void setPack(ShaderPack newPack) {
+		RenderSystem.assertOnRenderThread();
+		closeWorld();
+		if (pack != null) pack.close();
+		pack = newPack;
+		failed = false;
+	}
+
+	private static void closeWorld() {
+		if (world != null) {
+			try {
+				world.close();
+			} catch (RuntimeException e) {
+				ReShader.LOGGER.warn("Error while releasing shader pack resources", e);
+			}
+		}
+		world = null;
+		worldKey = null;
+	}
+
+	/** Drops compiled programs and targets; they are rebuilt on the next frame. */
+	public static void invalidate() {
+		closeWorld();
+	}
+
+	private static void fail(String what, Throwable error) {
+		ReShader.LOGGER.error("Shader pack disabled: {}", what, error);
+		failed = true;
+	}
+
+	static void dumpFailure(String name, String vertex, String fragment) {
+		if (failureDumps++ >= 40) return;
+		try {
+			Path dir = Minecraft.getInstance().gameDirectory.toPath().resolve("logs").resolve("reshader");
+			Files.createDirectories(dir);
+			String clean = name.replaceAll("[^a-zA-Z0-9._-]", "_");
+			Files.writeString(dir.resolve(clean + ".vsh"), vertex);
+			Files.writeString(dir.resolve(clean + ".fsh"), fragment);
+		} catch (Exception ignored) {
+		}
+	}
+
+	private static String dimensionFolder(ClientLevel level) {
+		Identifier id = level.dimension().identifier();
+		if (id.getNamespace().equals("minecraft")) {
+			switch (id.getPath()) {
+				case "the_nether":
+					return "world-1";
+				case "the_end":
+					return "world1";
+				default:
+					break;
+			}
+		}
+		return "world0";
+	}
+
+	// ------------------------------------------------------------------------------------------
+	// Frame hooks
+	// ------------------------------------------------------------------------------------------
+
+	public static void beginWorld(GameRenderer gameRenderer, Matrix4f projection) {
+		frame = null;
+		pendingContext = null;
+		if (!isEnabled()) return;
+
+		Minecraft mc = Minecraft.getInstance();
+		ClientLevel level = mc.level;
+		RenderTarget main = gameRenderer.mainRenderTarget();
+		if (level == null || main.getColorTexture() == null || main.getDepthTextureView() == null) return;
+
+		try {
+			String folder = dimensionFolder(level);
+			if (!pack.hasDimensionFolder(folder)) folder = "";
+			String key = folder + "@" + main.getColorTexture().getFormat();
+			if (world == null || !key.equals(worldKey)) {
+				closeWorld();
+				world = new WorldPipeline(pack, folder, main.getColorTexture().getFormat());
+				worldKey = key;
+			}
+
+			world.beginFrame(gameRenderer, projection, main.width, main.height);
+			sceneDepth = main.getDepthTextureView();
+			phase = Phase.SKY;
+			frame = world;
+		} catch (Throwable t) {
+			frame = null;
+			fail("could not set up the frame", t);
+		}
+	}
+
+	private static Phase phaseFor(String label) {
+		return switch (label) {
+			case "Sky" -> Phase.SKY;
+			case "Main", "Solid" -> phase == Phase.TRANSLUCENT ? Phase.TRANSLUCENT : Phase.SOLID;
+			case "Item in hand" -> Phase.HAND;
+			default -> Phase.OTHER;
+		};
+	}
+
+	/** Redirects passes that draw the world into the game's main target to the pack's targets. */
+	public static RenderPassDescriptor redirectPass(RenderPassDescriptor descriptor) {
+		pendingContext = null;
+		WorldPipeline pipeline = frame;
+		if (pipeline == null) return descriptor;
+
+		List<RenderPassDescriptor.Attachment<Optional<Vector4fc>>> colors = descriptor.colorAttachments();
+		if (colors.size() != 1 || colors.get(0) == null) return descriptor;
+
+		GpuTexture mainColor = Minecraft.getInstance().gameRenderer.mainRenderTarget().getColorTexture();
+		if (colors.get(0).textureView().texture() != mainColor) return descriptor;
+
+		Phase passPhase = phaseFor(descriptor.label().get());
+		RenderPassDescriptor.Builder builder = RenderPassDescriptor.builder(descriptor.label());
+		GpuTextureView[] attachments = pipeline.geometryAttachments();
+		for (int slot = 0; slot < attachments.length; slot++) {
+			builder.withColorAttachment(attachments[slot], slot == 0 ? colors.get(0).clearValue() : Optional.empty());
+		}
+		RenderPassDescriptor.Attachment<OptionalDouble> depth = descriptor.depthAttachment();
+		if (depth != null) builder.withDepthAttachment(depth.textureView(), depth.clearValue());
+		builder.withRenderArea(descriptor.renderArea());
+
+		phase = passPhase;
+		pendingContext = new PassContext(passPhase, pipeline);
+		return builder.build();
+	}
+
+	public static void onPassCreated(RenderPass pass) {
+		PassContext context = pendingContext;
+		if (context == null) return;
+		pendingContext = null;
+		if (pass instanceof PassExt ext) ext.reshader$setContext(context);
+	}
+
+	public static CompiledRenderPipeline swapPipeline(PassContext context, RenderPass pass, CompiledRenderPipeline pipeline) {
+		if (!(pipeline instanceof PipelineExt ext)) return pipeline;
+		PipelineInfo info = ext.reshader$info();
+		if (info == null) return pipeline;
+
+		Variant variant = context.pipeline.variantFor(info, context.phase);
+		if (variant.bindings != 0L) context.pipeline.bindForGeometry(pass, context, variant.bindings);
+		return variant.pipeline;
+	}
+
+	/**
+	 * Called with the opaque geometry pass right before translucent geometry is drawn. Ends it,
+	 * runs the deferred programs and returns a fresh pass for the translucent geometry.
+	 */
+	public static RenderPass beginTranslucent(RenderPass opaquePass) {
+		WorldPipeline pipeline = frame;
+		if (pipeline == null) return opaquePass;
+
+		try {
+			opaquePass.close();
+			pipeline.runDeferred(sceneDepth);
+		} catch (Throwable t) {
+			fail("deferred passes failed", t);
+		}
+
+		phase = Phase.TRANSLUCENT;
+		RenderTarget main = Minecraft.getInstance().gameRenderer.mainRenderTarget();
+		RenderPass pass = RenderSystem.getDevice()
+			.createCommandEncoder()
+			.createRenderPass(() -> "Main", main.getColorTextureView(), Optional.empty(), main.getDepthTextureView(), OptionalDouble.empty());
+		RenderSystem.bindDefaultUniforms(pass);
+		return pass;
+	}
+
+	public static void endTranslucent(RenderPass pass) {
+		if (frame == null) return;
+		// The caller's try-with-resources only knows about the pass it opened itself.
+		pass.close();
+		phase = Phase.OTHER;
+	}
+
+	/** Called once the world and the hand have been drawn. */
+	public static void finishWorld() {
+		WorldPipeline pipeline = frame;
+		if (pipeline == null) return;
+		frame = null;
+		pendingContext = null;
+		phase = Phase.OTHER;
+
+		try {
+			RenderTarget main = Minecraft.getInstance().gameRenderer.mainRenderTarget();
+			pipeline.runFinal(sceneDepth, main.getColorTextureView());
+		} catch (Throwable t) {
+			fail("composite passes failed", t);
+		}
+
+		if (failed) closeWorld();
+	}
+
+	public static Matrix4f handProjection(Matrix4f projection) {
+		return HAND_DEPTH.mul(projection, projection);
+	}
+}

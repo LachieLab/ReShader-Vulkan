@@ -1,0 +1,17 @@
+{
+	"required": true,
+	"package": "dev.reshader.mixin",
+	"compatibilityLevel": "JAVA_25",
+	"client": [
+		"FrontendCommandEncoderMixin",
+		"FrontendGpuDeviceMixin",
+		"FrontendRenderPassMixin",
+		"FrontendRenderPipelineMixin",
+		"GameRendererMixin",
+		"LevelRendererMixin",
+		"RenderPipelineInvoker"
+	],
+	"injectors": {
+		"defaultRequire": 1
+	}
+}

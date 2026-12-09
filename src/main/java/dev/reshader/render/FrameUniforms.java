@@ -1,0 +1,318 @@
+package dev.reshader.render;
+
+import com.mojang.blaze3d.systems.RenderSystem;
+import com.mojang.renderpearl.api.buffers.GpuBuffer;
+import dev.reshader.uniform.BuiltinUniforms;
+import dev.reshader.uniform.UniformBlock;
+import net.minecraft.client.Minecraft;
+import net.minecraft.client.multiplayer.ClientLevel;
+import net.minecraft.client.player.LocalPlayer;
+import net.minecraft.client.renderer.GameRenderer;
+import net.minecraft.client.renderer.state.level.CameraRenderState;
+import net.minecraft.client.renderer.state.level.LevelRenderState;
+import net.minecraft.client.renderer.state.level.SkyRenderState;
+import net.minecraft.core.BlockPos;
+import net.minecraft.world.effect.MobEffectInstance;
+import net.minecraft.world.effect.MobEffects;
+import net.minecraft.world.entity.Entity;
+import net.minecraft.world.entity.LivingEntity;
+import net.minecraft.world.level.LightLayer;
+import net.minecraft.world.level.material.FogType;
+import net.minecraft.world.phys.Vec3;
+import org.joml.Matrix4f;
+import org.joml.Vector3f;
+import org.joml.Vector4f;
+import org.lwjgl.system.MemoryUtil;
+
+import java.nio.ByteBuffer;
+
+/**
+ * Computes the per-frame values of the standard pack uniforms and uploads them as one uniform
+ * block shared by every pack program.
+ */
+public final class FrameUniforms implements AutoCloseable {
+	/** UNIFORM | COPY_DST */
+	private static final int BUFFER_USAGE = 136;
+
+	/** Converts the game's reverse-Z, zero-to-one clip space into the OpenGL convention. */
+	private static final Matrix4f TO_GL_CLIP = new Matrix4f().m22(-2.0f).m32(1.0f);
+
+	private static final UniformBlock BLOCK = BuiltinUniforms.BLOCK;
+
+	private final ByteBuffer data = MemoryUtil.memCalloc(BLOCK.byteSize());
+	private final GpuBuffer buffer;
+
+	public final Matrix4f modelView = new Matrix4f();
+	public final Matrix4f projection = new Matrix4f();
+	private final Matrix4f previousModelView = new Matrix4f();
+	private final Matrix4f previousProjection = new Matrix4f();
+	private Vec3 previousCamera;
+	private boolean hasPrevious;
+
+	private int frameCounter;
+	private float frameTimeCounter;
+	private long lastFrameNanos;
+	private float wetness;
+	private float eyeBrightnessSmoothBlock;
+	private float eyeBrightnessSmoothSky;
+	private boolean smoothInitialised;
+
+	public float sunPathRotation;
+	public float wetnessHalflife = 600.0f;
+	public float drynessHalflife = 200.0f;
+	public float eyeBrightnessHalflife = 10.0f;
+
+	/** Values other parts of the renderer need after an update. */
+	public final Vector4f fogColor = new Vector4f(0.0f, 0.0f, 0.0f, 1.0f);
+	public float frameTime;
+
+	public FrameUniforms() {
+		this.buffer = RenderSystem.getDevice().createBuffer(() -> "ReShader frame uniforms", BUFFER_USAGE, BLOCK.byteSize());
+	}
+
+	public GpuBuffer buffer() {
+		return this.buffer;
+	}
+
+	private void put(String name, float value) {
+		this.data.putFloat(BLOCK.offsetOf(name), value);
+	}
+
+	private void put(String name, int value) {
+		this.data.putInt(BLOCK.offsetOf(name), value);
+	}
+
+	private void put(String name, boolean value) {
+		this.data.putInt(BLOCK.offsetOf(name), value ? 1 : 0);
+	}
+
+	private void put(String name, float x, float y, float z) {
+		int o = BLOCK.offsetOf(name);
+		this.data.putFloat(o, x).putFloat(o + 4, y).putFloat(o + 8, z);
+	}
+
+	private void put(String name, int x, int y) {
+		int o = BLOCK.offsetOf(name);
+		this.data.putInt(o, x).putInt(o + 4, y);
+	}
+
+	private void put(String name, int x, int y, int z) {
+		int o = BLOCK.offsetOf(name);
+		this.data.putInt(o, x).putInt(o + 4, y).putInt(o + 8, z);
+	}
+
+	private void put(String name, Matrix4f matrix) {
+		matrix.get(BLOCK.offsetOf(name), this.data);
+	}
+
+	private static float fract(double v) {
+		return (float) (v - Math.floor(v));
+	}
+
+	/** Exponential smoothing with a half-life given in ticks (as the pack format defines it). */
+	private static float smooth(float current, float target, float halflifeTicks, float frameSeconds) {
+		if (halflifeTicks <= 0.0f) return target;
+		float decay = (float) Math.pow(0.5, frameSeconds * 20.0f / halflifeTicks);
+		return target + (current - target) * decay;
+	}
+
+	public void update(GameRenderer gameRenderer, Matrix4f gameProjection, int width, int height) {
+		Minecraft mc = Minecraft.getInstance();
+		LevelRenderState levelState = gameRenderer.gameRenderState().levelRenderState;
+		CameraRenderState camera = levelState.cameraRenderState;
+		SkyRenderState sky = levelState.skyRenderState;
+		ClientLevel level = mc.level;
+		LocalPlayer player = mc.player;
+		float partialTick = levelState.worldPartialTicks;
+
+		long now = System.nanoTime();
+		this.frameTime = this.lastFrameNanos == 0L ? 0.016f : Math.min(1.0f, (now - this.lastFrameNanos) / 1.0e9f);
+		this.lastFrameNanos = now;
+		this.frameTimeCounter += this.frameTime;
+		if (this.frameTimeCounter >= 3600.0f) this.frameTimeCounter -= 3600.0f;
+		this.frameCounter = (this.frameCounter + 1) % 720720;
+
+		// Matrices -----------------------------------------------------------------------------
+		if (this.hasPrevious) {
+			this.previousModelView.set(this.modelView);
+			this.previousProjection.set(this.projection);
+		}
+		this.modelView.set(camera.viewRotationMatrix);
+		TO_GL_CLIP.mul(gameProjection, this.projection);
+		if (!this.hasPrevious) {
+			this.previousModelView.set(this.modelView);
+			this.previousProjection.set(this.projection);
+		}
+
+		Matrix4f tmp = new Matrix4f();
+		this.put("gbufferModelView", this.modelView);
+		this.put("gbufferModelViewInverse", this.modelView.invert(tmp));
+		this.put("gbufferPreviousModelView", this.previousModelView);
+		this.put("gbufferProjection", this.projection);
+		this.put("gbufferProjectionInverse", this.projection.invert(tmp));
+		this.put("gbufferPreviousProjection", this.previousProjection);
+
+		// Camera -------------------------------------------------------------------------------
+		Vec3 pos = camera.pos;
+		Vec3 prev = this.previousCamera == null ? pos : this.previousCamera;
+		this.put("cameraPosition", (float) pos.x, (float) pos.y, (float) pos.z);
+		this.put("previousCameraPosition", (float) prev.x, (float) prev.y, (float) prev.z);
+		this.put("cameraPositionFract", fract(pos.x), fract(pos.y), fract(pos.z));
+		this.put("previousCameraPositionFract", fract(prev.x), fract(prev.y), fract(prev.z));
+		this.put("cameraPositionInt", (int) Math.floor(pos.x), (int) Math.floor(pos.y), (int) Math.floor(pos.z));
+		this.put("previousCameraPositionInt", (int) Math.floor(prev.x), (int) Math.floor(prev.y), (int) Math.floor(prev.z));
+		this.previousCamera = pos;
+		this.hasPrevious = true;
+		this.put("eyeAltitude", (float) pos.y);
+
+		Entity cameraEntity = mc.getCameraEntity();
+		if (cameraEntity != null) {
+			Vec3 eye = cameraEntity.getEyePosition(partialTick);
+			this.put("eyePosition", (float) eye.x, (float) eye.y, (float) eye.z);
+			this.put("relativeEyePosition", (float) (pos.x - eye.x), (float) (pos.y - eye.y), (float) (pos.z - eye.z));
+			Vec3 look = cameraEntity.getViewVector(partialTick);
+			this.put("playerLookVector", (float) look.x, (float) look.y, (float) look.z);
+			float yaw = (float) Math.toRadians(cameraEntity.getYRot());
+			this.put("playerBodyVector", (float) -Math.sin(yaw), 0.0f, (float) Math.cos(yaw));
+		}
+
+		// View ---------------------------------------------------------------------------------
+		this.put("viewWidth", (float) width);
+		this.put("viewHeight", (float) height);
+		this.put("aspectRatio", (float) width / (float) height);
+		this.put("pixelSizeX", 1.0f / width);
+		this.put("pixelSizeY", 1.0f / height);
+		this.put("near", 0.05f);
+		this.put("far", mc.options.getEffectiveRenderDistance() * 16.0f);
+		this.put("screenBrightness", mc.options.gamma().get().floatValue());
+		this.put("hideGUI", gameRenderer.gameRenderState().guiRenderState.isHudHidden);
+
+		// Time ---------------------------------------------------------------------------------
+		this.put("frameCounter", this.frameCounter);
+		this.put("frameTime", this.frameTime);
+		this.put("frameTimeCounter", this.frameTimeCounter);
+		long dayTime = level != null ? level.getDefaultClockTime() : 0L;
+		this.put("worldTime", (int) Math.floorMod(dayTime, 24000L));
+		this.put("worldDay", (int) Math.floorDiv(dayTime, 24000L));
+		this.put("moonPhase", sky.moonPhase.ordinal());
+
+		// Celestial bodies ---------------------------------------------------------------------
+		float skyAngle = fract(sky.sunAngle / (2.0 * Math.PI));
+		float sunAngle = skyAngle < 0.75f ? skyAngle + 0.25f : skyAngle - 0.75f;
+		boolean day = sunAngle <= 0.5f;
+		this.put("sunAngle", sunAngle);
+		this.put("shadowAngle", day ? sunAngle : sunAngle - 0.5f);
+
+		Matrix4f celestial = new Matrix4f(this.modelView)
+			.rotateY((float) Math.toRadians(-90.0))
+			.rotateZ((float) Math.toRadians(this.sunPathRotation))
+			.rotateX(sky.sunAngle);
+		Vector4f sun = celestial.transform(new Vector4f(0.0f, 100.0f, 0.0f, 0.0f));
+		Vector4f moon = celestial.transform(new Vector4f(0.0f, -100.0f, 0.0f, 0.0f));
+		Vector4f up = new Matrix4f(this.modelView).rotateY((float) Math.toRadians(-90.0)).transform(new Vector4f(0.0f, 100.0f, 0.0f, 0.0f));
+		this.put("sunPosition", sun.x, sun.y, sun.z);
+		this.put("moonPosition", moon.x, moon.y, moon.z);
+		Vector4f light = day ? sun : moon;
+		this.put("shadowLightPosition", light.x, light.y, light.z);
+		this.put("upPosition", up.x, up.y, up.z);
+
+		// Weather and environment --------------------------------------------------------------
+		float rain = level != null ? level.getRainLevel(partialTick) : 0.0f;
+		this.put("rainStrength", rain);
+		this.put("thunderStrength", level != null ? level.getThunderLevel(partialTick) : 0.0f);
+		this.wetness = this.smoothInitialised ? smooth(this.wetness, rain, rain > this.wetness ? this.wetnessHalflife : this.drynessHalflife, this.frameTime) : rain;
+		this.put("wetness", this.wetness);
+
+		Vector4f fog = camera.fogData.color;
+		this.fogColor.set(fog.x, fog.y, fog.z, 1.0f);
+		this.put("fogColor", fog.x, fog.y, fog.z);
+		if (sky.skyColor != null) this.put("skyColor", sky.skyColor.x(), sky.skyColor.y(), sky.skyColor.z());
+		this.put("fogStart", camera.fogData.environmentalStart);
+		this.put("fogEnd", camera.fogData.environmentalEnd);
+		this.put("fogDensity", 0.0f);
+		this.put("fogMode", 9729);
+		this.put("fogShape", 0);
+		this.put("cloudHeight", levelState.cloudHeight);
+		this.put("endFlashIntensity", sky.endFlashIntensity);
+
+		FogType fogType = camera.fogType;
+		this.put("isEyeInWater", fogType == FogType.WATER ? 1 : fogType == FogType.LAVA ? 2 : fogType == FogType.POWDER_SNOW ? 3 : 0);
+
+		int blockLight = 0;
+		int skyLight = 0;
+		if (level != null && cameraEntity != null) {
+			BlockPos eyePos = BlockPos.containing(cameraEntity.getEyePosition(partialTick));
+			blockLight = level.getBrightness(LightLayer.BLOCK, eyePos) * 16;
+			skyLight = level.getBrightness(LightLayer.SKY, eyePos) * 16;
+		}
+		this.put("eyeBrightness", blockLight, skyLight);
+		if (this.smoothInitialised) {
+			this.eyeBrightnessSmoothBlock = smooth(this.eyeBrightnessSmoothBlock, blockLight, this.eyeBrightnessHalflife, this.frameTime);
+			this.eyeBrightnessSmoothSky = smooth(this.eyeBrightnessSmoothSky, skyLight, this.eyeBrightnessHalflife, this.frameTime);
+		} else {
+			this.eyeBrightnessSmoothBlock = blockLight;
+			this.eyeBrightnessSmoothSky = skyLight;
+		}
+		this.put("eyeBrightnessSmooth", Math.round(this.eyeBrightnessSmoothBlock), Math.round(this.eyeBrightnessSmoothSky));
+		this.smoothInitialised = true;
+
+		if (level != null) {
+			this.put("hasCeiling", level.dimensionType().hasCeiling());
+			this.put("hasSkylight", level.dimensionType().hasSkyLight());
+			this.put("bedrockLevel", level.dimensionType().minY());
+			this.put("heightLimit", level.dimensionType().height());
+			this.put("logicalHeightLimit", level.dimensionType().logicalHeight());
+			this.put("ambientLight", level.dimensionType().ambientLight());
+		}
+
+		// Player -------------------------------------------------------------------------------
+		float nightVision = 0.0f;
+		float blindness = 0.0f;
+		float darkness = 0.0f;
+		if (cameraEntity instanceof LivingEntity living) {
+			MobEffectInstance nv = living.getEffect(MobEffects.NIGHT_VISION);
+			if (nv != null) nightVision = nv.isInfiniteDuration() || nv.getDuration() > 200 ? 1.0f : 0.7f + (float) Math.sin((nv.getDuration() - partialTick) * Math.PI * 0.2) * 0.3f;
+			MobEffectInstance blind = living.getEffect(MobEffects.BLINDNESS);
+			if (blind != null) blindness = blind.isInfiniteDuration() ? 1.0f : Math.min(1.0f, blind.getDuration() / 20.0f);
+			MobEffectInstance dark = living.getEffect(MobEffects.DARKNESS);
+			if (dark != null) darkness = dark.getBlendFactor(living, partialTick);
+		}
+		this.put("nightVision", nightVision);
+		this.put("blindness", blindness);
+		this.put("darknessFactor", darkness);
+		this.put("darknessLightFactor", darkness);
+
+		if (player != null) {
+			this.put("is_sneaking", player.isCrouching());
+			this.put("is_sprinting", player.isSprinting());
+			this.put("is_hurt", player.hurtTime > 0);
+			this.put("is_invisible", player.isInvisible());
+			this.put("is_burning", player.isOnFire());
+			this.put("is_on_ground", player.onGround());
+			this.put("currentPlayerHealth", player.getHealth() / Math.max(1.0f, player.getMaxHealth()));
+			this.put("maxPlayerHealth", player.getMaxHealth());
+			this.put("currentPlayerHunger", player.getFoodData().getFoodLevel() / 20.0f);
+			this.put("maxPlayerHunger", 20.0f);
+			this.put("currentPlayerAir", Math.max(0.0f, (float) player.getAirSupply() / Math.max(1, player.getMaxAirSupply())));
+			this.put("maxPlayerAir", player.getMaxAirSupply());
+			this.put("currentPlayerArmor", player.getArmorValue() / 50.0f);
+			this.put("maxPlayerArmor", 50.0f);
+		}
+
+		this.put("heldItemId", -1);
+		this.put("heldItemId2", -1);
+		this.put("currentSelectedBlockId", -1);
+		this.put("vehicleId", -1);
+		this.put("moonBrightness", 1.0f);
+		this.put("glintAlpha", 1.0f);
+
+		this.data.position(0).limit(BLOCK.byteSize());
+		RenderSystem.getDevice().createCommandEncoder().writeToBuffer(this.buffer.slice(), this.data);
+	}
+
+	@Override
+	public void close() {
+		this.buffer.close();
+		MemoryUtil.memFree(this.data);
+	}
+}

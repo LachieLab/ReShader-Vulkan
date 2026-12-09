@@ -17,8 +17,8 @@ loom {
 	runs {
 		client {
 			// Dev-only switches read by dev.reshader.dev.DevHarness; ignored when unset.
-			if (project.hasProperty('reshaderDev')) {
-				property 'reshader.dev', project.property('reshaderDev').toString()
+			['reshaderDev': 'reshader.dev', 'reshaderDevWorld': 'reshader.dev.world', 'reshaderDevCommands': 'reshader.dev.commands'].each { prop, key ->
+				if (project.hasProperty(prop)) property key, project.property(prop).toString()
 			}
 		}
 	}
