@@ -66,7 +66,7 @@ public final class BuiltinUniforms {
 			"frameCounter", "moonPhase", "isEyeInWater", "heldItemId", "heldItemId2", "heldBlockLightValue",
 			"heldBlockLightValue2", "fogMode", "fogShape", "hideGUI", "renderStage", "terrainIconSize",
 			"bedrockLevel", "heightLimit", "logicalHeightLimit", "biome", "biome_category", "biome_precipitation",
-			"currentColorSpace",
+			"currentColorSpace", "rsDebug",
 		}) {
 			add(n, "int");
 		}

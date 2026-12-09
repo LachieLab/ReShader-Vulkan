@@ -27,7 +27,11 @@ import dev.reshader.mixin.RenderPipelineInvoker;
 import dev.reshader.pack.ProgramSource;
 import dev.reshader.pack.PropertiesFile;
 import dev.reshader.pack.ShaderPack;
+import com.mojang.renderpearl.api.buffers.GpuBuffer;
 import dev.reshader.uniform.BuiltinUniforms;
+import java.nio.ByteBuffer;
+import org.lwjgl.system.MemoryUtil;
+import dev.reshader.uniform.CustomUniforms;
 import net.minecraft.client.renderer.GameRenderer;
 import net.minecraft.client.renderer.ShaderDefines;
 import net.minecraft.resources.Identifier;
@@ -148,6 +152,9 @@ public final class WorldPipeline implements AutoCloseable {
 	private final Map<PrimitiveTopology, Variant> nullVariants = new HashMap<>();
 
 	public final FrameUniforms uniforms = new FrameUniforms();
+	private CustomUniforms custom;
+	private ByteBuffer customData;
+	private GpuBuffer customBuffer;
 	private final DefaultTextures textures = new DefaultTextures();
 	private RenderTargets targets;
 	private CompiledRenderPipeline depthConvert;
@@ -201,6 +208,12 @@ public final class WorldPipeline implements AutoCloseable {
 			this.customTexturePaths.put("custom." + e.getKey(), e.getValue().trim());
 		}
 
+		this.loadCustomUniforms(properties);
+
+		// Textures are uploaded now: nothing can be uploaded once a render pass is open.
+		for (String path : this.customTexturePaths.values()) this.textures.packTexture(pack, texturePath(path));
+		this.textures.noise(this.noiseResolution);
+
 		this.depthConvert = this.compileUtility("depth_convert", DEPTH_CONVERT_FRAGMENT, GpuFormat.R32_FLOAT);
 		this.blit = this.compileUtility("blit", BLIT_FRAGMENT, outputFormat);
 
@@ -237,6 +250,32 @@ public final class WorldPipeline implements AutoCloseable {
 		this.uniforms.wetnessHalflife = parseFloat(consts.get("wetnessHalflife"), 600.0f);
 		this.uniforms.drynessHalflife = parseFloat(consts.get("drynessHalflife"), 200.0f);
 		this.uniforms.eyeBrightnessHalflife = parseFloat(consts.get("eyeBrightnessHalflife"), 10.0f);
+	}
+
+	private void loadCustomUniforms(PropertiesFile properties) {
+		Map<String, String> definitions = new LinkedHashMap<>();
+		for (Map.Entry<String, String> e : properties.all().entrySet()) {
+			if (e.getKey().startsWith("uniform.") || e.getKey().startsWith("variable.")) definitions.put(e.getKey(), e.getValue());
+		}
+		if (definitions.isEmpty()) return;
+
+		Map<String, String> macros = this.pack.propertyMacros();
+		CustomUniforms uniforms = new CustomUniforms(definitions, this.uniforms.data(), name -> {
+			Double constant = BiomeInfo.constant(name);
+			if (constant != null) return constant;
+			String macro = macros.get(name);
+			if (macro == null) return null;
+			try {
+				return Double.parseDouble(macro.trim());
+			} catch (NumberFormatException e) {
+				return null;
+			}
+		}, this::warnOnce);
+		if (uniforms.isEmpty()) return;
+
+		this.custom = uniforms;
+		this.customData = MemoryUtil.memCalloc(uniforms.block().byteSize());
+		this.customBuffer = RenderSystem.getDevice().createBuffer(() -> "ReShader custom uniforms", 136, uniforms.block().byteSize());
 	}
 
 	private static float parseFloat(String text, float fallback) {
@@ -329,6 +368,7 @@ public final class WorldPipeline implements AutoCloseable {
 			options.name = source.name;
 			options.adapter = FullscreenAdapter.INSTANCE;
 			options.drawBuffers = buffers;
+			if (this.custom != null) options.customUniforms = this.custom.block();
 
 			// First pass: find out which of the declared draw buffers the shader really writes.
 			final int[] declared = buffers;
@@ -359,6 +399,7 @@ public final class WorldPipeline implements AutoCloseable {
 
 			Map<String, UniformType> uniforms = new LinkedHashMap<>();
 			if (result.usesFrameBlock) uniforms.put(BuiltinUniforms.BLOCK_NAME, UniformType.UNIFORM_BUFFER);
+			if (result.usesCustomBlock) uniforms.put(CustomUniforms.BLOCK_NAME, UniformType.UNIFORM_BUFFER);
 			for (String sampler : result.samplers.keySet()) uniforms.put(sampler, UniformType.COMBINED_IMAGE_SAMPLER);
 
 			ColorTargetState[] states;
@@ -530,6 +571,7 @@ public final class WorldPipeline implements AutoCloseable {
 		options.drawBuffers = drawBuffers(program);
 		options.attachmentLocation = i -> i >= 0 && i < TargetSettings.COUNT ? this.gbufferSlot[i] : -1;
 		options.hasHostTextures = true;
+		if (this.custom != null) options.customUniforms = this.custom.block();
 		if (source.getShaderDefines().values().containsKey("ALPHA_CUTOUT")) options.alphaTest = config.alphaTestRef;
 
 		String vertex = program.vertex() != null ? program.vertex() : DEFAULT_GEOMETRY_VERTEX;
@@ -540,6 +582,10 @@ public final class WorldPipeline implements AutoCloseable {
 		if (result.usesFrameBlock && !layout.contains(BuiltinUniforms.BLOCK_NAME)) {
 			extra.put(BuiltinUniforms.BLOCK_NAME, UniformType.UNIFORM_BUFFER);
 			bindings |= this.bindingBit(BuiltinUniforms.BLOCK_NAME);
+		}
+		if (result.usesCustomBlock) {
+			extra.put(CustomUniforms.BLOCK_NAME, UniformType.UNIFORM_BUFFER);
+			bindings |= this.bindingBit(CustomUniforms.BLOCK_NAME);
 		}
 		for (String sampler : result.samplers.keySet()) {
 			if (layout.contains(sampler)) continue;
@@ -621,6 +667,11 @@ public final class WorldPipeline implements AutoCloseable {
 		return compiled == null ? null : new Variant(compiled, 0L, true);
 	}
 
+	/** A pipeline that matches the geometry targets and draws nothing; the last resort when all else fails. */
+	CompiledRenderPipeline fallbackPipeline(PrimitiveTopology topology) {
+		return this.nullVariant(topology).pipeline;
+	}
+
 	private Variant nullVariant(PrimitiveTopology topology) {
 		return this.nullVariants.computeIfAbsent(topology, t -> {
 			ColorTargetState[] states = new ColorTargetState[this.gbufferTargets.length];
@@ -669,6 +720,8 @@ public final class WorldPipeline implements AutoCloseable {
 			String name = e.getKey();
 			if (name.equals(BuiltinUniforms.BLOCK_NAME)) {
 				pass.setUniform(name, this.uniforms.buffer());
+			} else if (name.equals(CustomUniforms.BLOCK_NAME)) {
+				pass.setUniform(name, this.customBuffer);
 			} else {
 				this.bindSampler(pass, name, Stage.GBUFFERS);
 			}
@@ -684,7 +737,7 @@ public final class WorldPipeline implements AutoCloseable {
 		if (customPath == null) customPath = this.customTexturePaths.get("custom." + name);
 		if (customPath == null && name.equals("noisetex")) customPath = this.customTexturePaths.get("noise");
 		if (customPath != null) {
-			GpuTextureView custom = this.textures.packTexture(this.pack, customPath.split("\\s+")[0]);
+			GpuTextureView custom = this.textures.loadedPackTexture(texturePath(customPath));
 			if (custom != null) {
 				pass.setUniform(name, custom, RenderSystem.getSamplerCache().getRepeat(FilterMode.LINEAR));
 				return;
@@ -707,6 +760,12 @@ public final class WorldPipeline implements AutoCloseable {
 			case "rs_specular" -> pass.setUniform(name, this.textures.black, nearest);
 			default -> pass.setUniform(name, this.textures.white, nearest);
 		}
+	}
+
+	/** A texture directive is a path optionally followed by format parameters. */
+	private static String texturePath(String directive) {
+		String path = directive.trim().split("\\s+")[0];
+		return path.startsWith("/") ? path.substring(1) : path;
 	}
 
 	private static String legacyName(String name) {
@@ -743,6 +802,11 @@ public final class WorldPipeline implements AutoCloseable {
 		this.targets.clearFresh(encoder);
 
 		this.uniforms.update(gameRenderer, projection, width, height);
+		if (this.custom != null) {
+			this.custom.update(this.uniforms.frameTime, this.customData);
+			this.customData.position(0).limit(this.custom.block().byteSize());
+			encoder.writeToBuffer(this.customBuffer.slice(), this.customData);
+		}
 
 		for (int i = 0; i < TargetSettings.COUNT; i++) {
 			if (!this.usedTargets[i] || !this.settings.clear[i] || TargetSettings.isInteger(this.settings.format[i])) continue;
@@ -766,9 +830,14 @@ public final class WorldPipeline implements AutoCloseable {
 		}
 	}
 
+	private boolean debugStopped;
+
 	private void run(List<FullscreenPass> passes, Stage stage) {
 		CommandEncoder encoder = RenderSystem.getDevice().createCommandEncoder();
+		String stopAfter = ShaderRenderer.debugStopAfter;
 		for (FullscreenPass p : passes) {
+			if (this.debugStopped) return;
+			if (p.name.equals(stopAfter)) this.debugStopped = true;
 			RenderPassDescriptor.Builder descriptor = RenderPassDescriptor.builder(() -> "ReShader " + p.name);
 			for (int target : p.targets) descriptor.withColorAttachment(this.targets.alternate(target));
 			try (RenderPass pass = encoder.createRenderPass(descriptor.build())) {
@@ -781,12 +850,14 @@ public final class WorldPipeline implements AutoCloseable {
 	private void draw(RenderPass pass, FullscreenPass p, Stage stage) {
 		pass.setPipeline(p.pipeline);
 		if (p.usesFrameBlock) pass.setUniform(BuiltinUniforms.BLOCK_NAME, this.uniforms.buffer());
+		if (p.usesCustomBlock) pass.setUniform(CustomUniforms.BLOCK_NAME, this.customBuffer);
 		for (String sampler : p.samplers) this.bindSampler(pass, sampler, stage);
 		pass.draw(3, 1, 0, 0);
 	}
 
 	/** Runs between opaque and translucent geometry. */
 	void runDeferred(GpuTextureView sceneDepth) {
+		this.debugStopped = ShaderRenderer.debugStopAfter.equals("gbuffers");
 		this.convertDepth(sceneDepth, this.targets.depthPre());
 		this.run(this.deferred, Stage.DEFERRED);
 	}
@@ -798,11 +869,13 @@ public final class WorldPipeline implements AutoCloseable {
 
 		RenderPassDescriptor descriptor = RenderPassDescriptor.builder(() -> "ReShader final").withColorAttachment(output).build();
 		try (RenderPass pass = RenderSystem.getDevice().createCommandEncoder().createRenderPass(descriptor)) {
-			if (this.finalPass != null) {
+			int show = ShaderRenderer.debugShowTarget;
+			boolean debug = show >= 0 && show < TargetSettings.COUNT && this.usedTargets[show];
+			if (this.finalPass != null && !debug && !this.debugStopped) {
 				this.draw(pass, this.finalPass, Stage.COMPOSITE);
 			} else {
 				pass.setPipeline(this.blit);
-				pass.setUniform("rs_source", this.targets.current(0), RenderSystem.getSamplerCache().getClampToEdge(FilterMode.NEAREST));
+				pass.setUniform("rs_source", this.targets.current(debug ? show : 0), RenderSystem.getSamplerCache().getClampToEdge(FilterMode.NEAREST));
 				pass.draw(3, 1, 0, 0);
 			}
 		}
@@ -819,5 +892,7 @@ public final class WorldPipeline implements AutoCloseable {
 		if (this.targets != null) this.targets.close();
 		this.textures.close();
 		this.uniforms.close();
+		if (this.customBuffer != null) this.customBuffer.close();
+		if (this.customData != null) MemoryUtil.memFree(this.customData);
 	}
 }

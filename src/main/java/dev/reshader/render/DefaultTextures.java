@@ -82,7 +82,15 @@ public final class DefaultTextures implements AutoCloseable {
 		this.noise = view;
 	}
 
-	/** Loads an image from the pack, or returns null when it is missing or unreadable. */
+	/** An image previously loaded with {@link #packTexture}, or null. Safe to call inside a render pass. */
+	public GpuTextureView loadedPackTexture(String path) {
+		return this.packTextures.get(path);
+	}
+
+	/**
+	 * Loads an image from the pack, or returns null when it is missing or unreadable. Uploads
+	 * the image, so it must not be called while a render pass is open.
+	 */
 	public GpuTextureView packTexture(ShaderPack pack, String path) {
 		if (this.packTextures.containsKey(path)) return this.packTextures.get(path);
 

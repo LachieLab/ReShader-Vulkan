@@ -42,6 +42,15 @@ public final class ShaderRenderer {
 	private static GpuTextureView sceneDepth;
 	private static int failureDumps;
 
+	/**
+	 * Diagnostics: name of the last full-screen program to run ("gbuffers" runs none), and the
+	 * colour target to show instead of the final pass (-1 for normal output).
+	 */
+	public static volatile String debugStopAfter = System.getProperty("reshader.debug.stop", "");
+	public static volatile int debugShowTarget = Integer.getInteger("reshader.debug.show", -1);
+	/** Diagnostics: value of the {@code rsDebug} uniform, for probes added to a pack under test. */
+	public static volatile int debugValue = Integer.getInteger("reshader.debug.value", 0);
+
 	private ShaderRenderer() {
 	}
 
@@ -201,9 +210,14 @@ public final class ShaderRenderer {
 		PipelineInfo info = ext.reshader$info();
 		if (info == null) return pipeline;
 
-		Variant variant = context.pipeline.variantFor(info, context.phase);
-		if (variant.bindings != 0L) context.pipeline.bindForGeometry(pass, context, variant.bindings);
-		return variant.pipeline;
+		try {
+			Variant variant = context.pipeline.variantFor(info, context.phase);
+			if (variant.bindings != 0L) context.pipeline.bindForGeometry(pass, context, variant.bindings);
+			return variant.pipeline;
+		} catch (RuntimeException e) {
+			fail("could not prepare pipeline " + info.source.getLocation(), e);
+			return context.pipeline.fallbackPipeline(info.source.getPrimitiveTopology());
+		}
 	}
 
 	/**

@@ -12,11 +12,13 @@ import net.minecraft.client.renderer.state.level.CameraRenderState;
 import net.minecraft.client.renderer.state.level.LevelRenderState;
 import net.minecraft.client.renderer.state.level.SkyRenderState;
 import net.minecraft.core.BlockPos;
+import net.minecraft.core.Holder;
 import net.minecraft.world.effect.MobEffectInstance;
 import net.minecraft.world.effect.MobEffects;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.level.LightLayer;
+import net.minecraft.world.level.biome.Biome;
 import net.minecraft.world.level.material.FogType;
 import net.minecraft.world.phys.Vec3;
 import org.joml.Matrix4f;
@@ -72,6 +74,11 @@ public final class FrameUniforms implements AutoCloseable {
 
 	public GpuBuffer buffer() {
 		return this.buffer;
+	}
+
+	/** The CPU copy of the block; valid until the next update. */
+	public ByteBuffer data() {
+		return this.data;
 	}
 
 	private void put(String name, float value) {
@@ -257,6 +264,15 @@ public final class FrameUniforms implements AutoCloseable {
 		this.smoothInitialised = true;
 
 		if (level != null) {
+			BlockPos cameraBlock = BlockPos.containing(pos);
+			Holder<Biome> biome = level.getBiome(cameraBlock);
+			this.put("biome", BiomeInfo.id(biome));
+			this.put("biome_category", BiomeInfo.category(biome));
+			int precipitation = BiomeInfo.precipitation(level, biome, cameraBlock);
+			this.put("biome_precipitation", precipitation);
+			this.put("temperature", biome.value().getBaseTemperature());
+			this.put("rainfall", precipitation == 0 ? 0.0f : 0.5f);
+
 			this.put("hasCeiling", level.dimensionType().hasCeiling());
 			this.put("hasSkylight", level.dimensionType().hasSkyLight());
 			this.put("bedrockLevel", level.dimensionType().minY());
@@ -305,6 +321,7 @@ public final class FrameUniforms implements AutoCloseable {
 		this.put("vehicleId", -1);
 		this.put("moonBrightness", 1.0f);
 		this.put("glintAlpha", 1.0f);
+		this.put("rsDebug", ShaderRenderer.debugValue);
 
 		this.data.position(0).limit(BLOCK.byteSize());
 		RenderSystem.getDevice().createCommandEncoder().writeToBuffer(this.buffer.slice(), this.data);

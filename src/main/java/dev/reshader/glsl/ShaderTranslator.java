@@ -484,6 +484,45 @@ public final class ShaderTranslator {
 		}
 	}
 
+	private static final Set<String> STORAGE_QUALIFIERS = Set.of("uniform", "attribute", "varying", "in", "out", "inout", "const", "buffer");
+
+	/**
+	 * Splits "T a = x, b = y;" into the declaration "T a, b;" (written to {@code out}) and the
+	 * assignments "a = x;" and "b = y;" (added to {@code deferred}). Returns false when the
+	 * declaration has to stay as it is.
+	 */
+	private static boolean deferInitialisers(GlobalParser.Item item, StringBuilder out, List<String> deferred) {
+		Decl d = GlobalParser.parseDecl(item.toks);
+		if (d == null || d.declarators.isEmpty()) return false;
+		for (String q : d.qualifiers) {
+			if (STORAGE_QUALIFIERS.contains(q)) return false;
+		}
+		if (d.typeArray != null && d.typeArray.isEmpty()) return false;
+
+		boolean any = false;
+		for (Decl.Declarator dc : d.declarators) {
+			if (dc.init == null) continue;
+			// Unsized arrays take their size from the initialiser; brace lists cannot be assigned.
+			if ((dc.arraySize != null && dc.arraySize.isEmpty()) || dc.init.startsWith("{")) return false;
+			any = true;
+		}
+		if (!any) return false;
+
+		for (String q : d.qualifiers) out.append(q).append(' ');
+		out.append(d.type);
+		if (d.typeArray != null) out.append('[').append(d.typeArray).append(']');
+		out.append(' ');
+		for (int i = 0; i < d.declarators.size(); i++) {
+			Decl.Declarator dc = d.declarators.get(i);
+			if (i > 0) out.append(", ");
+			out.append(dc.name);
+			if (dc.arraySize != null) out.append('[').append(dc.arraySize).append(']');
+			if (dc.init != null) deferred.add(dc.name + " = " + dc.init + ";");
+		}
+		out.append(";");
+		return true;
+	}
+
 	private static boolean isTypeName(String s) {
 		return Std140.isBlockType(s) || s.startsWith("sampler") || s.startsWith("isampler") || s.startsWith("usampler");
 	}
@@ -913,12 +952,20 @@ public final class ShaderTranslator {
 
 		sb.append('\n');
 
+		// Initialisers of the pack's global variables may read values that only exist once the wrapper
+		// main has set them up (gl_FragCoord, attributes, converted uniforms), so they run from there.
+		List<String> deferred = new ArrayList<>();
 		for (GlobalParser.Item item : st.items) {
 			if (item.removed) continue;
+			if (item.kind == GlobalParser.Kind.DECLARATION && item.decl != null && deferInitialisers(item, sb, deferred)) continue;
 			for (Tok t : item.toks) sb.append(t.text);
 		}
 
-		sb.append("\n\nvoid main() {\n");
+		sb.append("\n\nvoid rs_init_globals() {\n");
+		for (String line : deferred) sb.append('\t').append(line).append('\n');
+		sb.append("}\n");
+
+		sb.append("\nvoid main() {\n");
 
 		if (st.used.contains("rs_Fog")) {
 			sb.append("\trs_Fog = rs_FogParameters(vec4(").append(this.frameRef(st, "fogColor")).append(", 1.0), ")
@@ -947,18 +994,18 @@ public final class ShaderTranslator {
 			if (st.varyings.containsKey("rs_FrontColor")) sb.append("\trs_FrontColor = vec4(1.0);\n");
 
 			if (adapter.runsMainTwice(st.used)) {
-				sb.append("\trs_pack_main();\n");
+				sb.append("\trs_init_globals();\n\trs_pack_main();\n");
 				sb.append(adapter.vertexBetween(st.used));
-				sb.append("\trs_pack_main();\n");
+				sb.append("\trs_init_globals();\n\trs_pack_main();\n");
 			} else {
-				sb.append("\trs_pack_main();\n");
+				sb.append("\trs_init_globals();\n\trs_pack_main();\n");
 			}
 
 			sb.append(adapter.vertexPost(st.used));
 			// OpenGL clip space (z in [-w, w], near at -w) to the game's reverse-Z zero-to-one clip space.
 			sb.append("\tgl_Position.z = (gl_Position.w - gl_Position.z) * 0.5;\n");
 		} else {
-			sb.append("\trs_pack_main();\n");
+			sb.append("\trs_init_globals();\n\trs_pack_main();\n");
 			sb.append(adapter.fragmentPost(st.used));
 			if (!Float.isNaN(this.options.alphaTest) && this.hasOutput(st, 0)) {
 				sb.append("\tif (").append(this.outputName(st, 0)).append(".a < ").append(floatLiteral(this.options.alphaTest)).append(") discard;\n");
