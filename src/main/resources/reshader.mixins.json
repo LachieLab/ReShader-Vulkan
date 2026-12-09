@@ -5,19 +5,23 @@
 	"client": [
 		"BufferBuilderMixin",
 		"ClientLevelMixin",
-    "ChunkSectionLayerMixin",
-    "FrontendCommandEncoderMixin",
+		"ChunkSectionLayerMixin",
+		"FeatureRenderDispatcherAccessor",
+		"FirstPersonHandsAndItemsRendererMixin",
+		"FrontendCommandEncoderMixin",
 		"FrontendGpuDeviceMixin",
 		"FrontendRenderPassMixin",
 		"FrontendRenderPipelineMixin",
 		"GameRendererMixin",
 		"ItemMixin",
+		"ItemStackRenderStateAccessor",
+		"LayerRenderStateAccessor",
 		"LevelExtractorMixin",
-    "LevelRendererMixin",
+		"LevelRendererMixin",
 		"PreparedFrameMixin",
 		"RenderPipelineInvoker",
-    "SectionCompilerMixin",
-    "SectionRenderDispatcherMixin"
+		"SectionCompilerMixin",
+		"SectionRenderDispatcherMixin"
 	],
 	"injectors": {
 		"defaultRequire": 1

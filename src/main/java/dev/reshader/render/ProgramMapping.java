@@ -94,12 +94,11 @@ public final class ProgramMapping {
 			return shadow == null ? null : new Target(shadow, stageOf(shadow, phase));
 		}
 		if (main == null) return null;
-		if (phase == Phase.HAND) {
-			// Whatever is drawn as part of the hand belongs to the hand programs.
+		if (phase == Phase.HAND || phase == Phase.HAND_TRANSLUCENT) {
+			// Whatever is drawn as part of a hand belongs to the hand programs: which one goes by the hand.
 			main = switch (main) {
-				case ARMOR_GLINT, LINE, HAND, HAND_WATER -> main;
-				case ENTITIES_TRANSLUCENT, BLOCK_TRANSLUCENT, PARTICLES_TRANSLUCENT, WATER -> ProgramId.HAND_WATER;
-				default -> ProgramId.HAND;
+				case ARMOR_GLINT, LINE -> main;
+				default -> phase == Phase.HAND ? ProgramId.HAND : ProgramId.HAND_WATER;
 			};
 		}
 		return new Target(main, stageOf(main, phase));
@@ -148,13 +147,16 @@ public final class ProgramMapping {
 			};
 		}
 
-		if (phase == Phase.HAND) {
+		if (phase == Phase.HAND || phase == Phase.HAND_TRANSLUCENT) {
+			// A hand and what it holds are drawn as one thing: solid ahead of the deferred programs, or, when it
+			// holds a see-through block, after everything else.
+			ProgramId hand = phase == Phase.HAND ? ProgramId.HAND : ProgramId.HAND_WATER;
+			int stage = phase == Phase.HAND ? STAGE_HAND_SOLID : STAGE_HAND_TRANSLUCENT;
 			return switch (shader) {
-				case "core/entity", "core/item", "core/block", "core/terrain", "core/particle", "core/rendertype_beacon_beam" ->
-					translucent ? new Target(ProgramId.HAND_WATER, STAGE_HAND_TRANSLUCENT) : new Target(ProgramId.HAND, STAGE_HAND_SOLID);
-				case "core/glint" -> new Target(ProgramId.ARMOR_GLINT, STAGE_HAND_SOLID);
-				case "core/rendertype_lines" -> new Target(ProgramId.LINE, STAGE_HAND_SOLID);
-				case "core/text" -> isWorldText(pipeline) ? new Target(ProgramId.HAND, STAGE_HAND_SOLID) : null;
+				case "core/entity", "core/item", "core/block", "core/terrain", "core/particle", "core/rendertype_beacon_beam" -> new Target(hand, stage);
+				case "core/glint" -> new Target(ProgramId.ARMOR_GLINT, stage);
+				case "core/rendertype_lines" -> new Target(ProgramId.LINE, stage);
+				case "core/text" -> isWorldText(pipeline) ? new Target(hand, stage) : null;
 				default -> null;
 			};
 		}

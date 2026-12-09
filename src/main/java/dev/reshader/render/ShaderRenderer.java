@@ -9,6 +9,8 @@ import com.mojang.renderpearl.api.textures.GpuTexture;
 import com.mojang.renderpearl.api.textures.GpuTextureView;
 import dev.reshader.ReShader;
 import dev.reshader.dev.DevHarness;
+import dev.reshader.mixin.ItemStackRenderStateAccessor;
+import dev.reshader.mixin.LayerRenderStateAccessor;
 import dev.reshader.pack.IdMap;
 import dev.reshader.pack.ShaderPack;
 import dev.reshader.terrain.BlockIds;
@@ -17,6 +19,9 @@ import net.minecraft.client.Minecraft;
 import net.minecraft.client.multiplayer.ClientLevel;
 import net.minecraft.client.renderer.GameRenderer;
 import net.minecraft.client.renderer.culling.Frustum;
+import net.minecraft.client.renderer.item.ItemStackRenderState;
+import net.minecraft.world.item.BlockItem;
+import net.minecraft.world.item.ItemStack;
 import org.joml.Matrix4f;
 import org.joml.Vector4fc;
 
@@ -34,6 +39,8 @@ public final class ShaderRenderer {
 	/** Scales the hand's depth range into [0.4375, 0.5625] so it never intersects the world (MC_HAND_DEPTH). */
 	private static final Matrix4f HAND_DEPTH = new Matrix4f().m22(0.125f).m32(0.4375f);
 
+	private static final int ALL_HANDS = 0, SOLID_HANDS = 1, TRANSLUCENT_HANDS = 2;
+
 	private static ShaderPack pack;
 	private static WorldPipeline world;
 	private static String worldKey;
@@ -47,6 +54,10 @@ public final class ShaderRenderer {
 	private static int failureDumps;
 	private static volatile String failure;
 	private static boolean renderingShadows;
+	/** Which of the two hands a hand pass draws: all of them, those holding something solid, or the others. */
+	private static int hands = ALL_HANDS;
+	/** Whether this frame's solid hands were drawn ahead of the deferred programs. */
+	private static boolean solidHandsDrawn;
 	private static volatile boolean flatBlockShading;
 
 	/**
@@ -165,6 +176,8 @@ public final class ShaderRenderer {
 	public static void beginWorld(GameRenderer gameRenderer, Matrix4f projection) {
 		frame = null;
 		pendingContext = null;
+		hands = ALL_HANDS;
+		solidHandsDrawn = false;
 		if (!isEnabled()) return;
 
 		Minecraft mc = Minecraft.getInstance();
@@ -195,7 +208,7 @@ public final class ShaderRenderer {
 		return switch (label) {
 			case "Sky" -> Phase.SKY;
 			case "Main", "Solid" -> phase == Phase.TRANSLUCENT ? Phase.TRANSLUCENT : Phase.SOLID;
-			case "Item in hand" -> Phase.HAND;
+			case "Item in hand" -> hands == TRANSLUCENT_HANDS ? Phase.HAND_TRANSLUCENT : Phase.HAND;
 			default -> Phase.OTHER;
 		};
 	}
@@ -358,6 +371,7 @@ public final class ShaderRenderer {
 
 		try {
 			opaquePass.close();
+			drawSolidHands(pipeline);
 			pipeline.runDeferred(sceneDepth);
 		} catch (Throwable t) {
 			fail("deferred passes failed", t);
@@ -372,6 +386,45 @@ public final class ShaderRenderer {
 		return pass;
 	}
 
+	/**
+	 * Packs light the solid hands with everything else that is solid, in their deferred programs, so those are
+	 * drawn here rather than after the level, where the game draws them. A hand holding a see-through block waits.
+	 */
+	private static void drawSolidHands(WorldPipeline pipeline) {
+		pipeline.keepDepthWithoutHands(sceneDepth);
+		hands = SOLID_HANDS;
+		try {
+			((HandDrawer) Minecraft.getInstance().gameRenderer).reshader$drawHands();
+			solidHandsDrawn = true;
+		} catch (RuntimeException e) {
+			// They are drawn after the level instead, as the game does it.
+			ReShader.LOGGER.warn("Could not draw the hands ahead of the deferred programs", e);
+		} finally {
+			hands = ALL_HANDS;
+			pendingContext = null;
+		}
+	}
+
+	/** Called before the game draws the hands, after the level. */
+	public static void beginLateHands() {
+		hands = frame != null && solidHandsDrawn ? TRANSLUCENT_HANDS : ALL_HANDS;
+	}
+
+	/** Whether the hand pass being drawn includes the hand that holds this item. */
+	public static boolean drawsHand(ItemStack stack, ItemStackRenderState state) {
+		return hands == ALL_HANDS || (hands == TRANSLUCENT_HANDS) == holdsTranslucentBlock(stack, state);
+	}
+
+	private static boolean holdsTranslucentBlock(ItemStack stack, ItemStackRenderState state) {
+		if (!(stack.getItem() instanceof BlockItem)) return false;
+		ItemStackRenderState.LayerRenderState[] layers = ((ItemStackRenderStateAccessor) state).reshader$layers();
+		int count = Math.min(layers.length, ((ItemStackRenderStateAccessor) state).reshader$activeLayerCount());
+		for (int i = 0; i < count; i++) {
+			if (!((LayerRenderStateAccessor) layers[i]).reshader$quads().translucent().isEmpty()) return true;
+		}
+		return false;
+	}
+
 	public static void endTranslucent(RenderPass pass) {
 		if (frame == null) return;
 		// The caller's try-with-resources only knows about the pass it opened itself.
@@ -381,6 +434,7 @@ public final class ShaderRenderer {
 
 	/** Called once the world and the hand have been drawn. */
 	public static void finishWorld() {
+		hands = ALL_HANDS;
 		WorldPipeline pipeline = frame;
 		if (pipeline != null) {
 			frame = null;

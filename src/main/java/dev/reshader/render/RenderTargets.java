@@ -36,6 +36,8 @@ public final class RenderTargets implements AutoCloseable {
 	private GpuTextureView depthPreView;
 	private GpuTexture depthFullTexture;
 	private GpuTextureView depthFullView;
+	private GpuTexture depthNoHandTexture;
+	private GpuTextureView depthNoHandView;
 
 	public RenderTargets(int width, int height, TargetSettings settings) {
 		this.width = width;
@@ -140,6 +142,16 @@ public final class RenderTargets implements AutoCloseable {
 		return this.depthPreView;
 	}
 
+	/** The depth of what is solid, without the hands: only made for packs that ask for it. */
+	public GpuTextureView depthNoHand() {
+		if (this.depthNoHandView == null) {
+			GpuDevice device = RenderSystem.getDevice();
+			this.depthNoHandTexture = device.createTexture(() -> "ReShader depthtex2", USAGE, GpuFormat.R32_FLOAT, this.width, this.height, 1, 1);
+			this.depthNoHandView = device.createTextureView(this.depthNoHandTexture);
+		}
+		return this.depthNoHandView;
+	}
+
 	public GpuTextureView depthFull() {
 		if (this.depthFullView == null) {
 			GpuDevice device = RenderSystem.getDevice();
@@ -171,7 +183,10 @@ public final class RenderTargets implements AutoCloseable {
 		if (this.depthPreTexture != null) this.depthPreTexture.close();
 		if (this.depthFullView != null) this.depthFullView.close();
 		if (this.depthFullTexture != null) this.depthFullTexture.close();
+		if (this.depthNoHandView != null) this.depthNoHandView.close();
+		if (this.depthNoHandTexture != null) this.depthNoHandTexture.close();
 		this.depthPreView = null;
 		this.depthFullView = null;
+		this.depthNoHandView = null;
 	}
 }

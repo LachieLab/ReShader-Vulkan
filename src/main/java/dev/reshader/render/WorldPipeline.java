@@ -248,6 +248,8 @@ public final class WorldPipeline implements AutoCloseable {
 	private GpuBuffer customBuffer;
 	private final DefaultTextures textures = new DefaultTextures();
 	private RenderTargets targets;
+	/** Whether any program tells the depth of the hands from that of the world behind them (depthtex2). */
+	private final boolean depthWithoutHands;
 	private CompiledRenderPipeline depthConvert;
 	private CompiledRenderPipeline blit;
 	private CompiledRenderPipeline scaledBlit;
@@ -309,6 +311,12 @@ public final class WorldPipeline implements AutoCloseable {
 		for (ProgramSource s : compositeSources) this.collectConsts(s, consts);
 		if (finalSource != null) this.collectConsts(finalSource, consts);
 
+		List<ProgramSource> fullscreen = new ArrayList<>(deferredSources);
+		fullscreen.addAll(compositeSources);
+		if (finalSource != null) fullscreen.add(finalSource);
+		for (Optional<ProgramSource> geometry : this.programs.values()) geometry.ifPresent(fullscreen::add);
+		this.depthWithoutHands = fullscreen.stream().anyMatch(WorldPipeline::readsDepthWithoutHands);
+
 		this.settings = new TargetSettings(consts);
 		this.settings.applySizes(this.directives);
 		this.applyConsts(consts);
@@ -330,7 +338,9 @@ public final class WorldPipeline implements AutoCloseable {
 			Layout world = this.layoutOf(attached, id -> id != ProgramId.SKY_BASIC && id != ProgramId.SKY_TEXTURED && id != ProgramId.HAND && id != ProgramId.HAND_WATER);
 			Arrays.fill(this.layouts, world);
 			this.layouts[Phase.SKY.ordinal()] = this.layoutOf(attached, id -> id == ProgramId.SKY_BASIC || id == ProgramId.SKY_TEXTURED || id == ProgramId.BASIC || id == ProgramId.TEXTURED);
-			this.layouts[Phase.HAND.ordinal()] = this.layoutOf(attached, id -> id == ProgramId.HAND || id == ProgramId.HAND_WATER || id == ProgramId.ARMOR_GLINT || id == ProgramId.LINE);
+			Layout hands = this.layoutOf(attached, id -> id == ProgramId.HAND || id == ProgramId.HAND_WATER || id == ProgramId.ARMOR_GLINT || id == ProgramId.LINE);
+			this.layouts[Phase.HAND.ordinal()] = hands;
+			this.layouts[Phase.HAND_TRANSLUCENT.ordinal()] = hands;
 		}
 		this.layouts[Phase.SHADOW.ordinal()] = null;
 		for (Layout layout : this.layouts) {
@@ -455,6 +465,15 @@ public final class WorldPipeline implements AutoCloseable {
 	private static int[] drawBuffers(ProgramSource source) {
 		int[] buffers = source.drawBuffers();
 		return buffers != null ? buffers : DEFAULT_DRAW_BUFFERS;
+	}
+
+	/** Whether a program reads depthtex2, the depth of the world with neither the hands nor anything see-through. */
+	private static boolean readsDepthWithoutHands(ProgramSource source) {
+		try {
+			return source.fragment().contains("depthtex2") || source.vertex().contains("depthtex2");
+		} catch (RuntimeException e) {
+			return false;
+		}
 	}
 
 	private void collectConsts(ProgramSource source, Map<String, String> consts) {
@@ -1458,7 +1477,8 @@ public final class WorldPipeline implements AutoCloseable {
 				}
 			}
 			case "depthtex0" -> pass.setUniform(name, stage == Stage.COMPOSITE ? this.targets.depthFull() : this.targets.depthPre(), nearest);
-			case "depthtex1", "depthtex2" -> pass.setUniform(name, this.targets.depthPre(), nearest);
+			case "depthtex1" -> pass.setUniform(name, this.targets.depthPre(), nearest);
+			case "depthtex2" -> pass.setUniform(name, this.depthWithoutHands ? this.targets.depthNoHand() : this.targets.depthPre(), nearest);
 			case "noisetex" -> pass.setUniform(name, this.textures.noise(this.noiseResolution), RenderSystem.getSamplerCache().getRepeat(FilterMode.LINEAR));
 			case "rs_normals" -> pass.setUniform(name, this.textures.flatNormal, nearest);
 			case "rs_specular" -> pass.setUniform(name, this.textures.black, nearest);
@@ -1521,6 +1541,7 @@ public final class WorldPipeline implements AutoCloseable {
 		}
 		this.targets.depthPre();
 		this.targets.depthFull();
+		if (this.depthWithoutHands) this.targets.depthNoHand();
 		this.targets.clearFresh(encoder);
 
 		this.shadowsRendered = false;
@@ -1830,6 +1851,11 @@ public final class WorldPipeline implements AutoCloseable {
 	/** Runs after the shadow map is drawn and before the first geometry. */
 	void runPrepare() {
 		this.run(this.prepare, Stage.PREPARE);
+	}
+
+	/** Called with everything solid drawn but the hands, which come next. */
+	void keepDepthWithoutHands(GpuTextureView sceneDepth) {
+		if (this.depthWithoutHands) this.convertDepth(sceneDepth, this.targets.depthNoHand());
 	}
 
 	/** Runs between opaque and translucent geometry. */
