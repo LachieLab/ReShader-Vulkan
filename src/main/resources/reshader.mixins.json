@@ -11,6 +11,7 @@
 		"FrontendRenderPassMixin",
 		"FrontendRenderPipelineMixin",
 		"GameRendererMixin",
+		"ItemMixin",
 		"LevelExtractorMixin",
     "LevelRendererMixin",
 		"PreparedFrameMixin",

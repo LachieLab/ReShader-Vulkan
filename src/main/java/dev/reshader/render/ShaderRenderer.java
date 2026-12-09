@@ -17,7 +17,6 @@ import net.minecraft.client.Minecraft;
 import net.minecraft.client.multiplayer.ClientLevel;
 import net.minecraft.client.renderer.GameRenderer;
 import net.minecraft.client.renderer.culling.Frustum;
-import net.minecraft.resources.Identifier;
 import org.joml.Matrix4f;
 import org.joml.Vector4fc;
 
@@ -46,6 +45,7 @@ public final class ShaderRenderer {
 	private static PassContext pendingContext;
 	private static GpuTextureView sceneDepth;
 	private static int failureDumps;
+	private static volatile String failure;
 	private static boolean renderingShadows;
 	private static volatile boolean flatBlockShading;
 
@@ -84,9 +84,15 @@ public final class ShaderRenderer {
 		if (pack != null) pack.close();
 		pack = newPack;
 		failed = false;
+		failure = null;
 		loadIds(newPack);
 		flatBlockShading = newPack != null && !newPack.directives().flag("oldLighting", false);
 		TerrainFormat.request(newPack != null);
+	}
+
+	/** Why the current pack was switched off, or null while it works (or none is loaded). */
+	public static String failure() {
+		return failure;
 	}
 
 	/** Whether block meshes are built without the game's fixed per-face brightness. */
@@ -128,6 +134,11 @@ public final class ShaderRenderer {
 	private static void fail(String what, Throwable error) {
 		ReShader.LOGGER.error("Shader pack disabled: {}", what, error);
 		failed = true;
+		String detail = error == null || error.getMessage() == null ? "" : error.getMessage().strip();
+		int line = detail.indexOf('\n');
+		if (line >= 0) detail = detail.substring(0, line);
+		if (detail.length() > 160) detail = detail.substring(0, 160) + "...";
+		failure = detail.isEmpty() ? what : what + ": " + detail;
 		flatBlockShading = false;
 		TerrainFormat.request(false);
 	}
@@ -147,21 +158,6 @@ public final class ShaderRenderer {
 		}
 	}
 
-	private static String dimensionFolder(ClientLevel level) {
-		Identifier id = level.dimension().identifier();
-		if (id.getNamespace().equals("minecraft")) {
-			switch (id.getPath()) {
-				case "the_nether":
-					return "world-1";
-				case "the_end":
-					return "world1";
-				default:
-					break;
-			}
-		}
-		return "world0";
-	}
-
 	// ------------------------------------------------------------------------------------------
 	// Frame hooks
 	// ------------------------------------------------------------------------------------------
@@ -177,8 +173,7 @@ public final class ShaderRenderer {
 		if (level == null || main.getColorTexture() == null || main.getDepthTextureView() == null) return;
 
 		try {
-			String folder = dimensionFolder(level);
-			if (!pack.hasDimensionFolder(folder)) folder = "";
+			String folder = pack.dimensionFolder(level.dimension().identifier().toString());
 			String key = folder + "@" + main.getColorTexture().getFormat();
 			if (world == null || !key.equals(worldKey)) {
 				closeWorld();

@@ -1,0 +1,33 @@
+{
+	"key.category.reshader.shaders": "Shaders (ReShader)",
+	"key.reshader.reload": "Reload Shaders",
+	"key.reshader.toggleShaders": "Toggle Shaders",
+	"key.reshader.shaderPackSelection": "Shader Pack Screen",
+
+	"reshader.message.reloaded": "Shaders reloaded",
+	"reshader.message.enabled": "Shaders on",
+	"reshader.message.disabled": "Shaders off",
+
+	"options.reshader.shaderPackSelection": "Shader Packs...",
+	"options.reshader.shaderPackSelection.title": "Shader Packs",
+	"options.reshader.shaders": "Shaders: %s",
+	"options.reshader.packSettings": "Pack Settings...",
+	"options.reshader.openFolder": "Open Packs Folder",
+	"options.reshader.apply": "Apply",
+
+	"options.reshader.status.pending": "Press Apply or Done to use this choice",
+	"options.reshader.status.off": "Shaders are off",
+	"options.reshader.status.active": "In use: %s",
+	"options.reshader.status.failed": "The pack was switched off: %s",
+	"options.reshader.status.missing": "%s could not be opened; see the log",
+	"options.reshader.status.unreadable": "The settings of %s could not be read; see the log",
+	"options.reshader.status.noSettings": "%s has no settings",
+	"options.reshader.status.added": "Added %s pack(s)",
+	"options.reshader.status.notAdded": "Nothing added: not a shader pack, or already installed",
+
+	"options.reshader.packSettings.title": "Settings of %s",
+	"options.reshader.packSettings.reset": "Reset All",
+	"options.reshader.packSettings.profile": "Profile: %s",
+	"options.reshader.packSettings.profile.custom": "Custom",
+	"options.reshader.packSettings.profile.tooltip": "A set of settings chosen by the pack's author. Right-click or shift-click steps backwards, here and on every other setting."
+}

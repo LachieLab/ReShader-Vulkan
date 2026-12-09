@@ -1,0 +1,94 @@
+/*
+    Pumice - deferred
+
+    Runs once the solid world is drawn: paints the sky behind it and, optionally, darkens creases.
+*/
+
+#include "/lib/settings.glsl"
+#include "/lib/common.glsl"
+
+in vec2 texCoord;
+
+uniform sampler2D colortex0;
+uniform sampler2D colortex1;
+uniform sampler2D depthtex0;
+
+uniform mat4 gbufferProjection;
+uniform mat4 gbufferProjectionInverse;
+uniform mat4 gbufferModelViewInverse;
+uniform vec3 sunPosition;
+uniform vec3 upPosition;
+uniform vec3 skyColor;
+uniform vec3 fogColor;
+uniform float rainStrength;
+uniform float aspectRatio;
+uniform float far;
+uniform float fogStart;
+uniform float fogEnd;
+uniform float blindness;
+uniform float darknessFactor;
+uniform int isEyeInWater;
+uniform int hasSkylight;
+
+#include "/lib/sky.glsl"
+#include "/lib/fog.glsl"
+
+vec3 viewPosition(vec2 uv, float depth) {
+    vec4 p = gbufferProjectionInverse * vec4(uv * 2.0 - 1.0, depth * 2.0 - 1.0, 1.0);
+    return p.xyz / p.w;
+}
+
+#ifdef SSAO
+float ambientOcclusion(vec3 position, vec3 surfaceNormal) {
+    const int SAMPLES = 6;
+    const float RADIUS = 0.9;
+
+    float reach = RADIUS * gbufferProjection[1][1] * 0.5 / -position.z;
+    float angle = pixelNoise(gl_FragCoord.xy) * 2.0 * PI;
+    float sum = 0.0;
+    for (int i = 0; i < SAMPLES; i++) {
+        float a = angle + float(i) * 2.39996;
+        float r = sqrt((float(i) + 0.5) / float(SAMPLES)) * reach;
+        vec2 uv = texCoord + vec2(cos(a) / aspectRatio, sin(a)) * r;
+        vec3 delta = viewPosition(uv, texture2D(depthtex0, uv).r) - position;
+        float lengthSq = dot(delta, delta);
+        // Whatever rises above the surface nearby blocks part of the sky.
+        sum += max(dot(delta, surfaceNormal) + 0.02 * position.z, 0.0) / (lengthSq + 0.02) * step(lengthSq, RADIUS * RADIUS * 4.0);
+    }
+    return clamp(1.0 - sum / float(SAMPLES) * RADIUS * 0.75, 0.0, 1.0);
+}
+#endif
+
+void main() {
+    vec3 color = texture2D(colortex0, texCoord).rgb;
+    float depth = texture2D(depthtex0, texCoord).r;
+
+    if (depth >= 1.0) {
+        vec3 position = viewPosition(texCoord, 1.0);
+        vec3 direction = normalize(mat3(gbufferModelViewInverse) * position);
+        float height = sunHeight();
+
+        // The game drew the sun, moon and stars on black; the sky goes behind them.
+        #ifdef END
+            vec3 sky = skyGradient(direction, height) + color;
+        #else
+            vec3 sky = skyGradient(direction, height) + color * smoothstep(-0.03, 0.1, direction.y);
+        #endif
+        if (isEyeInWater != 0) sky = toLinear(fogColor) * (isEyeInWater == 2 ? 2.0 : 1.0);
+        color = sky * (1.0 - max(blindness, darknessFactor));
+    }
+#ifdef SSAO
+    else {
+        vec4 data = texture2D(colortex1, texCoord);
+        if (abs(data.b - MAT_SOLID) < 0.05) {
+            vec3 position = viewPosition(texCoord, depth);
+            float occlusion = ambientOcclusion(position, decodeNormal(data.rg));
+            // Fog was already added to the colour and hides the detail anyway.
+            vec3 playerPos = mat3(gbufferModelViewInverse) * position;
+            color *= mix(1.0, occlusion, 0.8 * (1.0 - fogAmount(playerPos)));
+        }
+    }
+#endif
+
+    gl_FragData[0] = vec4(color, 1.0);
+}

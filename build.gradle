@@ -48,14 +48,29 @@ dependencies {
 
 	// Optional integrations: compiled against, never bundled or required.
 	compileOnly "maven.modrinth:sodium:${project.sodium_version}"
+	compileOnly "maven.modrinth:modmenu:${project.modmenu_version}"
 
 	testImplementation 'org.junit.jupiter:junit-jupiter:5.11.4'
 	testRuntimeOnly 'org.junit.platform:junit-platform-launcher'
 }
 
+// The companion shader pack, zipped: build/shaderpacks/Pumice.zip. It also travels inside the mod,
+// which puts it into the shaderpacks folder when the game starts.
+def pumiceZip = tasks.register('pumiceZip', Zip) {
+	from 'shaderpack/Pumice'
+	archiveFileName = 'Pumice.zip'
+	destinationDirectory = layout.buildDirectory.dir('shaderpacks')
+	preserveFileTimestamps = false
+	reproducibleFileOrder = true
+}
+
 processResources {
 	def version = project.version
 	inputs.property "version", version
+
+	from(pumiceZip) {
+		into 'reshader/packs'
+	}
 
 	filesMatching("fabric.mod.json") {
 		expand "version": version

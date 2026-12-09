@@ -4,13 +4,26 @@
 	"version": "${version}",
 	"name": "ReShader",
 	"description": "Vulkan-native shader pack loader for Minecraft's RenderPearl renderer. Loads Iris/OptiFine-format shader packs.",
-	"authors": ["Lachie"],
+	"authors": [
+		"Lachie"
+	],
 	"license": "LGPL-3.0-only",
 	"environment": "client",
 	"entrypoints": {
-		"client": ["dev.reshader.ReShader"]
+		"client": [
+			"dev.reshader.ReShader"
+		],
+		"sodium:config_api_user": [
+			"dev.reshader.compat.sodium.SodiumConfigEntry"
+		],
+		"modmenu": [
+			"dev.reshader.compat.modmenu.ModMenuEntry"
+		]
 	},
-	"mixins": ["reshader.mixins.json", "reshader.sodium.mixins.json"],
+	"mixins": [
+		"reshader.mixins.json",
+		"reshader.sodium.mixins.json"
+	],
 	"depends": {
 		"fabricloader": ">=0.20.1",
 		"minecraft": ">=26.3",

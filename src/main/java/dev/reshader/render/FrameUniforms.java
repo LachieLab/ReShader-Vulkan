@@ -2,8 +2,10 @@ package dev.reshader.render;
 
 import com.mojang.blaze3d.systems.RenderSystem;
 import com.mojang.renderpearl.api.buffers.GpuBuffer;
+import dev.reshader.terrain.BlockIds;
 import dev.reshader.uniform.BuiltinUniforms;
 import dev.reshader.uniform.UniformBlock;
+import net.irisshaders.iris.api.v0.item.IrisItemLightProvider;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.multiplayer.ClientLevel;
 import net.minecraft.client.player.LocalPlayer;
@@ -17,9 +19,12 @@ import net.minecraft.world.effect.MobEffectInstance;
 import net.minecraft.world.effect.MobEffects;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.LivingEntity;
+import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.LightLayer;
 import net.minecraft.world.level.biome.Biome;
 import net.minecraft.world.level.material.FogType;
+import net.minecraft.world.phys.BlockHitResult;
+import net.minecraft.world.phys.HitResult;
 import net.minecraft.world.phys.Vec3;
 import org.joml.Matrix4f;
 import org.joml.Vector3f;
@@ -323,10 +328,17 @@ public final class FrameUniforms implements AutoCloseable {
 			this.put("maxPlayerArmor", 50.0f);
 		}
 
-		this.put("heldItemId", -1);
-		this.put("heldItemId2", -1);
-		this.put("currentSelectedBlockId", -1);
-		this.put("vehicleId", -1);
+		this.putHeldItem(player, player == null ? ItemStack.EMPTY : player.getMainHandItem(), "heldItemId", "heldBlockLightValue", "heldBlockLightColor");
+		this.putHeldItem(player, player == null ? ItemStack.EMPTY : player.getOffhandItem(), "heldItemId2", "heldBlockLightValue2", "heldBlockLightColor2");
+
+		int selectedBlock = -1;
+		if (level != null && mc.hitResult instanceof BlockHitResult hit && hit.getType() == HitResult.Type.BLOCK) {
+			selectedBlock = BlockIds.block(level.getBlockState(hit.getBlockPos()));
+		}
+		this.put("currentSelectedBlockId", selectedBlock);
+
+		Entity vehicle = player == null ? null : player.getVehicle();
+		this.put("vehicleId", vehicle == null ? -1 : BlockIds.entity(vehicle.getType()));
 		this.put("moonBrightness", 1.0f);
 		this.put("glintAlpha", 1.0f);
 		this.put("rsDebug", ShaderRenderer.debugValue);
@@ -340,6 +352,24 @@ public final class FrameUniforms implements AutoCloseable {
 	 * orthographic projection covering the configured shadow distance. Matches the matrices Iris
 	 * gives packs, so their shadow space maths keeps working unchanged.
 	 */
+	private void putHeldItem(LocalPlayer player, ItemStack stack, String idName, String lightName, String colorName) {
+		int id = -1;
+		int light = 0;
+		Vector3f color = IrisItemLightProvider.DEFAULT_LIGHT_COLOR;
+		if (player != null && !stack.isEmpty()) {
+			id = BlockIds.item(stack.getItem());
+			// Every item carries the provider (ItemMixin); mods override it for their own glowing items.
+			if ((Object) stack.getItem() instanceof IrisItemLightProvider provider) {
+				light = provider.getLightEmission(player, stack);
+				Vector3f custom = provider.getLightColor(player, stack);
+				if (custom != null) color = custom;
+			}
+		}
+		this.put(idName, id);
+		this.put(lightName, Math.clamp(light, 0, 15));
+		this.put(colorName, color.x, color.y, color.z);
+	}
+
 	private void updateShadowMatrices(float shadowAngle, Vec3 camera, Matrix4f tmp) {
 		ShadowSettings settings = this.shadow;
 		float distance = settings != null ? settings.distance : 160.0f;

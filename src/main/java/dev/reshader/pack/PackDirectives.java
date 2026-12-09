@@ -173,9 +173,10 @@ public final class PackDirectives {
 	}
 
 	/** @param name the program name, with its dimension folder when it has one ("world0/composite3") */
+	/** Whether a program is switched on; switches name a program together with its dimension folder. */
 	public boolean programEnabled(String dimensionFolder, String name) {
-		if (this.disabledPrograms.contains(name)) return false;
-		return dimensionFolder == null || dimensionFolder.isEmpty() || !this.disabledPrograms.contains(dimensionFolder + "/" + name);
+		boolean root = dimensionFolder == null || dimensionFolder.isEmpty();
+		return !this.disabledPrograms.contains(root ? name : dimensionFolder + "/" + name);
 	}
 
 	/** The blend override for a buffer of a program, the program's own override, or null. */

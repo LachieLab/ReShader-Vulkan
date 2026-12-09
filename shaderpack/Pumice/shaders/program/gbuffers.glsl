@@ -1,0 +1,340 @@
+/*
+    Pumice - geometry programs
+
+    One source for all gbuffers programs. The file that includes it names the program with a GB_
+    define and the stage with VSH or FSH. Everything is lit here, so the later full-screen
+    programs only add the sky, reflections and image effects.
+*/
+
+#include "/lib/settings.glsl"
+#include "/lib/common.glsl"
+
+#if defined GB_TERRAIN || defined GB_WATER || defined GB_BLOCK || defined GB_ENTITIES || defined GB_HAND
+    #define LIT_FULL
+#endif
+#if defined GB_TEXTURED || defined GB_CLOUDS || defined GB_WEATHER
+    #define LIT_SIMPLE
+#endif
+#if defined GB_TERRAIN || defined GB_WATER
+    #define HAS_BLOCK_ID
+#endif
+
+// ================================================================= vertex stage
+#ifdef VSH
+
+out vec2 texCoord;
+out vec2 lmCoord;
+out vec4 glColor;
+out vec3 normal;
+out vec3 viewPos;
+flat out float blockId;
+
+uniform mat4 gbufferModelView;
+uniform mat4 gbufferModelViewInverse;
+uniform vec3 cameraPosition;
+uniform float frameTimeCounter;
+uniform float rainStrength;
+
+#ifdef HAS_BLOCK_ID
+    attribute vec4 mc_Entity;
+    attribute vec4 mc_midTexCoord;
+    #include "/lib/waving.glsl"
+#endif
+
+void main() {
+    texCoord = (gl_TextureMatrix[0] * gl_MultiTexCoord0).xy;
+    lmCoord = (gl_TextureMatrix[1] * gl_MultiTexCoord1).xy;
+    glColor = gl_Color;
+    normal = normalize(gl_NormalMatrix * gl_Normal);
+    blockId = 0.0;
+
+    vec4 position = gl_ModelViewMatrix * gl_Vertex;
+
+#ifdef HAS_BLOCK_ID
+    blockId = mc_Entity.x;
+    #if defined WAVING_PLANTS || defined WAVING_LEAVES
+        if (blockId > 10000.5 && blockId < 10004.5) {
+            vec3 worldPos = (gbufferModelViewInverse * position).xyz + cameraPosition;
+            // The upper vertices of a block's texture are the ones that move.
+            bool top = gl_MultiTexCoord0.t < mc_midTexCoord.t;
+            vec3 offset = waveOffset(worldPos, blockId, top);
+            position.xyz += mat3(gbufferModelView) * offset;
+        }
+    #endif
+#endif
+
+    viewPos = position.xyz;
+    gl_Position = gl_ProjectionMatrix * position;
+}
+
+#endif
+
+// ================================================================= fragment stage
+#ifdef FSH
+
+in vec2 texCoord;
+in vec2 lmCoord;
+in vec4 glColor;
+in vec3 normal;
+in vec3 viewPos;
+flat in float blockId;
+
+uniform sampler2D gtexture;
+
+uniform mat4 gbufferModelView;
+uniform mat4 gbufferModelViewInverse;
+uniform mat4 gbufferProjectionInverse;
+uniform mat4 shadowModelView;
+uniform mat4 shadowProjection;
+uniform vec3 sunPosition;
+uniform vec3 upPosition;
+uniform vec3 shadowLightPosition;
+uniform vec3 cameraPosition;
+uniform vec3 skyColor;
+uniform vec3 fogColor;
+uniform vec4 entityColor;
+uniform float rainStrength;
+uniform float far;
+uniform float fogStart;
+uniform float fogEnd;
+uniform float blindness;
+uniform float darknessFactor;
+uniform float nightVision;
+uniform float frameTimeCounter;
+uniform float viewWidth;
+uniform float viewHeight;
+uniform float alphaTestRef;
+uniform int isEyeInWater;
+uniform int hasSkylight;
+uniform int heldBlockLightValue;
+uniform int heldBlockLightValue2;
+uniform int renderStage;
+
+#ifdef LIT_FULL
+    uniform sampler2D shadowtex0;
+    uniform sampler2D shadowtex1;
+    uniform sampler2D shadowcolor0;
+    #define SHADOW_LOOKUP
+#endif
+#ifdef GB_WATER
+    uniform sampler2D depthtex1;
+#endif
+
+#include "/lib/sky.glsl"
+#include "/lib/fog.glsl"
+#include "/lib/shadow.glsl"
+
+// The light map coordinates as block light and sky light, 0 to 1.
+vec2 lightLevels() {
+    return clamp((lmCoord - 1.0 / 32.0) * (32.0 / 30.0), 0.0, 1.0);
+}
+
+vec3 blockLightColor(float level) {
+    vec3 tint = mix(vec3(1.0, 0.86, 0.72), vec3(1.0, 0.55, 0.26), clamp(BLOCKLIGHT_WARMTH * 0.6, 0.0, 1.0));
+    return tint * (level * level * level * 2.3 + level * 0.3);
+}
+
+// The game shades the faces of a block by direction; with a pack that is left to the shaders.
+float faceShade(vec3 worldNormal) {
+    return 0.76 + 0.12 * abs(worldNormal.z) + (worldNormal.y > 0.0 ? 0.24 : -0.06) * abs(worldNormal.y);
+}
+
+vec3 minimumLight() {
+    return vec3(0.016, 0.017, 0.02) * MIN_LIGHT + vec3(0.30) * nightVision;
+}
+
+#ifdef GB_WATER
+// Height of the water surface around a point; only its slope is used.
+float waterHeight(vec2 p) {
+    float t = frameTimeCounter;
+    float h = sin(p.x * 1.3 + p.y * 0.7 + t * 1.4) * 0.5;
+    h += sin(p.x * -0.8 + p.y * 1.9 + t * 1.9) * 0.3;
+    h += sin(p.x * 2.9 + p.y * -2.3 + t * 2.6) * 0.12;
+    return h;
+}
+
+vec3 waterNormal(vec2 p) {
+    const float e = 0.08;
+    float h = waterHeight(p);
+    float dx = waterHeight(p + vec2(e, 0.0)) - h;
+    float dz = waterHeight(p + vec2(0.0, e)) - h;
+    return normalize(vec3(-dx * 0.55, e * 4.0, -dz * 0.55));
+}
+
+float viewDepth(float depth) {
+    vec4 p = gbufferProjectionInverse * vec4(0.0, 0.0, depth * 2.0 - 1.0, 1.0);
+    return -p.z / p.w;
+}
+#endif
+
+void main() {
+    vec3 playerPos = (gbufferModelViewInverse * vec4(viewPos, 1.0)).xyz;
+    float height = sunHeight();
+
+// ----------------------------------------------------------------- sky
+#if defined GB_SKYBASIC
+    // The sky itself is painted by the deferred program; only the stars are taken from the game.
+    #ifndef END
+        if (renderStage != MC_RENDER_STAGE_STARS) discard;
+    #endif
+    vec4 color = vec4(toLinear(glColor.rgb) * glColor.a * 1.6, 1.0);
+
+#elif defined GB_SKYTEXTURED
+    vec4 color = texture2D(gtexture, texCoord) * glColor;
+    #ifdef END
+        // The End's sky is a dim texture all around.
+        color.rgb = toLinear(color.rgb) * 2.4;
+    #else
+        color.rgb = toLinear(color.rgb) * (renderStage == MC_RENDER_STAGE_SUN ? 7.0 : 1.6) * (1.0 - rainStrength);
+    #endif
+
+// ----------------------------------------------------------------- unlit
+#elif defined GB_BASIC
+    vec4 color = vec4(toLinear(glColor.rgb), glColor.a);
+
+#elif defined GB_EMISSIVE
+    vec4 color = texture2D(gtexture, texCoord) * glColor;
+    if (color.a < alphaTestRef) discard;
+    color.rgb = toLinear(color.rgb) * 2.2;
+
+#elif defined GB_LIGHTNING
+    vec4 color = vec4(toLinear(glColor.rgb) * 6.0, glColor.a);
+
+#elif defined GB_GLINT
+    vec4 color = texture2D(gtexture, texCoord) * glColor;
+    color.rgb = toLinear(color.rgb);
+
+#elif defined GB_DAMAGEDBLOCK
+    // Drawn with a multiplying blend; the texture is used as it is.
+    vec4 color = texture2D(gtexture, texCoord) * glColor;
+    if (color.a < 0.1) discard;
+
+// ----------------------------------------------------------------- lit without shadows
+#elif defined LIT_SIMPLE
+    vec4 color = texture2D(gtexture, texCoord) * glColor;
+    if (color.a < max(alphaTestRef, 0.004)) discard;
+    #ifdef GB_CLOUDS
+        vec2 levels = vec2(0.0, 1.0);
+    #else
+        vec2 levels = lightLevels();
+    #endif
+    float sky = skyAccess(levels.y);
+    vec3 light = skyLightColor(height) * sky + lightColor(height) * sky * 0.45 + blockLightColor(levels.x) + minimumLight();
+    #ifdef GB_WEATHER
+        // Rain and snow take the colour of the light rather than the texture's strong blue.
+        color.rgb = mix(vec3(luma(color.rgb)), color.rgb, 0.3);
+        light *= 0.9;
+        color.a *= 0.55;
+    #endif
+    color.rgb = toLinear(color.rgb) * light;
+    color.rgb = applyFog(color.rgb, playerPos, height);
+
+// ----------------------------------------------------------------- lit with shadows
+#elif defined LIT_FULL
+    vec4 color = texture2D(gtexture, texCoord) * glColor;
+    #ifdef GB_ENTITIES
+        color.rgb = mix(color.rgb, entityColor.rgb, entityColor.a);
+    #endif
+    if (color.a < alphaTestRef) discard;
+
+    vec3 albedo = toLinear(color.rgb);
+    vec2 levels = lightLevels();
+    vec3 surfaceNormal = normal;
+    vec3 worldNormal = mat3(gbufferModelViewInverse) * normal;
+    vec3 lightDir = normalize(shadowLightPosition);
+    float dist = length(viewPos);
+    float material = MAT_SOLID;
+
+    #ifdef HANDHELD_LIGHT
+        // A held light reaches about half as far as the same block would when placed.
+        float held = float(max(heldBlockLightValue, heldBlockLightValue2));
+        levels.x = max(levels.x, clamp((held - dist * 1.8) / 15.0, 0.0, 1.0) * 0.95);
+    #endif
+
+    bool water = false;
+    bool foliage = false;
+    #ifdef HAS_BLOCK_ID
+        water = abs(blockId - float(ID_WATER)) < 0.5;
+        foliage = blockId > 10000.5 && blockId < 10004.5;
+    #endif
+
+    #ifdef GB_WATER
+        if (water) {
+            material = MAT_WATER;
+            #ifdef WATER_WAVES
+                if (worldNormal.y > 0.7) {
+                    vec3 wave = waterNormal(playerPos.xz + cameraPosition.xz);
+                    // Calm the waves in the distance, where they would only shimmer.
+                    wave = normalize(mix(wave, vec3(0.0, 1.0, 0.0), smoothstep(24.0, 96.0, dist)));
+                    worldNormal = wave;
+                    surfaceNormal = normalize(mat3(gbufferModelView) * wave);
+                }
+            #endif
+        }
+    #endif
+
+    float ndl = max(dot(surfaceNormal, lightDir), 0.0);
+    // Light passes through plants and leaves.
+    float direct = foliage ? 0.72 : ndl;
+
+    vec3 sun = lightColor(height);
+    vec3 shadow = shadowLight(playerPos, mat3(gbufferModelViewInverse) * normal, foliage ? 1.0 : ndl, levels.y, gl_FragCoord.xy);
+    vec3 ambient = skyLightColor(height) * skyAccess(levels.y) + blockLightColor(levels.x) + minimumLight();
+    vec3 light = sun * shadow * direct + ambient * faceShade(worldNormal);
+    vec3 lit = albedo * light;
+
+    #ifdef GB_TERRAIN
+        if (blockId > float(ID_LAVA) - 0.5 && blockId < float(ID_FIRE) + 0.5) {
+            // Light sources glow by themselves, their brightest texels the most.
+            float glow = blockId < float(ID_EMISSIVE) - 0.5 || blockId > float(ID_EMISSIVE) + 0.5 ? 1.0 : smoothstep(0.35, 0.8, luma(color.rgb));
+            lit = mix(lit, albedo * (1.0 + 2.2 * EMISSIVE_STRENGTH), glow * min(EMISSIVE_STRENGTH * 4.0, 1.0));
+        }
+    #endif
+
+    #ifdef GB_WATER
+        if (water) {
+            vec3 viewDir = normalize(playerPos);
+            float facing = max(dot(-viewDir, worldNormal), 0.0);
+            float fresnel = 0.02 + 0.98 * pow(1.0 - facing, 5.0);
+            if (isEyeInWater == 1) fresnel *= 0.3;
+
+            // Mostly the biome's water colour, with a little of the texture.
+            vec3 tint = toLinear(glColor.rgb);
+            vec3 body = mix(tint * 0.55, albedo, 0.25) * (sun * shadow * 0.35 + ambient);
+
+            // Deeper water lets less of the ground through.
+            float ground = viewDepth(texture2D(depthtex1, gl_FragCoord.xy / vec2(viewWidth, viewHeight)).r);
+            float thickness = max(ground + viewPos.z, 0.0);
+            float opacity = mix(0.22, 0.92, 1.0 - exp(-thickness * 0.22 * WATER_OPACITY));
+
+            vec3 result = body;
+            #ifdef WATER_REFLECTIONS
+                vec3 reflected = reflect(viewDir, worldNormal);
+                reflected.y = abs(reflected.y);
+                vec3 mirror = skyGradient(reflected, height) * smoothstep(0.15, 0.85, levels.y);
+                result = mix(body, mirror, fresnel);
+                // The sun or moon glittering on the waves.
+                vec3 sunDir = mat3(gbufferModelViewInverse) * lightDir;
+                result += sun * shadow * pow(max(dot(reflected, sunDir), 0.0), 420.0) * 3.0;
+                opacity = mix(opacity, 1.0, fresnel);
+            #endif
+            lit = result;
+            color.a = opacity;
+        }
+    #endif
+
+    color.rgb = applyFog(lit, playerPos, height);
+    #ifdef GB_HAND
+        color.rgb = lit;
+        material = MAT_HAND;
+    #endif
+    vec4 data = vec4(encodeNormal(surfaceNormal), material, levels.y);
+#endif
+
+    gl_FragData[0] = color;
+#ifdef LIT_FULL
+    gl_FragData[1] = data;
+#endif
+}
+
+#endif

@@ -1,0 +1,8 @@
+#version 130
+
+#define END
+#define FSH
+
+#include "/program/shadow.glsl"
+
+/* DRAWBUFFERS:0 */

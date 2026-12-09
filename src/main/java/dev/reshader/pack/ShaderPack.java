@@ -20,6 +20,7 @@ public final class ShaderPack implements AutoCloseable {
 	private PackDirectives directives;
 	private final Set<String> missingFeatures;
 	private boolean scannedAll;
+	private Map<String, String> dimensionFolders;
 
 	/**
 	 * @param optionOverrides user-chosen option values (name to value)
@@ -127,9 +128,10 @@ public final class ShaderPack implements AutoCloseable {
 	}
 
 	/**
-	 * Finds a program, looking in the dimension folder first and the pack root second.
+	 * Finds a program in a dimension's folder. A dimension with a folder of its own takes all of
+	 * its programs from there; what the folder lacks is not drawn with the root's programs.
 	 *
-	 * @param dimensionFolder e.g. "world-1", or null/empty for the root only
+	 * @param dimensionFolder as returned by {@link #dimensionFolder}; null or empty for the root
 	 * @return the program, or null when the pack does not provide it
 	 */
 	public ProgramSource program(String dimensionFolder, String name) {
@@ -141,25 +143,62 @@ public final class ShaderPack implements AutoCloseable {
 		}
 
 		ProgramSource result = null;
-		String[] folders = dimensionFolder == null || dimensionFolder.isEmpty() ? new String[]{""} : new String[]{dimensionFolder + "/", ""};
-
-		for (String folder : folders) {
-			String fsh = folder + name + ".fsh";
-			String vsh = folder + name + ".vsh";
-			if (this.source.exists(fsh)) {
-				String fragment = this.resolveIncludes(fsh);
-				String vertex = this.source.exists(vsh) ? this.resolveIncludes(vsh) : null;
-				result = new ProgramSource(name, vertex, fragment, this.defines);
-				break;
-			}
+		String folder = dimensionFolder == null || dimensionFolder.isEmpty() ? "" : dimensionFolder + "/";
+		String fsh = folder + name + ".fsh";
+		String vsh = folder + name + ".vsh";
+		if (this.source.exists(fsh)) {
+			String fragment = this.resolveIncludes(fsh);
+			String vertex = this.source.exists(vsh) ? this.resolveIncludes(vsh) : null;
+			result = new ProgramSource(name, vertex, fragment, this.defines);
 		}
 
 		this.programCache.put(key, result);
 		return result;
 	}
 
-	public boolean hasDimensionFolder(String folder) {
-		return this.source.directoryExists(folder);
+	/**
+	 * The folder holding the programs for a dimension, or an empty string for the pack's root.
+	 *
+	 * <p>Packs name the folders in {@code dimension.properties} ({@code dimension.<folder> = <ids>},
+	 * with {@code *} for every other dimension). Without that file, {@code world0}, {@code world-1}
+	 * and {@code world1} stand for the Overworld, the Nether and the End, and {@code world0} also
+	 * for any dimension a mod adds.
+	 *
+	 * @param dimension a dimension id such as {@code minecraft:the_nether}
+	 */
+	public String dimensionFolder(String dimension) {
+		if (this.dimensionFolders == null) {
+			Map<String, String> folders = new HashMap<>();
+			PropertiesFile properties = this.properties("dimension.properties");
+			for (Map.Entry<String, String> e : properties.withPrefix("dimension.").entrySet()) {
+				for (String id : e.getValue().trim().split("\\s+")) {
+					if (id.isEmpty()) continue;
+					folders.put(id.equals("*") || id.contains(":") ? id : "minecraft:" + id, e.getKey());
+				}
+			}
+			if (folders.isEmpty()) {
+				if (this.hasPrograms("world0")) {
+					folders.put("minecraft:overworld", "world0");
+					folders.put("*", "world0");
+				}
+				if (this.hasPrograms("world-1")) folders.put("minecraft:the_nether", "world-1");
+				if (this.hasPrograms("world1")) folders.put("minecraft:the_end", "world1");
+			}
+			this.dimensionFolders = folders;
+		}
+
+		String folder = this.dimensionFolders.get(dimension);
+		if (folder == null) folder = this.dimensionFolders.get("*");
+		return folder != null && this.hasPrograms(folder) ? folder : "";
+	}
+
+	private boolean hasPrograms(String folder) {
+		if (!this.source.directoryExists(folder)) return false;
+		for (String path : this.source.listAll(folder)) {
+			String lower = path.toLowerCase();
+			if (lower.endsWith(".fsh") || lower.endsWith(".vsh") || lower.endsWith(".csh")) return true;
+		}
+		return false;
 	}
 
 	/** Scans every shader file so that all options are known (needed for menus and properties). */

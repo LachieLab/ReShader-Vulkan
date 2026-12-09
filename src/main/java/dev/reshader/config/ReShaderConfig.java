@@ -26,20 +26,26 @@ public final class ReShaderConfig {
 		this.file = file;
 	}
 
-	public void load() {
+	/**
+	 * Reads the settings.
+	 *
+	 * @return true when there were none yet and they were made up from what is installed
+	 */
+	public boolean load() {
 		if (!Files.isRegularFile(this.file)) {
 			this.firstRun();
-			return;
+			return true;
 		}
 		Properties p = new Properties();
 		try (Reader reader = Files.newBufferedReader(this.file, StandardCharsets.UTF_8)) {
 			p.load(reader);
 		} catch (IOException e) {
 			ReShader.LOGGER.warn("Could not read {}", this.file, e);
-			return;
+			return false;
 		}
 		this.enabled = !"false".equalsIgnoreCase(p.getProperty("enabled", "true").trim());
 		this.shaderPack = p.getProperty("shaderPack", "").trim();
+		return false;
 	}
 
 	/**

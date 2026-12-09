@@ -10,6 +10,37 @@ Status: early development.
 
 This project is not affiliated with Iris, Sodium, OptiFine or Complementary.
 
+## Choosing a pack
+
+Shader packs go into the `shaderpacks` folder of the game directory, as zip files or folders.
+The shader pack screen lists them, switches shaders on and off and opens a pack's settings
+(profiles, sub-pages, sliders and descriptions as the pack defines them). It is reached
+
+- with the `O` key in the game,
+- from Sodium's video settings (the ReShader entry), or the "Shader Packs..." button of the
+  game's own video settings when Sodium is not installed,
+- from Mod Menu's settings button.
+
+`K` switches shaders on and off and `R` reloads the pack; all three keys can be changed under
+Controls. Packs can also be dropped onto the shader pack screen to install them.
+
+## Pumice, the bundled pack
+
+ReShader comes with its own light shader pack, Pumice (`shaderpack/Pumice` in this repository).
+It is installed as `shaderpacks/Pumice.zip` when the game starts and is selected on a new
+installation that has no other pack. To change it, copy it under another name first: the
+bundled file is put back whenever it differs from the one inside the mod.
+
+Pumice draws soft, coloured shadows, a sky and fog built from the game's own colours (so
+biomes, weather and other mods' changes carry through), reflective waving water, waving plants,
+warm block light with a held-light effect, glowing light sources, bloom, tone mapping and FXAA.
+Reflections of the world in water, shafts of light and ambient occlusion are optional. Almost
+all of the work is done while the world is drawn; with the default settings only the sky,
+bloom and the final image need passes of their own. The Nether and the End have their own
+lighting, and the Nether needs no shadow pass at all.
+
+Pumice is an ordinary pack in the Iris/OptiFine format and holds no code from other packs.
+
 ## Using it in place of Iris
 
 Remove Iris, add ReShader. Nothing else has to change:
@@ -44,6 +75,8 @@ Requires JDK 25.
 ```
 ./gradlew build
 ```
+
+The mod is written to `build/libs`, the pack on its own to `build/shaderpacks/Pumice.zip`.
 
 ## License
 

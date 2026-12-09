@@ -147,7 +147,9 @@ final class MacroExpression {
 		if (Character.isDigit(word.charAt(0))) return parseNumber(word);
 
 		String value = this.macros.get(word);
-		if (value == null || value.isEmpty()) return 0;
+		if (value == null) return 0;
+		// A switched-on boolean option is a macro without a value; "program.x.enabled=OPTION" tests those.
+		if (value.isEmpty()) return 1;
 		if (this.depth > 16) return 0;
 
 		MacroExpression nested = new MacroExpression(value, this.macros);

@@ -1,18 +1,25 @@
 package dev.reshader.dev;
 
 import dev.reshader.ReShader;
-import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents;
+import dev.reshader.gui.PackOptions;
+import dev.reshader.gui.PackOptionsScreen;
+import dev.reshader.gui.ShaderPackScreen;
 import dev.reshader.render.ShaderRenderer;
+import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.Screenshot;
 import net.minecraft.client.gui.screens.LevelLoadingScreen;
 import net.minecraft.client.gui.screens.LoadingOverlay;
+import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.client.gui.screens.TitleScreen;
+import net.minecraft.client.gui.screens.options.VideoSettingsScreen;
 import net.minecraft.world.level.GameType;
 import net.minecraft.world.level.LevelSettings;
 import net.minecraft.world.level.WorldDataConfiguration;
 import net.minecraft.world.level.levelgen.WorldOptions;
 import net.minecraft.world.level.levelgen.presets.WorldPresets;
+
+import java.nio.file.Path;
 
 /**
  * Development aid for automated runs; inactive unless {@code -Dreshader.dev.world=<name>} is
@@ -76,7 +83,7 @@ public final class DevHarness {
 		ticksInWorld++;
 		// Nothing may pause the world during a run: not a lost focus, not a screen another mod opens.
 		client.options.pauseOnLostFocus = false;
-		if (client.gui.screen() != null && !(client.gui.screen() instanceof LevelLoadingScreen)) {
+		if (client.gui.screen() != null && !guiView && !(client.gui.screen() instanceof LevelLoadingScreen)) {
 			String screen = client.gui.screen().getClass().getName();
 			if (!screen.equals(lastClosed)) ReShader.LOGGER.info("Dev harness closing {}", screen);
 			lastClosed = screen;
@@ -114,6 +121,19 @@ public final class DevHarness {
 		}
 
 		String view = views[index].trim();
+		if (view.startsWith("gui:")) {
+			// A screen to look at: "gui:packs", "gui:options[:<page>]", "gui:video" or "gui:sodium".
+			if (phase == 0) {
+				guiView = true;
+				openScreen(client, view.substring(4));
+			} else if (phase == perView - 1) {
+				// Between frames the main target still holds the last one, screen included.
+				String name = String.format("dev_%02d_%s.png", index, view.replace(':', '_'));
+				Screenshot.grab(client.gameDirectory, name, client.gameRenderer.mainRenderTarget(), 1, message -> { });
+			}
+			return;
+		}
+		if (phase == 0) guiView = false;
 		if (view.startsWith("/")) {
 			// A command to run at this point of the sequence; no screenshot.
 			if (phase == 0) client.player.connection.sendCommand(view.substring(1));
@@ -136,6 +156,28 @@ public final class DevHarness {
 
 	private static String pendingShot;
 	private static String lastClosed;
+	private static boolean guiView;
+
+	private static void openScreen(Minecraft client, String what) {
+		try {
+			if (what.equals("packs")) {
+				client.gui.setScreen(new ShaderPackScreen(null));
+			} else if (what.startsWith("options")) {
+				String dev = System.getProperty("reshader.dev", "");
+				Path pack = !dev.isEmpty() ? Path.of(dev) : ReShader.shaderPacksDirectory().resolve(ReShader.config().shaderPack);
+				PackOptions options = PackOptions.load(pack, "en_us");
+				String page = what.contains(":") ? what.substring(what.indexOf(':') + 1) : null;
+				client.gui.setScreen(new PackOptionsScreen(null, options, page, null));
+			} else if (what.equals("video")) {
+				client.gui.setScreen(new VideoSettingsScreen(null, client, client.options));
+			} else if (what.equals("sodium")) {
+				Class<?> screen = Class.forName("net.caffeinemc.mods.sodium.client.gui.VideoSettingsScreen");
+				client.gui.setScreen((Screen) screen.getMethod("createScreen", Screen.class).invoke(null, (Screen) null));
+			}
+		} catch (Exception e) {
+			ReShader.LOGGER.error("Dev harness could not open {}", what, e);
+		}
+	}
 
 	/** Called once the world has been drawn and before the HUD and screens are: captures show the world only. */
 	public static void afterWorld() {

@@ -1,0 +1,80 @@
+# Pumice
+
+profile.LOW=Low
+profile.MEDIUM=Medium
+profile.HIGH=High
+profile.comment=Low keeps to hard shadows and no image effects. Medium is the pack as intended. High adds reflections of the world in water, shafts of light and creases darkened on screen.
+
+screen.SHADOWS=Shadows
+screen.SHADOWS.comment=Shadows cast by the sun and the moon.
+screen.LIGHTING=Lighting
+screen.LIGHTING.comment=Torches, glowing blocks and how dark it gets.
+screen.ATMOSPHERE=Atmosphere
+screen.ATMOSPHERE.comment=Fog and shafts of light.
+screen.WATER=Water
+screen.PLANTS=Plants
+screen.PLANTS.comment=Plants and leaves moving in the wind.
+screen.IMAGE=Image
+screen.IMAGE.comment=Bloom, smoothing and colour.
+
+option.SHADOWS=Shadows
+option.SHADOWS.comment=The sun and the moon cast shadows. Turning this off is the largest single saving.
+option.shadowMapResolution=Shadow Detail
+option.shadowMapResolution.comment=Size of the shadow map. Larger is sharper and costs more.
+option.shadowDistance=Shadow Distance
+option.shadowDistance.comment=How far from you shadows are drawn, in blocks.
+option.SHADOW_FILTER=Shadow Softness
+option.SHADOW_FILTER.comment=How much the edges of shadows are softened.
+value.SHADOW_FILTER.0=Hard
+value.SHADOW_FILTER.1=Soft
+value.SHADOW_FILTER.2=Softer
+option.COLORED_SHADOWS=Coloured Shadows
+option.COLORED_SHADOWS.comment=Stained glass and water tint the light that passes through them.
+option.ENTITY_SHADOWS=Entity Shadows
+option.ENTITY_SHADOWS.comment=Mobs, items and other entities cast shadows. When off, only you do.
+option.sunPathRotation=Sun Angle
+option.sunPathRotation.comment=Tilts the path of the sun and moon, so shadows fall at an angle at noon.
+
+option.HANDHELD_LIGHT=Handheld Light
+option.HANDHELD_LIGHT.comment=A light source in your hand lights up your surroundings.
+option.BLOCKLIGHT_WARMTH=Torch Light Warmth
+option.BLOCKLIGHT_WARMTH.comment=How orange the light of torches and other blocks is.
+option.EMISSIVE_STRENGTH=Glow Strength
+option.EMISSIVE_STRENGTH.comment=How brightly light sources themselves glow.
+option.MIN_LIGHT=Cave Brightness
+option.MIN_LIGHT.comment=The light left where no light reaches.
+option.ambientOcclusionLevel=Smooth Lighting Strength
+option.ambientOcclusionLevel.comment=Strength of the game's own shading in corners.
+option.SSAO=Screen Space Shading
+option.SSAO.comment=Darkens creases and corners using what is on screen. Costs some performance.
+
+option.FOG=Fog
+option.FOG.comment=Distance fog that follows the weather and the biome. The edge of the world fades out either way.
+option.FOG_DENSITY=Fog Density
+option.VOLUMETRIC_LIGHT=Light Shafts
+option.VOLUMETRIC_LIGHT.comment=Sunlight and moonlight become visible in the air. Costs performance.
+option.VL_SAMPLES=Light Shaft Quality
+
+option.WATER_WAVES=Waves
+option.WATER_REFLECTIONS=Sky Reflection
+option.WATER_REFLECTIONS.comment=Water mirrors the sky and glitters in the sun.
+option.WATER_SSR=World Reflection
+option.WATER_SSR.comment=Water also mirrors the world that is on screen. Costs performance.
+option.WATER_OPACITY=Water Murkiness
+option.WATER_OPACITY.comment=How quickly water hides what is below.
+
+option.WAVING_PLANTS=Waving Plants
+option.WAVING_LEAVES=Waving Leaves
+option.WAVING_SPEED=Wind Speed
+
+option.BLOOM=Bloom
+option.BLOOM.comment=Bright things glow softly.
+option.BLOOM_STRENGTH=Bloom Strength
+option.FXAA=Edge Smoothing
+option.FXAA.comment=Smooths jagged edges (FXAA).
+option.EXPOSURE=Exposure
+option.EXPOSURE.comment=Overall brightness of the image.
+option.SATURATION=Saturation
+option.CONTRAST=Contrast
+option.VIGNETTE=Vignette
+option.VIGNETTE.comment=Darkens the corners of the screen.
