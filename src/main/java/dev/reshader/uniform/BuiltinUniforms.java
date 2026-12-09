@@ -15,6 +15,8 @@ public final class BuiltinUniforms {
 			"gbufferModelView", "gbufferModelViewInverse", "gbufferPreviousModelView",
 			"gbufferProjection", "gbufferProjectionInverse", "gbufferPreviousProjection",
 			"shadowProjection", "shadowProjectionInverse", "shadowModelView", "shadowModelViewInverse",
+			// View space of the player camera to shadow view space; used by the shadow pass itself.
+			"rsShadowFromView",
 		}) {
 			add(n, "mat4");
 		}

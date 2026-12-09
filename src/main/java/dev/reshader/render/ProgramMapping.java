@@ -43,6 +43,22 @@ public final class ProgramMapping {
 
 		String shader = vertex.getPath();
 
+		if (phase == Phase.SHADOW) {
+			// Only geometry that should cast shadows; everything else is left out of the shadow map.
+			return switch (shader) {
+				case "core/terrain" -> {
+					if (location.contains("translucent")) yield new Target(ProgramId.SHADOW_WATER, STAGE_TERRAIN_TRANSLUCENT);
+					if (location.contains("cutout")) yield new Target(ProgramId.SHADOW_CUTOUT, STAGE_TERRAIN_CUTOUT);
+					yield new Target(ProgramId.SHADOW_SOLID, STAGE_TERRAIN_SOLID);
+				}
+				case "core/block" -> new Target(ProgramId.SHADOW_BLOCK, STAGE_BLOCK_ENTITIES);
+				case "core/entity" -> pipeline.getShaderDefines().flags().contains("EMISSIVE") ? null : new Target(ProgramId.SHADOW_ENTITIES, STAGE_ENTITIES);
+				case "core/item" -> new Target(ProgramId.SHADOW_ENTITIES, STAGE_ENTITIES);
+				case "core/rendertype_lightning" -> new Target(ProgramId.SHADOW_LIGHTNING, STAGE_ENTITIES);
+				default -> null;
+			};
+		}
+
 		if (phase == Phase.HAND) {
 			return switch (shader) {
 				case "core/entity", "core/item", "core/block", "core/terrain", "core/particle", "core/rendertype_beacon_beam" ->

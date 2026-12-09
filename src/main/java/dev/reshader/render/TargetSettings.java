@@ -51,7 +51,7 @@ public final class TargetSettings {
 		return new Vector4f(0.0f, 0.0f, 0.0f, 0.0f);
 	}
 
-	private static Vector4f parseVec4(String text) {
+	static Vector4f parseVec4(String text) {
 		int open = text.indexOf('(');
 		int close = text.lastIndexOf(')');
 		if (open < 0 || close < open) return null;

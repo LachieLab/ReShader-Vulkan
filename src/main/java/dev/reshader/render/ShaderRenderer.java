@@ -121,8 +121,11 @@ public final class ShaderRenderer {
 		TerrainFormat.request(false);
 	}
 
+	/** Diagnostics: write every translated program to logs/reshader. */
+	static final boolean DUMP_ALL = Boolean.getBoolean("reshader.debug.dump");
+
 	static void dumpFailure(String name, String vertex, String fragment) {
-		if (failureDumps++ >= 40) return;
+		if (!DUMP_ALL && failureDumps++ >= 40) return;
 		try {
 			Path dir = Minecraft.getInstance().gameDirectory.toPath().resolve("logs").resolve("reshader");
 			Files.createDirectories(dir);
@@ -256,8 +259,24 @@ public final class ShaderRenderer {
 			return variant.pipeline;
 		} catch (RuntimeException e) {
 			fail("could not prepare pipeline " + info.source.getLocation(), e);
-			return context.pipeline.fallbackPipeline(info.source.getPrimitiveTopology());
+			return context.pipeline.fallbackPipeline(info.source.getPrimitiveTopology(), context.phase);
 		}
+	}
+
+	/** Called before the main pass is opened; draws the pack's shadow map. */
+	public static void renderShadows(ShadowScene scene) {
+		WorldPipeline pipeline = frame;
+		if (pipeline == null) return;
+		try {
+			pipeline.renderShadows(scene);
+		} catch (Throwable t) {
+			fail("the shadow pass failed", t);
+		}
+	}
+
+	/** Whether chunk sections outside the camera's view are needed as shadow casters. */
+	public static boolean wantsShadowTerrain() {
+		return isEnabled() && world != null && world.hasShadowPass();
 	}
 
 	/**

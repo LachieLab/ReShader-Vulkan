@@ -60,6 +60,12 @@ public final class FrameUniforms implements AutoCloseable {
 	private boolean smoothInitialised;
 
 	public float sunPathRotation;
+	/** Shadow map configuration, or null when the pack renders no shadows. */
+	public ShadowSettings shadow;
+	/** Valid after an update when {@link #shadow} is set; relative to {@link #cameraPos}. */
+	public final Matrix4f shadowModelView = new Matrix4f();
+	public final Matrix4f shadowProjection = new Matrix4f();
+	public Vec3 cameraPos = Vec3.ZERO;
 	public float wetnessHalflife = 600.0f;
 	public float drynessHalflife = 200.0f;
 	public float eyeBrightnessHalflife = 10.0f;
@@ -162,6 +168,7 @@ public final class FrameUniforms implements AutoCloseable {
 		// Camera -------------------------------------------------------------------------------
 		Vec3 pos = camera.pos;
 		Vec3 prev = this.previousCamera == null ? pos : this.previousCamera;
+		this.cameraPos = pos;
 		this.put("cameraPosition", (float) pos.x, (float) pos.y, (float) pos.z);
 		this.put("previousCameraPosition", (float) prev.x, (float) prev.y, (float) prev.z);
 		this.put("cameraPositionFract", fract(pos.x), fract(pos.y), fract(pos.z));
@@ -222,6 +229,7 @@ public final class FrameUniforms implements AutoCloseable {
 		Vector4f light = day ? sun : moon;
 		this.put("shadowLightPosition", light.x, light.y, light.z);
 		this.put("upPosition", up.x, up.y, up.z);
+		this.updateShadowMatrices(day ? sunAngle : sunAngle - 0.5f, pos, tmp);
 
 		// Weather and environment --------------------------------------------------------------
 		float rain = level != null ? level.getRainLevel(partialTick) : 0.0f;
@@ -325,6 +333,44 @@ public final class FrameUniforms implements AutoCloseable {
 
 		this.data.position(0).limit(BLOCK.byteSize());
 		RenderSystem.getDevice().createCommandEncoder().writeToBuffer(this.buffer.slice(), this.data);
+	}
+
+	/**
+	 * The light's view of the world: looking down the light direction at the camera position, with an
+	 * orthographic projection covering the configured shadow distance. Matches the matrices Iris
+	 * gives packs, so their shadow space maths keeps working unchanged.
+	 */
+	private void updateShadowMatrices(float shadowAngle, Vec3 camera, Matrix4f tmp) {
+		ShadowSettings settings = this.shadow;
+		float distance = settings != null ? settings.distance : 160.0f;
+		float interval = settings != null ? settings.intervalSize : 2.0f;
+		float near = settings != null ? settings.nearPlane : 0.05f;
+		float far = settings != null ? settings.farPlane : 256.0f;
+
+		float skyAngle = shadowAngle < 0.25f ? shadowAngle + 0.75f : shadowAngle - 0.25f;
+		this.shadowModelView.identity()
+			.translate(0.0f, 0.0f, -100.0f)
+			.rotateX((float) Math.toRadians(90.0))
+			.rotateZ((float) Math.toRadians(skyAngle * -360.0))
+			.rotateX((float) Math.toRadians(this.sunPathRotation));
+
+		if (Math.abs(interval) > 1.0e-6f) {
+			float half = interval / 2.0f;
+			this.shadowModelView.translate((float) camera.x % interval - half, (float) camera.y % interval - half, (float) camera.z % interval - half);
+		}
+
+		this.shadowProjection.set(
+			1.0f / distance, 0.0f, 0.0f, 0.0f,
+			0.0f, 1.0f / distance, 0.0f, 0.0f,
+			0.0f, 0.0f, 2.0f / (near - far), 0.0f,
+			0.0f, 0.0f, -(far + near) / (far - near), 1.0f
+		);
+
+		this.put("shadowModelView", this.shadowModelView);
+		this.put("shadowModelViewInverse", this.shadowModelView.invert(tmp));
+		this.put("shadowProjection", this.shadowProjection);
+		this.put("shadowProjectionInverse", this.shadowProjection.invert(tmp));
+		this.put("rsShadowFromView", this.shadowModelView.mul(this.modelView.invert(tmp), new Matrix4f()));
 	}
 
 	@Override

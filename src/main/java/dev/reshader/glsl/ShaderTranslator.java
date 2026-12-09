@@ -12,6 +12,8 @@ import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 import java.util.function.IntUnaryOperator;
 
 /**
@@ -43,6 +45,11 @@ public final class ShaderTranslator {
 		public boolean shadowIsTex1;
 		/** Alpha test reference applied after the fragment main(), or NaN for none. */
 		public float alphaTest = Float.NaN;
+		/**
+		 * The program draws into a shadow map, whose depth is stored in the OpenGL convention (zero at
+		 * the near plane) instead of the game's reversed one.
+		 */
+		public boolean shadowPass;
 	}
 
 	/** Output of a translation. */
@@ -899,10 +906,14 @@ public final class ShaderTranslator {
 			st.usesFrame = true;
 		}
 
+		// Adapter code may refer to members of the frame block, so it is generated before the block is declared.
+		String adapterDecls = this.resolveFrameRefs(st, vertex ? adapter.vertexDecls(st.used) : adapter.fragmentDecls(st.used));
+		String adapterInit = this.resolveFrameRefs(st, vertex ? adapter.vertexInit(st.used) : adapter.fragmentInit(st.used));
+
 		if (st.usesFrame) sb.append(this.frame.emit(st.frameVisible));
 		if (st.usesCustom) sb.append(this.options.customUniforms.emit(st.customVisible));
 
-		sb.append(vertex ? adapter.vertexDecls(st.used) : adapter.fragmentDecls(st.used));
+		sb.append(adapterDecls);
 		sb.append('\n');
 
 		for (Map.Entry<String, String> s : st.samplerDecls.entrySet()) {
@@ -974,14 +985,15 @@ public final class ShaderTranslator {
 				.append(this.frameRef(st, "fogStart")).append(", 0.0001));\n");
 		}
 
+		boolean glDepth = this.options.shadowPass;
 		if (vertex) {
-			sb.append(adapter.vertexInit(st.used));
+			sb.append(adapterInit);
 		} else {
 			if (st.used.contains("rs_FragCoord")) {
-				sb.append("\trs_FragCoord = vec4(gl_FragCoord.xy, 1.0 - gl_FragCoord.z, gl_FragCoord.w);\n");
+				sb.append(glDepth ? "\trs_FragCoord = gl_FragCoord;\n" : "\trs_FragCoord = vec4(gl_FragCoord.xy, 1.0 - gl_FragCoord.z, gl_FragCoord.w);\n");
 			}
-			if (st.used.contains("rs_FragDepth")) sb.append("\trs_FragDepth = 1.0 - gl_FragCoord.z;\n");
-			sb.append(adapter.fragmentInit(st.used));
+			if (st.used.contains("rs_FragDepth")) sb.append(glDepth ? "\trs_FragDepth = gl_FragCoord.z;\n" : "\trs_FragDepth = 1.0 - gl_FragCoord.z;\n");
+			sb.append(adapterInit);
 		}
 
 		for (GlobalVar g : st.globals) {
@@ -1001,16 +1013,21 @@ public final class ShaderTranslator {
 				sb.append("\trs_init_globals();\n\trs_pack_main();\n");
 			}
 
-			sb.append(adapter.vertexPost(st.used));
-			// OpenGL clip space (z in [-w, w], near at -w) to the game's reverse-Z zero-to-one clip space.
-			sb.append("\tgl_Position.z = (gl_Position.w - gl_Position.z) * 0.5;\n");
+			sb.append(this.resolveFrameRefs(st, adapter.vertexPost(st.used)));
+			if (glDepth) {
+				// OpenGL clip space (z in [-w, w]) to zero-to-one clip space, keeping the near plane at zero.
+				sb.append("\tgl_Position.z = (gl_Position.z + gl_Position.w) * 0.5;\n");
+			} else {
+				// OpenGL clip space (z in [-w, w], near at -w) to the game's reverse-Z zero-to-one clip space.
+				sb.append("\tgl_Position.z = (gl_Position.w - gl_Position.z) * 0.5;\n");
+			}
 		} else {
 			sb.append("\trs_init_globals();\n\trs_pack_main();\n");
 			sb.append(adapter.fragmentPost(st.used));
 			if (!Float.isNaN(this.options.alphaTest) && this.hasOutput(st, 0)) {
 				sb.append("\tif (").append(this.outputName(st, 0)).append(".a < ").append(floatLiteral(this.options.alphaTest)).append(") discard;\n");
 			}
-			if (st.used.contains("rs_FragDepth")) sb.append("\tgl_FragDepth = 1.0 - rs_FragDepth;\n");
+			if (st.used.contains("rs_FragDepth")) sb.append(glDepth ? "\tgl_FragDepth = rs_FragDepth;\n" : "\tgl_FragDepth = 1.0 - rs_FragDepth;\n");
 		}
 
 		sb.append("}\n");
@@ -1024,6 +1041,21 @@ public final class ShaderTranslator {
 
 	private String frameRef(StageState st, String name) {
 		return st.frameVisible.contains(name) ? name : this.frame.hiddenName(name);
+	}
+
+	private static final Pattern FRAME_REF = Pattern.compile("\\$\\{frame:(\\w+)}");
+
+	/** Replaces <code>${frame:name}</code> in adapter code by the name that frame block member has in this stage. */
+	private String resolveFrameRefs(StageState st, String text) {
+		if (text.indexOf("${frame:") < 0) return text;
+		Matcher m = FRAME_REF.matcher(text);
+		StringBuilder sb = new StringBuilder(text.length() + 64);
+		while (m.find()) {
+			st.usesFrame = true;
+			m.appendReplacement(sb, Matcher.quoteReplacement(this.frameRef(st, m.group(1))));
+		}
+		m.appendTail(sb);
+		return sb.toString();
 	}
 
 	private boolean hasOutput(StageState st, int index) {

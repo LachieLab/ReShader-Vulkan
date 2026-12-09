@@ -40,6 +40,8 @@ public final class HostAdapter implements VertexAdapter {
 		public int renderStage;
 		/** Constant normal used when the format has none. */
 		public String defaultNormal = "vec3(0.0, 1.0, 0.0)";
+		/** Draw from the shadow light's point of view instead of the camera's. */
+		public boolean shadow;
 	}
 
 	private final Config c;
@@ -105,12 +107,20 @@ public final class HostAdapter implements VertexAdapter {
 		""";
 
 	private void appendMatrixInit(StringBuilder sb, Set<String> used) {
-		sb.append("\trs_ModelViewMatrix = ModelViewMat;\n");
-		sb.append("\trs_ProjectionMatrix = RS_TO_GL_CLIP * ProjMat;\n");
-		sb.append("\trs_NormalMatrix = mat3(ModelViewMat);\n");
-		if (used.contains("rs_ModelViewMatrixInverse")) sb.append("\trs_ModelViewMatrixInverse = inverse(ModelViewMat);\n");
-		if (used.contains("rs_ProjectionMatrixInverse")) sb.append("\trs_ProjectionMatrixInverse = inverse(rs_ProjectionMatrix);\n");
-		if (used.contains("rs_ModelViewProjectionMatrix")) sb.append("\trs_ModelViewProjectionMatrix = rs_ProjectionMatrix * ModelViewMat;\n");
+		if (this.c.shadow) {
+			// The game's matrices lead to the camera's view space; from there it is one step to the light's.
+			sb.append("\trs_ModelViewMatrix = ${frame:rsShadowFromView} * ModelViewMat;\n");
+			sb.append("\trs_ProjectionMatrix = ${frame:shadowProjection};\n");
+		} else {
+			sb.append("\trs_ModelViewMatrix = ModelViewMat;\n");
+			sb.append("\trs_ProjectionMatrix = RS_TO_GL_CLIP * ProjMat;\n");
+		}
+		sb.append("\trs_NormalMatrix = mat3(rs_ModelViewMatrix);\n");
+		if (used.contains("rs_ModelViewMatrixInverse")) sb.append("\trs_ModelViewMatrixInverse = inverse(rs_ModelViewMatrix);\n");
+		if (used.contains("rs_ProjectionMatrixInverse")) {
+			sb.append(this.c.shadow ? "\trs_ProjectionMatrixInverse = ${frame:shadowProjectionInverse};\n" : "\trs_ProjectionMatrixInverse = inverse(rs_ProjectionMatrix);\n");
+		}
+		if (used.contains("rs_ModelViewProjectionMatrix")) sb.append("\trs_ModelViewProjectionMatrix = rs_ProjectionMatrix * rs_ModelViewMatrix;\n");
 		sb.append(this.terrain() ? "\trs_TextureMatrix0 = mat4(1.0);\n" : "\trs_TextureMatrix0 = TextureMat;\n");
 	}
 

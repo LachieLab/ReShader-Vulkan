@@ -9,7 +9,9 @@ import com.mojang.renderpearl.api.pipeline.BindGroupLayout;
 import com.mojang.renderpearl.api.pipeline.BlendFactor;
 import com.mojang.renderpearl.api.pipeline.BlendFunction;
 import com.mojang.renderpearl.api.pipeline.ColorTargetState;
+import com.mojang.renderpearl.api.pipeline.CompareOp;
 import com.mojang.renderpearl.api.pipeline.CompiledRenderPipeline;
+import com.mojang.renderpearl.api.pipeline.DepthStencilState;
 import com.mojang.renderpearl.api.pipeline.PolygonMode;
 import com.mojang.renderpearl.api.pipeline.PrimitiveTopology;
 import com.mojang.renderpearl.api.pipeline.RenderPipeline;
@@ -39,6 +41,7 @@ import org.lwjgl.system.MemoryUtil;
 import dev.reshader.uniform.CustomUniforms;
 import net.minecraft.client.renderer.GameRenderer;
 import net.minecraft.client.renderer.ShaderDefines;
+import net.minecraft.client.renderer.culling.Frustum;
 import net.minecraft.resources.Identifier;
 import org.joml.Matrix4f;
 import org.joml.Vector4f;
@@ -52,6 +55,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.OptionalDouble;
 import java.util.Set;
 import java.util.TreeSet;
 
@@ -61,6 +65,7 @@ import java.util.TreeSet;
  */
 public final class WorldPipeline implements AutoCloseable {
 	enum Stage {
+		SHADOW("shadow"),
 		GBUFFERS("gbuffers"),
 		DEFERRED("deferred"),
 		COMPOSITE("composite");
@@ -94,9 +99,22 @@ public final class WorldPipeline implements AutoCloseable {
 
 	private static final String UTIL_VERTEX = """
 		#version 450
+		layout(location = 0) out vec2 rs_uv;
 		void main() {
 			vec2 uv = vec2(float((gl_VertexIndex << 1) & 2), float(gl_VertexIndex & 2));
+			rs_uv = uv;
 			gl_Position = vec4(uv * 2.0 - 1.0, 0.0, 1.0);
+		}
+		""";
+
+	/** Shows a whole texture of any size; only used by the diagnostic views. */
+	private static final String SCALED_BLIT_FRAGMENT = """
+		#version 450
+		uniform sampler2D rs_source;
+		layout(location = 0) in vec2 rs_uv;
+		layout(location = 0) out vec4 rs_out;
+		void main() {
+			rs_out = vec4(texture(rs_source, rs_uv).rgb, 1.0);
 		}
 		""";
 
@@ -157,6 +175,16 @@ public final class WorldPipeline implements AutoCloseable {
 	private final Set<String> warned = new HashSet<>();
 	private final Map<PrimitiveTopology, Variant> nullVariants = new HashMap<>();
 
+	/** Shadow map configuration, or null when the pack has no shadow program. */
+	private final ShadowSettings shadowSettings;
+	/** shadowcolor indices attached during the shadow pass, ascending. */
+	private final int[] shadowColorTargets;
+	/** shadowcolor index to attachment slot during the shadow pass, or -1. */
+	private final int[] shadowSlot = new int[ShadowSettings.COLOR_COUNT];
+	private final Map<PrimitiveTopology, Variant> shadowNullVariants = new HashMap<>();
+	private ShadowTargets shadowTargets;
+	private boolean shadowsRendered;
+
 	public final FrameUniforms uniforms = new FrameUniforms();
 	private CustomUniforms custom;
 	private ByteBuffer customData;
@@ -165,6 +193,7 @@ public final class WorldPipeline implements AutoCloseable {
 	private RenderTargets targets;
 	private CompiledRenderPipeline depthConvert;
 	private CompiledRenderPipeline blit;
+	private CompiledRenderPipeline scaledBlit;
 	private int noiseResolution = 256;
 	private GpuFormat outputFormat = GpuFormat.RGBA8_UNORM;
 
@@ -179,11 +208,21 @@ public final class WorldPipeline implements AutoCloseable {
 		TreeSet<Integer> attached = new TreeSet<>();
 		attached.add(0);
 
+		TreeSet<Integer> shadowAttached = new TreeSet<>();
+		boolean hasShadow = false;
+
 		for (ProgramId id : ProgramId.VALUES) {
 			ProgramSource source = pack.program(dimensionFolder, id.fileName);
 			this.programs.put(id, Optional.ofNullable(source));
 			if (source == null) continue;
 			this.collectConsts(source, consts);
+			if (id.isShadow()) {
+				hasShadow = true;
+				for (int buffer : drawBuffers(source)) {
+					if (buffer >= 0 && buffer < ShadowSettings.COLOR_COUNT) shadowAttached.add(buffer);
+				}
+				continue;
+			}
 			for (int buffer : drawBuffers(source)) {
 				if (buffer >= 0 && buffer < TargetSettings.COUNT) attached.add(buffer);
 			}
@@ -198,6 +237,13 @@ public final class WorldPipeline implements AutoCloseable {
 
 		this.settings = new TargetSettings(consts);
 		this.applyConsts(consts);
+
+		this.shadowSettings = hasShadow ? new ShadowSettings(consts) : null;
+		this.uniforms.shadow = this.shadowSettings;
+		if (shadowAttached.isEmpty()) shadowAttached.add(0);
+		this.shadowColorTargets = shadowAttached.stream().mapToInt(Integer::intValue).toArray();
+		Arrays.fill(this.shadowSlot, -1);
+		for (int slot = 0; slot < this.shadowColorTargets.length; slot++) this.shadowSlot[this.shadowColorTargets[slot]] = slot;
 
 		while (attached.size() > MAX_ATTACHMENTS) attached.pollLast();
 		this.gbufferTargets = attached.stream().mapToInt(Integer::intValue).toArray();
@@ -223,14 +269,16 @@ public final class WorldPipeline implements AutoCloseable {
 
 		this.depthConvert = this.compileUtility("depth_convert", DEPTH_CONVERT_FRAGMENT, GpuFormat.R32_FLOAT);
 		this.blit = this.compileUtility("blit", BLIT_FRAGMENT, outputFormat);
+		this.scaledBlit = this.compileUtility("scaled_blit", SCALED_BLIT_FRAGMENT, outputFormat);
 
 		for (ProgramSource s : deferredSources) this.addFullscreen(this.deferred, s, false);
 		for (ProgramSource s : compositeSources) this.addFullscreen(this.composite, s, false);
 		if (finalSource != null) this.finalPass = this.buildFullscreen(finalSource, true);
 
 		ReShader.LOGGER.info(
-			"Loaded pack '{}' for {}: geometry targets {}, {} deferred, {} composite, final {}",
-			pack.name(), dimensionFolder, Arrays.toString(this.gbufferTargets), this.deferred.size(), this.composite.size(), this.finalPass != null
+			"Loaded pack '{}' for {}: geometry targets {}, {} deferred, {} composite, final {}, shadows {}",
+			pack.name(), dimensionFolder, Arrays.toString(this.gbufferTargets), this.deferred.size(), this.composite.size(), this.finalPass != null,
+			this.shadowSettings == null ? "off" : this.shadowSettings.resolution + "px over " + this.shadowSettings.distance + " blocks"
 		);
 	}
 
@@ -439,6 +487,7 @@ public final class WorldPipeline implements AutoCloseable {
 				0,
 				0
 			);
+			if (ShaderRenderer.DUMP_ALL) ShaderRenderer.dumpFailure(source.name, result.vertex, result.fragment);
 			CompiledRenderPipeline compiled = compile(pipeline, new GeneratedSource(result.vertex, result.fragment));
 			if (compiled == null) {
 				this.warnOnce("Program " + source.name + " failed to compile; skipping it");
@@ -495,19 +544,23 @@ public final class WorldPipeline implements AutoCloseable {
 
 	private Variant createVariant(PipelineInfo info, Phase phase) {
 		RenderPipeline source = info.source;
-		if (this.hidden(source, phase)) return this.nullVariant(source.getPrimitiveTopology());
+		boolean shadow = phase == Phase.SHADOW;
+		if (!shadow && this.hidden(source, phase)) return this.nullVariant(source.getPrimitiveTopology(), false);
 		try {
 			ProgramMapping.Target target = ProgramMapping.classify(source, phase);
 			if (target != null) {
 				ProgramSource program = this.resolve(target.program());
 				if (program != null) {
-					Variant variant = this.buildPackVariant(info, target, program);
+					Variant variant = this.buildPackVariant(info, target, program, shadow);
 					if (variant != null) return variant;
 				}
 			}
 		} catch (RuntimeException e) {
 			this.warnOnce("Could not build a pack pipeline for " + source.getLocation() + ": " + e);
 		}
+
+		// Only geometry a shadow program handles ends up in the shadow map.
+		if (shadow) return this.nullVariant(source.getPrimitiveTopology(), true);
 
 		try {
 			Variant variant = this.buildPassthrough(info);
@@ -517,7 +570,7 @@ public final class WorldPipeline implements AutoCloseable {
 		}
 
 		this.warnOnce("Pipeline " + source.getLocation() + " cannot be drawn with the active shader pack; its geometry is skipped");
-		return this.nullVariant(source.getPrimitiveTopology());
+		return this.nullVariant(source.getPrimitiveTopology(), false);
 	}
 
 	/** Parts of the game's own rendering the pack asked to remove. */
@@ -525,6 +578,8 @@ public final class WorldPipeline implements AutoCloseable {
 		String path = source.getLocation().getPath();
 		if (!source.getLocation().getNamespace().equals("minecraft")) return false;
 		if (path.equals("pipeline/clouds") || path.equals("pipeline/flat_clouds")) return !this.directives.vanillaClouds();
+		// The blob under entities is redundant next to real shadows.
+		if (path.equals("pipeline/entity_shadow")) return this.shadowSettings != null;
 		return false;
 	}
 
@@ -608,16 +663,23 @@ public final class WorldPipeline implements AutoCloseable {
 		return config;
 	}
 
-	private Variant buildPackVariant(PipelineInfo info, ProgramMapping.Target target, ProgramSource program) {
+	private Variant buildPackVariant(PipelineInfo info, ProgramMapping.Target target, ProgramSource program, boolean shadow) {
 		RenderPipeline source = info.source;
 		Set<String> layout = layoutNames(source);
 		HostAdapter.Config config = this.adapterConfig(source, layout, target.renderStage());
+		config.shadow = shadow;
+
+		// The colour targets of the pass: shadowcolorN for the shadow pass, colortexN otherwise.
+		final int[] targets = shadow ? this.shadowColorTargets : this.gbufferTargets;
+		final int[] slots = shadow ? this.shadowSlot : this.gbufferSlot;
+		final String bufferPrefix = shadow ? "shadowcolor" : "colortex";
 
 		ShaderTranslator.Options options = new ShaderTranslator.Options();
 		options.name = program.name;
 		options.adapter = new HostAdapter(config);
 		options.drawBuffers = drawBuffers(program);
-		options.attachmentLocation = i -> i >= 0 && i < TargetSettings.COUNT ? this.gbufferSlot[i] : -1;
+		options.attachmentLocation = i -> i >= 0 && i < slots.length ? slots[i] : -1;
+		options.shadowPass = shadow;
 		options.hasHostTextures = true;
 		if (this.custom != null) options.customUniforms = this.custom.block();
 		if (source.getShaderDefines().values().containsKey("ALPHA_CUTOUT")) options.alphaTest = config.alphaTestRef;
@@ -656,15 +718,15 @@ public final class WorldPipeline implements AutoCloseable {
 
 		List<ColorTargetState> sourceStates = source.getColorTargetStates();
 		ColorTargetState base = sourceStates.isEmpty() ? null : sourceStates.get(0);
-		ColorTargetState[] states = new ColorTargetState[this.gbufferTargets.length];
-		BlendFunction shared = this.sharedBlend(program.name, base);
+		ColorTargetState[] states = new ColorTargetState[targets.length];
+		BlendFunction shared = this.sharedBlend(program.name, base, targets, bufferPrefix);
 		for (int slot = 0; slot < states.length; slot++) {
-			GpuFormat format = this.settings.format[this.gbufferTargets[slot]];
+			GpuFormat format = shadow ? this.shadowSettings.colorFormat[targets[slot]] : this.settings.format[targets[slot]];
 			if (base == null || !result.writtenLocations.contains(slot)) {
 				states[slot] = masked(format);
 			} else {
 				Optional<BlendFunction> blend = base.blendFunction();
-				PackDirectives.Blend override = this.directives.blend(program.name, "colortex" + this.gbufferTargets[slot]);
+				PackDirectives.Blend override = this.directives.blend(program.name, bufferPrefix + targets[slot]);
 				if (override != null) {
 					blend = toBlendFunction(override);
 					// The renderer supports one blend function per pipeline (plus "off" per target).
@@ -682,18 +744,23 @@ public final class WorldPipeline implements AutoCloseable {
 			ShaderDefines.EMPTY,
 			layouts,
 			states,
-			source.getDepthStencilState(),
+			// Shadow maps keep depth the conventional way round, and both faces of everything cast shadows.
+			shadow ? new DepthStencilState(CompareOp.LESS_THAN_OR_EQUAL, true) : source.getDepthStencilState(),
 			source.getPolygonMode(),
-			source.isCull(),
+			!shadow && source.isCull(),
 			vertexFormats(source),
 			source.getPrimitiveTopology(),
 			source.pushConstantSize(),
 			source.getSortKey()
 		);
 
+		if (ShaderRenderer.DUMP_ALL) {
+			ShaderRenderer.dumpFailure((shadow ? "shadow_" : "") + program.name + "_" + source.getLocation().getPath(), result.vertex, result.fragment);
+		}
 		CompiledRenderPipeline compiled = compile(pipeline, new GeneratedSource(result.vertex, result.fragment));
 		if (compiled == null) {
-			this.warnOnce("Program " + program.name + " failed to compile for " + source.getLocation() + "; using the game's own shader instead");
+			this.warnOnce("Program " + program.name + " failed to compile for " + source.getLocation()
+				+ (shadow ? "; that geometry casts no shadows" : "; using the game's own shader instead"));
 			ShaderRenderer.dumpFailure(program.name + "_" + source.getLocation().getPath(), result.vertex, result.fragment);
 			return null;
 		}
@@ -713,11 +780,11 @@ public final class WorldPipeline implements AutoCloseable {
 	}
 
 	/** The one blend function all blending targets of a program's pipeline use. */
-	private BlendFunction sharedBlend(String program, ColorTargetState base) {
+	private BlendFunction sharedBlend(String program, ColorTargetState base, int[] targets, String bufferPrefix) {
 		PackDirectives.Blend programBlend = this.directives.blend(program, null);
 		if (programBlend != null && programBlend.enabled()) return toBlendFunction(programBlend).orElse(null);
-		for (int target : this.gbufferTargets) {
-			PackDirectives.Blend b = this.directives.blend(program, "colortex" + target);
+		for (int target : targets) {
+			PackDirectives.Blend b = this.directives.blend(program, bufferPrefix + target);
 			if (b != null && b.enabled() && !b.equals(programBlend)) {
 				Optional<BlendFunction> f = toBlendFunction(b);
 				if (f.isPresent()) return f.get();
@@ -758,16 +825,19 @@ public final class WorldPipeline implements AutoCloseable {
 	}
 
 	/** A pipeline that matches the geometry targets and draws nothing; the last resort when all else fails. */
-	CompiledRenderPipeline fallbackPipeline(PrimitiveTopology topology) {
-		return this.nullVariant(topology).pipeline;
+	CompiledRenderPipeline fallbackPipeline(PrimitiveTopology topology, Phase phase) {
+		return this.nullVariant(topology, phase == Phase.SHADOW).pipeline;
 	}
 
-	private Variant nullVariant(PrimitiveTopology topology) {
-		return this.nullVariants.computeIfAbsent(topology, t -> {
-			ColorTargetState[] states = new ColorTargetState[this.gbufferTargets.length];
-			for (int slot = 0; slot < states.length; slot++) states[slot] = masked(this.settings.format[this.gbufferTargets[slot]]);
+	private Variant nullVariant(PrimitiveTopology topology, boolean shadow) {
+		return (shadow ? this.shadowNullVariants : this.nullVariants).computeIfAbsent(topology, t -> {
+			int[] targets = shadow ? this.shadowColorTargets : this.gbufferTargets;
+			ColorTargetState[] states = new ColorTargetState[targets.length];
+			for (int slot = 0; slot < states.length; slot++) {
+				states[slot] = masked(shadow ? this.shadowSettings.colorFormat[targets[slot]] : this.settings.format[targets[slot]]);
+			}
 			RenderPipeline pipeline = RenderPipelineInvoker.reshader$create(
-				pipelineId("null", t.name()),
+				pipelineId(shadow ? "shadow_null" : "null", t.name()),
 				Map.of(ShaderType.VERTEX, GeneratedSource.ID, ShaderType.FRAGMENT, GeneratedSource.ID),
 				ShaderDefines.EMPTY,
 				List.of(),
@@ -813,7 +883,7 @@ public final class WorldPipeline implements AutoCloseable {
 			} else if (name.equals(CustomUniforms.BLOCK_NAME)) {
 				pass.setUniform(name, this.customBuffer);
 			} else {
-				this.bindSampler(pass, name, Stage.GBUFFERS);
+				this.bindSampler(pass, name, context.phase == Phase.SHADOW ? Stage.SHADOW : Stage.GBUFFERS);
 			}
 		}
 	}
@@ -842,7 +912,20 @@ public final class WorldPipeline implements AutoCloseable {
 			return;
 		}
 
+		// The shadow map cannot be read while it is being drawn.
+		ShadowTargets shadow = stage == Stage.SHADOW || !this.shadowsRendered ? null : this.shadowTargets;
 		switch (name) {
+			case "shadowtex0" -> pass.setUniform(name, shadow != null ? shadow.depthView : this.textures.white, nearest);
+			case "shadowtex1" -> pass.setUniform(name, shadow != null ? shadow.depthOpaqueView : this.textures.white, nearest);
+			case "shadowcolor0", "shadowcolor1" -> {
+				int index = name.charAt(name.length() - 1) - '0';
+				int slot = this.shadowSlot[index];
+				if (shadow != null && slot >= 0) {
+					pass.setUniform(name, shadow.colorView[slot], this.shadowSettings.colorNearest[index] ? nearest : linear);
+				} else {
+					pass.setUniform(name, this.textures.white, nearest);
+				}
+			}
 			case "depthtex0" -> pass.setUniform(name, stage == Stage.COMPOSITE ? this.targets.depthFull() : this.targets.depthPre(), nearest);
 			case "depthtex1", "depthtex2" -> pass.setUniform(name, this.targets.depthPre(), nearest);
 			case "noisetex" -> pass.setUniform(name, this.textures.noise(this.noiseResolution), RenderSystem.getSamplerCache().getRepeat(FilterMode.LINEAR));
@@ -891,6 +974,7 @@ public final class WorldPipeline implements AutoCloseable {
 		this.targets.depthFull();
 		this.targets.clearFresh(encoder);
 
+		this.shadowsRendered = false;
 		this.uniforms.update(gameRenderer, projection, width, height);
 		if (this.custom != null) {
 			this.custom.update(this.uniforms.frameTime, this.customData);
@@ -918,6 +1002,74 @@ public final class WorldPipeline implements AutoCloseable {
 			pass.setUniform("rs_source", sceneDepth, RenderSystem.getSamplerCache().getClampToEdge(FilterMode.NEAREST));
 			pass.draw(3, 1, 0, 0);
 		}
+	}
+
+	/**
+	 * Draws the world from the light's point of view. Called once per frame before any geometry is
+	 * drawn into the colour targets, with no render pass open.
+	 */
+	void renderShadows(ShadowScene scene) {
+		ShadowSettings settings = this.shadowSettings;
+		if (settings == null) return;
+		if (this.shadowTargets == null) this.shadowTargets = new ShadowTargets(settings, this.shadowColorTargets.length);
+		ShadowTargets shadow = this.shadowTargets;
+
+		Frustum frustum = new Frustum(this.uniforms.shadowModelView, this.uniforms.shadowProjection);
+		frustum.prepare(this.uniforms.cameraPos.x, this.uniforms.cameraPos.y, this.uniforms.cameraPos.z);
+		double maxDistance = settings.renderDistanceMul > 0.0f ? settings.distance * settings.renderDistanceMul : Double.MAX_VALUE;
+
+		boolean terrain = this.directives.flag("shadowTerrain", true);
+		boolean translucent = this.directives.flag("shadowTranslucent", true);
+		boolean entities = this.directives.flag("shadowEntities", true);
+		if (terrain) scene.reshader$prepareShadowTerrain(frustum, maxDistance, this.uniforms.modelView);
+
+		CommandEncoder encoder = RenderSystem.getDevice().createCommandEncoder();
+
+		RenderPassDescriptor.Builder opaque = RenderPassDescriptor.builder(() -> "ReShader shadow");
+		for (int slot = 0; slot < shadow.colorView.length; slot++) {
+			int index = this.shadowColorTargets[slot];
+			opaque.withColorAttachment(shadow.colorView[slot], settings.colorClear[index] ? Optional.of(settings.colorClearColor[index]) : Optional.empty());
+		}
+		opaque.withDepthAttachment(shadow.depthView, OptionalDouble.of(1.0));
+		try (RenderPass pass = encoder.createRenderPass(opaque.build())) {
+			if (pass instanceof PassExt ext) ext.reshader$setContext(new PassContext(Phase.SHADOW, this));
+			RenderSystem.bindDefaultUniforms(pass);
+			if (terrain) scene.reshader$drawShadowTerrain(pass, false);
+			if (entities) scene.reshader$drawShadowFeatures(pass, false);
+		}
+
+		// shadowtex1 is the shadow map without translucent geometry.
+		encoder.copyTextureToTexture(shadow.depth, shadow.depthOpaque, 0, 0, 0, 0, 0, shadow.resolution, shadow.resolution);
+
+		if (translucent) {
+			RenderPassDescriptor.Builder blended = RenderPassDescriptor.builder(() -> "ReShader shadow (translucent)");
+			for (GpuTextureView view : shadow.colorView) blended.withColorAttachment(view);
+			blended.withDepthAttachment(shadow.depthView);
+			try (RenderPass pass = encoder.createRenderPass(blended.build())) {
+				if (pass instanceof PassExt ext) ext.reshader$setContext(new PassContext(Phase.SHADOW, this));
+				RenderSystem.bindDefaultUniforms(pass);
+				if (terrain) scene.reshader$drawShadowTerrain(pass, true);
+				if (entities) scene.reshader$drawShadowFeatures(pass, true);
+			}
+		}
+
+		this.shadowsRendered = true;
+	}
+
+	boolean hasShadowPass() {
+		return this.shadowSettings != null;
+	}
+
+	/** Diagnostic views beyond the colour targets: 100/101 show shadowtex0/1, 102/103 shadowcolor0/1. */
+	private GpuTextureView debugShadowView(int show) {
+		ShadowTargets shadow = this.shadowsRendered ? this.shadowTargets : null;
+		if (shadow == null) return null;
+		return switch (show) {
+			case 100 -> shadow.depthView;
+			case 101 -> shadow.depthOpaqueView;
+			case 102, 103 -> this.shadowSlot[show - 102] >= 0 ? shadow.colorView[this.shadowSlot[show - 102]] : null;
+			default -> null;
+		};
 	}
 
 	private boolean debugStopped;
@@ -961,7 +1113,12 @@ public final class WorldPipeline implements AutoCloseable {
 		try (RenderPass pass = RenderSystem.getDevice().createCommandEncoder().createRenderPass(descriptor)) {
 			int show = ShaderRenderer.debugShowTarget;
 			boolean debug = show >= 0 && show < TargetSettings.COUNT && this.usedTargets[show];
-			if (this.finalPass != null && !debug && !this.debugStopped) {
+			GpuTextureView shadowView = this.debugShadowView(show);
+			if (shadowView != null) {
+				pass.setPipeline(this.scaledBlit);
+				pass.setUniform("rs_source", shadowView, RenderSystem.getSamplerCache().getClampToEdge(FilterMode.NEAREST));
+				pass.draw(3, 1, 0, 0);
+			} else if (this.finalPass != null && !debug && !this.debugStopped) {
 				this.draw(pass, this.finalPass, Stage.COMPOSITE);
 			} else {
 				pass.setPipeline(this.blit);
@@ -977,6 +1134,9 @@ public final class WorldPipeline implements AutoCloseable {
 		for (FullscreenPass p : this.composite) p.close();
 		if (this.finalPass != null) this.finalPass.close();
 		for (Variant v : this.nullVariants.values()) v.pipeline.close();
+		for (Variant v : this.shadowNullVariants.values()) v.pipeline.close();
+		if (this.shadowTargets != null) this.shadowTargets.close();
+		if (this.scaledBlit != null) this.scaledBlit.close();
 		if (this.depthConvert != null) this.depthConvert.close();
 		if (this.blit != null) this.blit.close();
 		if (this.targets != null) this.targets.close();

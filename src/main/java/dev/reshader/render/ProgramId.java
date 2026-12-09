@@ -30,7 +30,15 @@ public enum ProgramId {
 	HAND("gbuffers_hand", TEXTURED_LIT),
 	HAND_WATER("gbuffers_hand_water", HAND),
 	WEATHER("gbuffers_weather", TEXTURED_LIT),
-	WATER("gbuffers_water", TERRAIN);
+	WATER("gbuffers_water", TERRAIN),
+
+	SHADOW("shadow", null),
+	SHADOW_SOLID("shadow_solid", SHADOW),
+	SHADOW_CUTOUT("shadow_cutout", SHADOW),
+	SHADOW_WATER("shadow_water", SHADOW),
+	SHADOW_ENTITIES("shadow_entities", SHADOW),
+	SHADOW_BLOCK("shadow_block", SHADOW),
+	SHADOW_LIGHTNING("shadow_lightning", SHADOW_ENTITIES);
 
 	public static final ProgramId[] VALUES = values();
 
@@ -40,5 +48,10 @@ public enum ProgramId {
 	ProgramId(String fileName, ProgramId fallback) {
 		this.fileName = fileName;
 		this.fallback = fallback;
+	}
+
+	/** Shadow programs draw into the shadow targets rather than the colortex targets. */
+	public boolean isShadow() {
+		return this.fileName.startsWith("shadow");
 	}
 }

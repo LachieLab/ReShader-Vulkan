@@ -6,6 +6,8 @@ public enum Phase {
 	SOLID,
 	TRANSLUCENT,
 	HAND,
+	/** Geometry drawn from the light's point of view into the shadow map. */
+	SHADOW,
 	/** Anything drawn into the world targets that is not one of the above (gizmos, overlays). */
 	OTHER;
 
