@@ -1,7 +1,9 @@
 package dev.reshader.render;
 
 import com.mojang.blaze3d.systems.RenderSystem;
+import com.mojang.blaze3d.vertex.DefaultVertexFormat;
 import com.mojang.renderpearl.api.GpuFormat;
+import com.mojang.renderpearl.api.buffers.GpuBuffer;
 import com.mojang.renderpearl.api.commands.CommandEncoder;
 import com.mojang.renderpearl.api.commands.RenderPass;
 import com.mojang.renderpearl.api.commands.RenderPassDescriptor;
@@ -27,25 +29,26 @@ import dev.reshader.ReShader;
 import dev.reshader.glsl.ShaderTranslator;
 import dev.reshader.glsl.adapter.FullscreenAdapter;
 import dev.reshader.glsl.adapter.HostAdapter;
+import dev.reshader.glsl.adapter.SodiumAdapter;
 import dev.reshader.mixin.RenderPipelineInvoker;
-import dev.reshader.pack.ProgramSource;
 import dev.reshader.pack.PackDirectives;
+import dev.reshader.pack.ProgramSource;
 import dev.reshader.pack.PropertiesFile;
 import dev.reshader.pack.ShaderPack;
-import com.mojang.blaze3d.vertex.DefaultVertexFormat;
-import com.mojang.renderpearl.api.buffers.GpuBuffer;
 import dev.reshader.terrain.TerrainFormat;
 import dev.reshader.uniform.BuiltinUniforms;
-import java.nio.ByteBuffer;
-import org.lwjgl.system.MemoryUtil;
 import dev.reshader.uniform.CustomUniforms;
 import net.minecraft.client.renderer.GameRenderer;
 import net.minecraft.client.renderer.ShaderDefines;
 import net.minecraft.client.renderer.culling.Frustum;
 import net.minecraft.resources.Identifier;
+import org.joml.FrustumIntersection;
 import org.joml.Matrix4f;
 import org.joml.Vector4f;
+import org.lwjgl.system.MemoryUtil;
+import org.lwjgl.util.shaderc.ShadercIncludeResult;
 
+import java.nio.ByteBuffer;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.EnumMap;
@@ -58,6 +61,8 @@ import java.util.Optional;
 import java.util.OptionalDouble;
 import java.util.Set;
 import java.util.TreeSet;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 
 /**
  * Everything needed to render one dimension with one shader pack: the pack's programs, its
@@ -628,7 +633,31 @@ public final class WorldPipeline implements AutoCloseable {
 		return compile(pipeline, info.shaderSource);
 	}
 
-	private HostAdapter.Config adapterConfig(RenderPipeline source, Set<String> layout, int renderStage) {
+	private static final Pattern SODIUM_GLOBALS = Pattern.compile("uniform\\s+u_Globals\\s*\\{([^{}#]*)\\}\\s*;");
+
+	/** Reads how the installed Sodium declares its terrain uniforms, so that the block layout matches whatever version it is. */
+	private static void readSodiumGlobals(HostAdapter.Config config, PipelineInfo info, Identifier vertex) {
+		try {
+			String main = info.shaderSource.getShader(vertex, ShaderType.VERTEX);
+			config.sodiumCameraOffset = main != null && main.contains("u_CameraOffset");
+
+			ShaderSource.CachedIncludeSource include = info.shaderSource.getInclude(Identifier.fromNamespaceAndPath("sodium", "globals.glsl"));
+			if (include == null || include.includeResultPtr() == 0L) return;
+			ByteBuffer content = ShadercIncludeResult.create(include.includeResultPtr()).content();
+			if (content == null) return;
+			Matcher m = SODIUM_GLOBALS.matcher(MemoryUtil.memUTF8(content));
+			if (!m.find()) return;
+			String members = m.group(1).replaceAll("//[^\\n]*", "").replaceAll("\\s+", " ").trim();
+			if (!members.contains("u_ModelViewMatrix") || !members.contains("u_TexCoordShrink")) return;
+			config.sodiumGlobals = members;
+			config.sodiumCameraOffset = members.contains("u_CameraOffset");
+		} catch (RuntimeException e) {
+			ReShader.LOGGER.debug("Could not read Sodium's uniform block", e);
+		}
+	}
+
+	private HostAdapter.Config adapterConfig(PipelineInfo info, Set<String> layout, int renderStage) {
+		RenderPipeline source = info.source;
 		HostAdapter.Config config = new HostAdapter.Config();
 		Set<String> elements = new HashSet<>();
 		for (VertexFormat format : vertexFormats(source)) {
@@ -641,7 +670,10 @@ public final class WorldPipeline implements AutoCloseable {
 		Identifier vertex = source.getShaders().get(ShaderType.VERTEX);
 		String shader = vertex == null ? "" : vertex.getPath();
 
-		if (layout.contains("DynamicTransforms")) {
+		if (vertex != null && ProgramMapping.isSodiumTerrain(source, vertex)) {
+			config.transform = HostAdapter.Transform.SODIUM;
+			readSodiumGlobals(config, info, vertex);
+		} else if (layout.contains("DynamicTransforms")) {
 			config.transform = HostAdapter.Transform.DYNAMIC;
 		} else if (elements.contains("ChunkPosition")) {
 			config.transform = HostAdapter.Transform.TERRAIN_INSTANCED;
@@ -654,8 +686,11 @@ public final class WorldPipeline implements AutoCloseable {
 		config.lines = source.getPrimitiveTopology() == PrimitiveTopology.LINES;
 		config.overlay = elements.contains("UV1") && layout.contains("Sampler1") && !defines.flags().contains("NO_OVERLAY");
 		config.modelOffset = shader.equals("core/block") || shader.equals("core/world_border");
-		config.albedoSampler = layout.contains("Sampler0") ? "Sampler0" : "rs_white";
-		config.lightmapSampler = layout.contains("Sampler2") ? "Sampler2" : "rs_white";
+		boolean sodium = config.transform == HostAdapter.Transform.SODIUM;
+		String albedo = sodium ? "u_BlockTex" : "Sampler0";
+		String lightmap = sodium ? "u_LightTex" : "Sampler2";
+		config.albedoSampler = layout.contains(albedo) ? albedo : "rs_white";
+		config.lightmapSampler = layout.contains(lightmap) ? lightmap : "rs_white";
 		config.renderStage = renderStage;
 
 		String cutout = defines.values().get("ALPHA_CUTOUT");
@@ -666,7 +701,7 @@ public final class WorldPipeline implements AutoCloseable {
 	private Variant buildPackVariant(PipelineInfo info, ProgramMapping.Target target, ProgramSource program, boolean shadow) {
 		RenderPipeline source = info.source;
 		Set<String> layout = layoutNames(source);
-		HostAdapter.Config config = this.adapterConfig(source, layout, target.renderStage());
+		HostAdapter.Config config = this.adapterConfig(info, layout, target.renderStage());
 		config.shadow = shadow;
 
 		// The colour targets of the pass: shadowcolorN for the shadow pass, colortexN otherwise.
@@ -676,7 +711,8 @@ public final class WorldPipeline implements AutoCloseable {
 
 		ShaderTranslator.Options options = new ShaderTranslator.Options();
 		options.name = program.name;
-		options.adapter = new HostAdapter(config);
+		boolean sodium = config.transform == HostAdapter.Transform.SODIUM;
+		options.adapter = sodium ? new SodiumAdapter(config) : new HostAdapter(config);
 		options.drawBuffers = drawBuffers(program);
 		options.attachmentLocation = i -> i >= 0 && i < slots.length ? slots[i] : -1;
 		options.shadowPass = shadow;
@@ -709,8 +745,10 @@ public final class WorldPipeline implements AutoCloseable {
 			bindings |= this.bindingBit(sampler);
 		}
 		// Bound on every pass by the game; the adapter may read them even when the host shader did not.
-		for (String block : new String[]{"Projection", "Globals"}) {
-			if (!layout.contains(block)) extra.put(block, UniformType.UNIFORM_BUFFER);
+		if (!sodium) {
+			for (String block : new String[]{"Projection", "Globals"}) {
+				if (!layout.contains(block)) extra.put(block, UniformType.UNIFORM_BUFFER);
+			}
 		}
 
 		List<BindGroupLayout> layouts = new ArrayList<>(source.getBindGroupLayouts());
@@ -1021,7 +1059,10 @@ public final class WorldPipeline implements AutoCloseable {
 		boolean terrain = this.directives.flag("shadowTerrain", true);
 		boolean translucent = this.directives.flag("shadowTranslucent", true);
 		boolean entities = this.directives.flag("shadowEntities", true);
-		if (terrain) scene.reshader$prepareShadowTerrain(frustum, maxDistance, this.uniforms.modelView);
+		if (terrain) {
+			FrustumIntersection volume = new FrustumIntersection(new Matrix4f(this.uniforms.shadowProjection).mul(this.uniforms.shadowModelView), false);
+			scene.reshader$prepareShadowTerrain(frustum, volume, maxDistance, this.uniforms.modelView);
+		}
 
 		CommandEncoder encoder = RenderSystem.getDevice().createCommandEncoder();
 

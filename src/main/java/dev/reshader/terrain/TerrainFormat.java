@@ -76,6 +76,75 @@ public final class TerrainFormat {
 		return (byte) Math.round(Math.max(-127.0f, Math.min(127.0f, blocks * 64.0f)));
 	}
 
+	/** Packs the unit normal of a quad, given its two diagonals, into the low three bytes of an RGBA8_SNORM attribute. */
+	public static int packNormal(float ax, float ay, float az, float bx, float by, float bz) {
+		float nx = ay * bz - az * by;
+		float ny = az * bx - ax * bz;
+		float nz = ax * by - ay * bx;
+		float length = (float) Math.sqrt(nx * nx + ny * ny + nz * nz);
+		if (length > 1.0e-8f) {
+			nx /= length;
+			ny /= length;
+			nz /= length;
+		} else {
+			nx = 0.0f;
+			ny = 1.0f;
+			nz = 0.0f;
+		}
+		return (snorm(nx) & 0xFF) | (snorm(ny) & 0xFF) << 8 | (snorm(nz) & 0xFF) << 16;
+	}
+
+	/**
+	 * Packs a quad's tangent: the direction of increasing u, with the handedness of the texture
+	 * mapping in w.
+	 *
+	 * @param normal the packed normal of the quad
+	 * @param e1x    first edge of the quad (vertex 1 minus vertex 0), followed by the second (vertex 2 minus vertex 0)
+	 * @param du1    change of the texture coordinates along the first edge, followed by the second
+	 */
+	public static int packTangent(
+		int normal, float e1x, float e1y, float e1z, float e2x, float e2y, float e2z, float du1, float dv1, float du2, float dv2
+	) {
+		float nx = (byte) normal / 127.0f;
+		float ny = (byte) (normal >> 8) / 127.0f;
+		float nz = (byte) (normal >> 16) / 127.0f;
+
+		float det = du1 * dv2 - du2 * dv1;
+		float f = det == 0.0f ? 1.0f : 1.0f / det;
+		float tx = f * (dv2 * e1x - dv1 * e2x);
+		float ty = f * (dv2 * e1y - dv1 * e2y);
+		float tz = f * (dv2 * e1z - dv1 * e2z);
+		float tl = (float) Math.sqrt(tx * tx + ty * ty + tz * tz);
+		if (tl > 1.0e-8f) {
+			tx /= tl;
+			ty /= tl;
+			tz /= tl;
+		} else {
+			tx = 1.0f;
+			ty = 0.0f;
+			tz = 0.0f;
+		}
+		float bx = f * (-du2 * e1x + du1 * e2x);
+		float by = f * (-du2 * e1y + du1 * e2y);
+		float bz = f * (-du2 * e1z + du1 * e2z);
+		// cross(normal, tangent) . bitangent
+		float handedness = (ny * tz - nz * ty) * bx + (nz * tx - nx * tz) * by + (nx * ty - ny * tx) * bz;
+		return (snorm(tx) & 0xFF) | (snorm(ty) & 0xFF) << 8 | (snorm(tz) & 0xFF) << 16 | ((handedness < 0.0f ? -127 : 127) & 0xFF) << 24;
+	}
+
+	/** Packs the block id and render type a vertex belongs to (the mc_Entity attribute). */
+	public static int packEntity(TerrainContext context) {
+		return (context.blockId & 0xFFFF) | (context.renderType & 0xFFFF) << 16;
+	}
+
+	/** Packs the offset from a vertex to the centre of its block, and the block's light emission (the at_midBlock attribute). */
+	public static int packMidBlock(TerrainContext context, float x, float y, float z) {
+		return (offset(context.centerX - x) & 0xFF)
+			| (offset(context.centerY - y) & 0xFF) << 8
+			| (offset(context.centerZ - z) & 0xFF) << 16
+			| (context.emission & 0xFF) << 24;
+	}
+
 	/**
 	 * Fills the extended attributes of a finished quad.
 	 *
@@ -111,77 +180,21 @@ public final class TerrainFormat {
 		float w3 = MemoryUtil.memGetFloat(v3 + UV + 4);
 
 		// Normal: from the mesher, or from the quad's diagonals.
-		float nx;
-		float ny;
-		float nz;
+		int normal;
 		if (computeNormal) {
-			float ax = x2 - x0;
-			float ay = y2 - y0;
-			float az = z2 - z0;
-			float bx = x3 - x1;
-			float by = y3 - y1;
-			float bz = z3 - z1;
-			nx = ay * bz - az * by;
-			ny = az * bx - ax * bz;
-			nz = ax * by - ay * bx;
-			float length = (float) Math.sqrt(nx * nx + ny * ny + nz * nz);
-			if (length > 1.0e-8f) {
-				nx /= length;
-				ny /= length;
-				nz /= length;
-			} else {
-				nx = 0.0f;
-				ny = 1.0f;
-				nz = 0.0f;
-			}
-			int packed = (snorm(nx) & 0xFF) | (snorm(ny) & 0xFF) << 8 | (snorm(nz) & 0xFF) << 16;
-			MemoryUtil.memPutInt(v0 + NORMAL, packed);
-			MemoryUtil.memPutInt(v1 + NORMAL, packed);
-			MemoryUtil.memPutInt(v2 + NORMAL, packed);
-			MemoryUtil.memPutInt(v3 + NORMAL, packed);
+			normal = packNormal(x2 - x0, y2 - y0, z2 - z0, x3 - x1, y3 - y1, z3 - z1);
+			MemoryUtil.memPutInt(v0 + NORMAL, normal);
+			MemoryUtil.memPutInt(v1 + NORMAL, normal);
+			MemoryUtil.memPutInt(v2 + NORMAL, normal);
+			MemoryUtil.memPutInt(v3 + NORMAL, normal);
 		} else {
-			nx = MemoryUtil.memGetByte(v0 + NORMAL) / 127.0f;
-			ny = MemoryUtil.memGetByte(v0 + NORMAL + 1) / 127.0f;
-			nz = MemoryUtil.memGetByte(v0 + NORMAL + 2) / 127.0f;
+			normal = MemoryUtil.memGetInt(v0 + NORMAL);
 		}
 
-		// Tangent along increasing u, with the handedness of the texture mapping in w.
-		float e1x = x1 - x0;
-		float e1y = y1 - y0;
-		float e1z = z1 - z0;
-		float e2x = x2 - x0;
-		float e2y = y2 - y0;
-		float e2z = z2 - z0;
-		float du1 = u1 - u0;
-		float dv1 = w1 - w0;
-		float du2 = u2 - u0;
-		float dv2 = w2 - w0;
-		float det = du1 * dv2 - du2 * dv1;
-		float f = det == 0.0f ? 1.0f : 1.0f / det;
-		float tx = f * (dv2 * e1x - dv1 * e2x);
-		float ty = f * (dv2 * e1y - dv1 * e2y);
-		float tz = f * (dv2 * e1z - dv1 * e2z);
-		float tl = (float) Math.sqrt(tx * tx + ty * ty + tz * tz);
-		if (tl > 1.0e-8f) {
-			tx /= tl;
-			ty /= tl;
-			tz /= tl;
-		} else {
-			tx = 1.0f;
-			ty = 0.0f;
-			tz = 0.0f;
-		}
-		float bx = f * (-du2 * e1x + du1 * e2x);
-		float by = f * (-du2 * e1y + du1 * e2y);
-		float bz = f * (-du2 * e1z + du1 * e2z);
-		// cross(normal, tangent) . bitangent
-		float handedness = (ny * tz - nz * ty) * bx + (nz * tx - nx * tz) * by + (nx * ty - ny * tx) * bz;
-		int tangent = (snorm(tx) & 0xFF) | (snorm(ty) & 0xFF) << 8 | (snorm(tz) & 0xFF) << 16 | ((handedness < 0.0f ? -127 : 127) & 0xFF) << 24;
-
+		int tangent = packTangent(normal, x1 - x0, y1 - y0, z1 - z0, x2 - x0, y2 - y0, z2 - z0, u1 - u0, w1 - w0, u2 - u0, w2 - w0);
 		float midU = (u0 + u1 + u2 + u3) * 0.25f;
 		float midV = (w0 + w1 + w2 + w3) * 0.25f;
-		int entity = (context.blockId & 0xFFFF) | (context.renderType & 0xFFFF) << 16;
-		int emission = (context.emission & 0xFF) << 24;
+		int entity = packEntity(context);
 
 		for (int i = 0; i < 4; i++) {
 			long v = quad + (long) i * STRIDE;
@@ -189,11 +202,7 @@ public final class TerrainFormat {
 			MemoryUtil.memPutFloat(v + MID_TEX + 4, midV);
 			MemoryUtil.memPutInt(v + TANGENT_OFFSET, tangent);
 			MemoryUtil.memPutInt(v + ENTITY_OFFSET, entity);
-			int midBlock = (offset(context.centerX - MemoryUtil.memGetFloat(v)) & 0xFF)
-				| (offset(context.centerY - MemoryUtil.memGetFloat(v + 4)) & 0xFF) << 8
-				| (offset(context.centerZ - MemoryUtil.memGetFloat(v + 8)) & 0xFF) << 16
-				| emission;
-			MemoryUtil.memPutInt(v + MID_BLOCK_OFFSET, midBlock);
+			MemoryUtil.memPutInt(v + MID_BLOCK_OFFSET, packMidBlock(context, MemoryUtil.memGetFloat(v), MemoryUtil.memGetFloat(v + 4), MemoryUtil.memGetFloat(v + 8)));
 		}
 	}
 }

@@ -19,7 +19,9 @@ public final class HostAdapter implements VertexAdapter {
 		/** Vanilla terrain with a per-section ChunkSection uniform block. */
 		TERRAIN_UBO,
 		/** Vanilla terrain with per-instance ChunkPosition/ChunkVisibility attributes. */
-		TERRAIN_INSTANCED
+		TERRAIN_INSTANCED,
+		/** Terrain drawn by Sodium's chunk renderer; handled by {@link SodiumAdapter}. */
+		SODIUM
 	}
 
 	public static final class Config {
@@ -42,6 +44,10 @@ public final class HostAdapter implements VertexAdapter {
 		public String defaultNormal = "vec3(0.0, 1.0, 0.0)";
 		/** Draw from the shadow light's point of view instead of the camera's. */
 		public boolean shadow;
+		/** Sodium terrain: the declaration of its uniform block, when it could be read from Sodium's shaders. */
+		public String sodiumGlobals;
+		/** Sodium terrain: the camera's position within its block is subtracted in the shader (Sodium 0.9.4 and later). */
+		public boolean sodiumCameraOffset;
 	}
 
 	private final Config c;
@@ -87,7 +93,7 @@ public final class HostAdapter implements VertexAdapter {
 		sb.append("layout(std140) uniform Projection { mat4 ProjMat; };\n");
 	}
 
-	private static final String MATRIX_GLOBALS = """
+	static final String MATRIX_GLOBALS = """
 		mat4 rs_ModelViewMatrix;
 		mat4 rs_ModelViewMatrixInverse;
 		mat4 rs_ProjectionMatrix;
@@ -104,6 +110,26 @@ public final class HostAdapter implements VertexAdapter {
 		const int rs_InstanceId = 0;
 		// Converts the game's reverse-Z zero-to-one projection to the OpenGL convention packs expect.
 		const mat4 RS_TO_GL_CLIP = mat4(1.0, 0.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 0.0, -2.0, 0.0, 0.0, 0.0, 1.0, 1.0);
+		""";
+
+	/** The per-vertex inputs every geometry adapter assigns before the pack's main() runs. */
+	static final String VERTEX_GLOBALS = """
+		vec4 rs_Vertex;
+		vec3 rs_Normal;
+		vec3 rs_vaNormal;
+		vec4 rs_Color;
+		vec4 rs_MultiTexCoord0;
+		vec4 rs_MultiTexCoord1;
+		vec4 rs_MultiTexCoord2;
+		vec4 rs_MultiTexCoord3;
+		vec4 rs_OverlayUV;
+		vec4 rs_mc_Entity;
+		vec4 rs_mc_midTexCoord;
+		vec4 rs_at_tangent;
+		vec4 rs_at_midBlock;
+		const vec4 rs_at_velocity = vec4(0.0);
+		const vec4 rs_SecondaryColor = vec4(0.0);
+		const float rs_FogCoord = 0.0;
 		""";
 
 	private void appendMatrixInit(StringBuilder sb, Set<String> used) {
@@ -149,24 +175,7 @@ public final class HostAdapter implements VertexAdapter {
 		if (this.c.overlay && this.has("UV1")) sb.append("uniform sampler2D Sampler1;\n");
 
 		sb.append(MATRIX_GLOBALS);
-		sb.append("""
-			vec4 rs_Vertex;
-			vec3 rs_Normal;
-			vec3 rs_vaNormal;
-			vec4 rs_Color;
-			vec4 rs_MultiTexCoord0;
-			vec4 rs_MultiTexCoord1;
-			vec4 rs_MultiTexCoord2;
-			vec4 rs_MultiTexCoord3;
-			vec4 rs_OverlayUV;
-			vec4 rs_mc_Entity;
-			vec4 rs_mc_midTexCoord;
-			vec4 rs_at_tangent;
-			vec4 rs_at_midBlock;
-			const vec4 rs_at_velocity = vec4(0.0);
-			const vec4 rs_SecondaryColor = vec4(0.0);
-			const float rs_FogCoord = 0.0;
-			""");
+		sb.append(VERTEX_GLOBALS);
 		sb.append("const float rs_AlphaTestRef = ").append(this.c.alphaTestRef).append(";\n");
 		sb.append("const int rs_RenderStage = ").append(this.c.renderStage).append(";\n");
 		if (!this.usesEntityColorVarying(used, used)) sb.append("vec4 rs_EntityColor = vec4(0.0);\n");
@@ -178,6 +187,7 @@ public final class HostAdapter implements VertexAdapter {
 		return switch (this.c.transform) {
 			case DYNAMIC -> this.c.modelOffset ? "Position + ModelOffset" : "Position";
 			case TERRAIN_UBO, TERRAIN_INSTANCED -> "Position + vec3(ChunkPosition - CameraBlockPos) + CameraOffset";
+			case SODIUM -> throw new IllegalStateException("Sodium terrain is not drawn through this adapter");
 		};
 	}
 

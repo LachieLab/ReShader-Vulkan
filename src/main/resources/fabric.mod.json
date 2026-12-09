@@ -10,7 +10,7 @@
 	"entrypoints": {
 		"client": ["dev.reshader.ReShader"]
 	},
-	"mixins": ["reshader.mixins.json"],
+	"mixins": ["reshader.mixins.json", "reshader.sodium.mixins.json"],
 	"depends": {
 		"fabricloader": ">=0.20.1",
 		"minecraft": ">=26.3",

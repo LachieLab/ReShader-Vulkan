@@ -6,8 +6,10 @@ import com.mojang.renderpearl.api.commands.RenderPass;
 import com.mojang.renderpearl.api.textures.GpuSampler;
 import com.mojang.renderpearl.api.textures.GpuTextureView;
 import com.mojang.renderpearl.api.vertex.VertexFormat;
+import dev.reshader.compat.Compat;
 import dev.reshader.render.ShaderRenderer;
 import dev.reshader.render.ShadowScene;
+import dev.reshader.render.ShadowTerrain;
 import dev.reshader.terrain.TerrainFormat;
 import it.unimi.dsi.fastutil.objects.ObjectArrayList;
 import net.minecraft.client.renderer.LevelRenderer;
@@ -18,9 +20,12 @@ import net.minecraft.client.renderer.chunk.ChunkSectionsToRender;
 import net.minecraft.client.renderer.chunk.SectionRenderDispatcher;
 import net.minecraft.client.renderer.culling.Frustum;
 import net.minecraft.client.renderer.feature.FeatureRenderDispatcher;
+import net.minecraft.client.renderer.state.level.LevelRenderState;
 import net.minecraft.client.renderer.texture.TextureAtlas;
 import net.minecraft.client.renderer.texture.TextureManager;
 import net.minecraft.world.phys.AABB;
+import net.minecraft.world.phys.Vec3;
+import org.joml.FrustumIntersection;
 import org.joml.Matrix4fc;
 import org.spongepowered.asm.mixin.Final;
 import org.spongepowered.asm.mixin.Mixin;
@@ -51,6 +56,10 @@ public abstract class LevelRendererMixin implements ShadowScene {
 	private ViewArea viewArea;
 
 	@Shadow
+	@Final
+	private LevelRenderState levelRenderState;
+
+	@Shadow
 	private GpuSampler chunkLayerSampler;
 
 	@Shadow
@@ -73,6 +82,9 @@ public abstract class LevelRendererMixin implements ShadowScene {
 
 	@Unique
 	private ChunkSectionsToRender reshader$shadowTerrain;
+
+	@Unique
+	private ShadowTerrain reshader$externalTerrain;
 
 	@Unique
 	private FeatureRenderDispatcher.PreparedFrame reshader$featureFrame;
@@ -113,16 +125,28 @@ public abstract class LevelRendererMixin implements ShadowScene {
 		} finally {
 			this.reshader$featureFrame = null;
 			this.reshader$shadowTerrain = null;
+			this.reshader$externalTerrain = null;
 		}
 	}
 
 	@Override
-	public void reshader$prepareShadowTerrain(Frustum frustum, double maxDistance, Matrix4fc cameraModelView) {
+	public void reshader$prepareShadowTerrain(Frustum frustum, FrustumIntersection volume, double maxDistance, Matrix4fc cameraModelView) {
 		ObjectArrayList<SectionRenderDispatcher.RenderSection> sections = this.reshader$shadowSections;
 		sections.clear();
 		this.reshader$shadowTerrain = null;
+		this.reshader$externalTerrain = null;
 		this.reshader$shadowViewArea = this.viewArea;
 		if (this.viewArea == null) return;
+
+		// Another mod's terrain renderer knows its own meshes; the game's sections are empty stand-ins then.
+		if (Compat.replacesTerrain()) {
+			ShadowTerrain external = Compat.shadowTerrain();
+			Vec3 camera = this.levelRenderState.cameraRenderState.pos;
+			if (external != null && external.prepare((LevelRenderer) (Object) this, volume, camera.x, camera.y, camera.z, maxDistance)) {
+				this.reshader$externalTerrain = external;
+			}
+			return;
+		}
 
 		final double x = frustum.getCamX();
 		final double y = frustum.getCamY();
@@ -163,6 +187,12 @@ public abstract class LevelRendererMixin implements ShadowScene {
 
 	@Override
 	public void reshader$drawShadowTerrain(RenderPass pass, boolean translucent) {
+		ShadowTerrain external = this.reshader$externalTerrain;
+		if (external != null) {
+			if (this.chunkLayerSampler != null) external.draw(pass, translucent, this.chunkLayerSampler);
+			return;
+		}
+
 		ChunkSectionsToRender terrain = this.reshader$shadowTerrain;
 		if (terrain == null || this.chunkLayerSampler == null) return;
 		GpuTextureView atlas = this.textureManager.getTexture(TextureAtlas.LOCATION_BLOCKS).getTextureView();

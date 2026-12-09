@@ -66,7 +66,7 @@ public final class DevHarness {
 			return;
 		}
 
-		// Views are "<stop after program>:<colour target>[:<rsDebug value>]" or "final"; one screenshot is taken of each.
+		// Views are "<stop after program>:<colour target>[:<rsDebug value>]", "final", "off" or "on"; one screenshot is taken of each.
 		int settle = Integer.getInteger("reshader.dev.settle", 100);
 		int perView = Integer.getInteger("reshader.dev.viewTicks", 12);
 		int t = ticksInWorld - 60 - settle;
@@ -85,7 +85,12 @@ public final class DevHarness {
 		}
 
 		String view = views[index].trim();
-		if (phase == 0) {
+		if (phase == 0 && view.equals("off")) {
+			// "off" and "on" switch the pack off and back on; the screenshot shows the result.
+			ShaderRenderer.setPack(null);
+		} else if (phase == 0 && view.equals("on")) {
+			ReShader.reloadPack();
+		} else if (phase == 0) {
 			String[] parts = view.split(":");
 			ShaderRenderer.debugStopAfter = parts.length >= 2 ? parts[0] : "";
 			ShaderRenderer.debugShowTarget = parts.length >= 2 ? Integer.parseInt(parts[1]) : -1;

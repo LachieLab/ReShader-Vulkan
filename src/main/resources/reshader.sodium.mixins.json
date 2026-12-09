@@ -1,0 +1,20 @@
+{
+	"required": false,
+	"package": "dev.reshader.mixin.sodium",
+	"compatibilityLevel": "JAVA_25",
+	"plugin": "dev.reshader.compat.SodiumMixinPlugin",
+	"client": [
+		"BlockRendererMixin",
+		"ChunkMeshFormatsMixin",
+		"DefaultChunkRendererMixin",
+		"DefaultFluidRendererMixin",
+		"RenderRegionMixin",
+		"RenderSectionManagerMixin",
+		"ShaderChunkRendererMixin",
+		"SodiumWorldRendererAccessor",
+		"SortedRenderListsInvoker"
+	],
+	"injectors": {
+		"defaultRequire": 1
+	}
+}

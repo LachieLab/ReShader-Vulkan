@@ -1,8 +1,11 @@
 package dev.reshader.render;
 
+import com.mojang.renderpearl.api.GpuFormat;
 import com.mojang.renderpearl.api.pipeline.ColorTargetState;
 import com.mojang.renderpearl.api.pipeline.RenderPipeline;
 import com.mojang.renderpearl.api.pipeline.ShaderType;
+import com.mojang.renderpearl.api.vertex.VertexFormat;
+import com.mojang.renderpearl.api.vertex.VertexFormatElement;
 import net.minecraft.resources.Identifier;
 
 import java.util.List;
@@ -31,6 +34,23 @@ public final class ProgramMapping {
 		return !states.isEmpty() && states.get(0) != null && states.get(0).blendFunction().isPresent();
 	}
 
+	/** Whether a pipeline is one of Sodium's terrain pipelines, in the vertex layout ReShader knows how to unpack. */
+	public static boolean isSodiumTerrain(RenderPipeline pipeline, Identifier vertex) {
+		if (!vertex.getNamespace().equals("sodium") || !vertex.getPath().equals("blocks/block_layer_opaque")) return false;
+		List<VertexFormat> bindings = pipeline.getVertexFormatBindings();
+		if (bindings.isEmpty() || bindings.get(0) == null) return false;
+		VertexFormat format = bindings.get(0);
+		return isElement(format, "a_Position", GpuFormat.RG32_UINT) && isElement(format, "a_Color", GpuFormat.RGBA8_UNORM)
+			&& isElement(format, "a_TexCoord", GpuFormat.RG16_UINT) && isElement(format, "a_LightAndData", GpuFormat.RGBA8_UINT);
+	}
+
+	private static boolean isElement(VertexFormat format, String name, GpuFormat expected) {
+		for (VertexFormatElement element : format.getElements()) {
+			if (element.name().equals(name)) return element.format() == expected;
+		}
+		return false;
+	}
+
 	/** @return the program to use, or null when the pipeline should keep its own shaders */
 	public static Target classify(RenderPipeline pipeline, Phase phase) {
 		Identifier vertex = pipeline.getShaders().get(ShaderType.VERTEX);
@@ -39,9 +59,15 @@ public final class ProgramMapping {
 		String location = pipeline.getLocation().getPath();
 		boolean translucent = blends(pipeline) && (location.contains("translucent") || phase == Phase.TRANSLUCENT);
 
-		if (!vertex.getNamespace().equals("minecraft")) return null;
-
-		String shader = vertex.getPath();
+		String shader;
+		if (vertex.getNamespace().equals("minecraft")) {
+			shader = vertex.getPath();
+		} else if (isSodiumTerrain(pipeline, vertex)) {
+			// Sodium draws the same layers as the game's terrain pipelines, under the same names.
+			shader = "core/terrain";
+		} else {
+			return null;
+		}
 
 		if (phase == Phase.SHADOW) {
 			// Only geometry that should cast shadows; everything else is left out of the shadow map.
