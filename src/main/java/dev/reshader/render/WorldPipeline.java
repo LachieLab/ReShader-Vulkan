@@ -10,6 +10,7 @@ import com.mojang.renderpearl.api.commands.RenderPassDescriptor;
 import com.mojang.renderpearl.api.pipeline.BindGroupLayout;
 import com.mojang.renderpearl.api.pipeline.BlendFactor;
 import com.mojang.renderpearl.api.pipeline.BlendFunction;
+import com.mojang.renderpearl.api.pipeline.BlendEquation;
 import com.mojang.renderpearl.api.pipeline.ColorTargetState;
 import com.mojang.renderpearl.api.pipeline.CompareOp;
 import com.mojang.renderpearl.api.pipeline.CompiledRenderPipeline;
@@ -1193,8 +1194,55 @@ public final class WorldPipeline implements AutoCloseable {
 		config.renderStage = renderStage;
 
 		String cutout = defines.values().get("ALPHA_CUTOUT");
-		if (cutout != null) config.alphaTestRef = parseFloat(cutout, 0.1f);
+		if (cutout != null) {
+			config.alphaTestRef = parseFloat(cutout, 0.1f);
+		} else {
+			// Where the blending does not read alpha, as for the enchantment glint, a pack may write any alpha.
+			float own = ownCutout(info);
+			config.alphaTestRef = own > 0.0f && !blendReadsAlpha(source) ? 1.0e-6f : own;
+		}
 		return config;
+	}
+
+	private static boolean blendReadsAlpha(RenderPipeline source) {
+		List<ColorTargetState> states = source.getColorTargetStates();
+		if (states.isEmpty() || states.get(0).blendFunction().isEmpty()) return true;
+		BlendEquation colour = states.get(0).blendFunction().get().color();
+		return readsAlpha(colour.sourceFactor()) || readsAlpha(colour.destFactor());
+	}
+
+	private static boolean readsAlpha(BlendFactor factor) {
+		return factor == BlendFactor.SRC_ALPHA || factor == BlendFactor.ONE_MINUS_SRC_ALPHA || factor == BlendFactor.SRC_ALPHA_SATURATE;
+	}
+
+	private static final Pattern OWN_DISCARD = Pattern.compile("if\\s*\\(\\s*[\\w.]+\\.a\\s*(<=?|==)\\s*([0-9]*\\.?[0-9]+)\\s*\\)\\s*\\{?\\s*discard\\b");
+	private static final Map<Identifier, Float> OWN_CUTOUTS = new HashMap<>();
+
+	/**
+	 * The alpha below which a pipeline's own fragment shader throws fragments away without being told to by a
+	 * define: the game's particle, text and block-breaking shaders do, and so may a mod's. A pack's program drawn
+	 * in its place has to do the same, or the clear corners of a particle come out solid.
+	 */
+	private static float ownCutout(PipelineInfo info) {
+		Identifier fragment = info.source.getShaders().get(ShaderType.FRAGMENT);
+		if (fragment == null) return 0.0f;
+		synchronized (OWN_CUTOUTS) {
+			Float known = OWN_CUTOUTS.get(fragment);
+			if (known != null) return known;
+		}
+		float found = 0.0f;
+		try {
+			String text = info.shaderSource.getShader(fragment, ShaderType.FRAGMENT);
+			Matcher m = text == null ? null : OWN_DISCARD.matcher(text);
+			// "alpha == 0" is kept as the smallest test there is.
+			if (m != null && m.find()) found = m.group(1).equals("==") ? 1.0e-6f : Math.max(parseFloat(m.group(2), 0.0f), 1.0e-6f);
+		} catch (RuntimeException e) {
+			ReShader.LOGGER.debug("Could not read the fragment shader {}", fragment, e);
+		}
+		synchronized (OWN_CUTOUTS) {
+			OWN_CUTOUTS.put(fragment, found);
+		}
+		return found;
 	}
 
 	/** Translates a pack program for a pipeline and starts compiling it. */
@@ -1222,7 +1270,7 @@ public final class WorldPipeline implements AutoCloseable {
 		options.volume = name -> this.volume(Stage.GBUFFERS, name);
 		options.ownTexture = name -> this.packTexture(Stage.GBUFFERS, name, false) != null;
 		if (this.custom != null) options.customUniforms = this.custom.block();
-		if (source.getShaderDefines().values().containsKey("ALPHA_CUTOUT")) options.alphaTest = config.alphaTestRef;
+		if (config.alphaTestRef > 0.0f) options.alphaTest = config.alphaTestRef;
 		PackDirectives.AlphaTest alphaTest = this.directives.alphaTest(program.name);
 		if (alphaTest != null) {
 			// The comparison is "alpha > reference" in all but exotic packs; other functions are treated the same.
