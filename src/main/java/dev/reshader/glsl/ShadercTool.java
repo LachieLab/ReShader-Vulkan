@@ -12,6 +12,12 @@ import java.nio.ByteBuffer;
 public final class ShadercTool {
 	private static final int VULKAN_1_2 = 4202496;
 
+	/**
+	 * Kept for as long as the process runs. The compiler builds its tables of built-in names when the
+	 * first one is made and throws them away with the last, which costs more than compiling a shader.
+	 */
+	private static long compiler;
+
 	private ShadercTool() {
 	}
 
@@ -19,8 +25,8 @@ public final class ShadercTool {
 	 * Compiles translated GLSL to SPIR-V with the same settings the game uses, discarding the
 	 * result. Returns null on success or the compiler's error log.
 	 */
-	public static String validate(String name, String source, boolean fragment) {
-		long compiler = Shaderc.shaderc_compiler_initialize();
+	public static synchronized String validate(String name, String source, boolean fragment) {
+		if (compiler == 0L) compiler = Shaderc.shaderc_compiler_initialize();
 		long options = Shaderc.shaderc_compile_options_initialize();
 		ByteBuffer src = MemoryUtil.memUTF8(source, false);
 		ByteBuffer file = MemoryUtil.memUTF8(name);
@@ -45,7 +51,6 @@ public final class ShadercTool {
 			}
 		} finally {
 			Shaderc.shaderc_compile_options_release(options);
-			Shaderc.shaderc_compiler_release(compiler);
 			MemoryUtil.memFree(src);
 			MemoryUtil.memFree(file);
 			MemoryUtil.memFree(entry);
