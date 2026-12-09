@@ -54,13 +54,17 @@ supported:
   dimension (`dimension.properties` or the `world0`/`world-1`/`world1` folders);
 - pack settings, profiles and screens, `shaders.properties` with its conditions, custom
   uniforms, `block.properties`, `item.properties` and `entity.properties`;
-- custom textures: images, plain pixel data, textures of three dimensions (kept as an atlas of
-  their slices, since the renderer has none) and the game's own textures by name;
+- custom textures: images, plain pixel data, textures of one dimension and of three (kept one
+  texel high and as an atlas of their slices, since the renderer has neither) and the game's own
+  textures by name;
 - colour buffers in the formats and sizes packs ask for (`size.buffer`, `scale`, `flip`), with
   mip levels where a program enables them. A pass of the renderer takes eight colour buffers;
   packs that write to more get a set for the sky, one for the world and one for the hands;
 - the hands drawn where packs expect them: ahead of the deferred programs, or after everything
-  else for a hand that holds a see-through block.
+  else for a hand that holds a see-through block;
+- the enchantment glint drawn by the pack's `gbuffers_armor_glint` program. The game itself
+  now draws an enchanted thing and its glint in one go; with a pack it is drawn a second time
+  for the glint alone, which is what packs are written for.
 
 The game's Vulkan renderer has no compute shaders, images, storage buffers, geometry shaders or
 tessellation shaders, so neither has ReShader:
