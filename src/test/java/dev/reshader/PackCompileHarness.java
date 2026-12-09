@@ -97,7 +97,7 @@ public final class PackCompileHarness {
 			? PackSource.open(packPath)
 			: PackSource.ofShadersDirectory(packPath.getFileName().toString(), packPath);
 
-		try (ShaderPack pack = new ShaderPack(source, options, defines())) {
+		try (ShaderPack pack = ShaderPack.open(source, options, defines())) {
 			List<String> names = new ArrayList<>();
 			for (String base : FULLSCREEN) {
 				names.add(base);

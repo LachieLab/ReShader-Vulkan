@@ -154,7 +154,11 @@ public final class ReShader implements ClientModInitializer {
 	private static ShaderPack openPack(Path path) throws Exception {
 		PackSource source = PackSource.open(path);
 		Map<String, String> options = ReShaderConfig.loadPackOptions(optionsFileOf(path));
-		return new ShaderPack(source, options, environmentDefines());
+		ShaderPack pack = ShaderPack.open(source, options, environmentDefines());
+		for (String option : pack.heldOff()) {
+			LOGGER.info("{}: the option {} needs compute shaders, which the renderer does not have; it is off", pack.name(), option);
+		}
+		return pack;
 	}
 
 	/** The macros describing the game, system and graphics card that packs may test. */

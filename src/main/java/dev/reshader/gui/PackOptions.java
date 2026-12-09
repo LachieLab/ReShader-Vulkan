@@ -38,6 +38,8 @@ public final class PackOptions {
 	private final Map<String, String> lang = new LinkedHashMap<>();
 	private final Set<String> sliders = new HashSet<>();
 	private final Map<String, Map<String, String>> profiles = new LinkedHashMap<>();
+	/** Options that stay off whatever is chosen, because the renderer lacks what they need. */
+	private final Set<String> unavailable = new HashSet<>();
 
 	private PackOptions(String packName, Path optionsFile, Map<String, OptionDef> defs, Map<String, String> saved, Map<String, String> layout) {
 		this.packName = packName;
@@ -55,7 +57,7 @@ public final class PackOptions {
 		Path optionsFile = ReShader.optionsFileOf(packPath);
 		Map<String, String> saved = dev.reshader.config.ReShaderConfig.loadPackOptions(optionsFile);
 
-		try (ShaderPack pack = new ShaderPack(PackSource.open(packPath), new LinkedHashMap<>(saved), ReShader.environmentDefines())) {
+		try (ShaderPack pack = ShaderPack.open(PackSource.open(packPath), new LinkedHashMap<>(saved), ReShader.environmentDefines())) {
 			Map<String, OptionDef> defs = new LinkedHashMap<>(pack.allOptions());
 			PropertiesFile properties = pack.shaderProperties();
 
@@ -66,6 +68,7 @@ public final class PackOptions {
 			}
 
 			PackOptions options = new PackOptions(packPath.getFileName().toString(), optionsFile, defs, saved, layout);
+			options.unavailable.addAll(pack.heldOff());
 			for (String name : words(layout.getOrDefault("sliders", ""))) options.sliders.add(name);
 			for (Map.Entry<String, String> e : layout.entrySet()) {
 				if (e.getKey().startsWith("profile.")) options.profiles.put(e.getKey().substring(8), new LinkedHashMap<>());
@@ -132,6 +135,11 @@ public final class PackOptions {
 
 	public OptionDef def(String name) {
 		return this.defs.get(name);
+	}
+
+	/** Whether an option stays off whatever is chosen for it. */
+	public boolean isUnavailable(String name) {
+		return this.unavailable.contains(name);
 	}
 
 	public boolean isSlider(String name) {

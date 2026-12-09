@@ -22,6 +22,29 @@ public final class ShaderPack implements AutoCloseable {
 	private final Set<String> missingFeatures;
 	private boolean scannedAll;
 	private Map<String, String> dimensionFolders;
+	private Set<String> heldOff = Set.of();
+
+	/**
+	 * Opens a pack, holding off the options that cannot work here. A pack names the option that
+	 * switches a compute program on ({@code program.<name>.enabled = OPTION}); the renderer runs no
+	 * compute programs, and with the option off the pack takes the path it has for when that
+	 * program does not run - instead of reading results nothing has produced.
+	 *
+	 * @param optionOverrides user-chosen option values (name to value)
+	 * @param defines         environment macros (MC_VERSION, IS_IRIS, ...)
+	 */
+	public static ShaderPack open(PackSource source, Map<String, String> optionOverrides, Map<String, String> defines) {
+		Map<String, String> given = new LinkedHashMap<>(defines);
+		ShaderPack pack = new ShaderPack(source, optionOverrides, defines);
+		Set<String> held = pack.optionsNeedingCompute();
+		if (held.isEmpty()) return pack;
+
+		Map<String, String> values = new LinkedHashMap<>(optionOverrides);
+		for (String name : held) values.put(name, "false");
+		ShaderPack result = new ShaderPack(source, values, given);
+		result.heldOff = held;
+		return result;
+	}
 
 	/**
 	 * @param optionOverrides user-chosen option values (name to value)
@@ -38,6 +61,42 @@ public final class ShaderPack implements AutoCloseable {
 		PropertiesFile properties = PropertiesFile.parse(source.readText("shaders.properties"), this.propertyMacros());
 		for (String feature : PackDirectives.enabledFeatures(properties)) defines.put("IRIS_FEATURE_" + feature, "");
 		this.missingFeatures = PackDirectives.missingFeatures(properties);
+	}
+
+	/** Options that are switched off whatever the user chose, because they need compute programs. */
+	public Set<String> heldOff() {
+		return this.heldOff;
+	}
+
+	private static final java.util.regex.Pattern OPTION_NAME = java.util.regex.Pattern.compile("[A-Za-z_][A-Za-z0-9_]*");
+
+	/** The switched-on options whose programs are compute programs only. */
+	private Set<String> optionsNeedingCompute() {
+		Set<String> compute = new HashSet<>(), other = new HashSet<>();
+		for (String path : this.source.listAll("")) {
+			String lower = PackSource.normalize(path).toLowerCase(java.util.Locale.ROOT);
+			if (lower.endsWith(".csh")) compute.add(lower.substring(0, lower.length() - 4));
+			else if (lower.endsWith(".fsh") || lower.endsWith(".vsh")) other.add(lower.substring(0, lower.length() - 4));
+		}
+		if (compute.isEmpty()) return Set.of();
+
+		Set<String> held = new HashSet<>();
+		Map<String, OptionDef> known = this.allOptions();
+		for (Map.Entry<String, String> e : this.shaderProperties().withPrefix("program.").entrySet()) {
+			String key = e.getKey();
+			String option = e.getValue().trim();
+			if (!key.endsWith(".enabled") || !OPTION_NAME.matcher(option).matches()) continue;
+			OptionDef def = known.get(option);
+			if (def == null || !def.isBoolean() || !"true".equalsIgnoreCase(this.options.valueOf(option))) continue;
+
+			// The program is named with its folder or without; without, it is the one of that name in any folder.
+			String program = key.substring(0, key.length() - ".enabled".length()).toLowerCase(java.util.Locale.ROOT);
+			boolean isCompute = false, isOther = false;
+			for (String path : compute) isCompute |= path.equals(program) || (!program.contains("/") && path.endsWith("/" + program));
+			for (String path : other) isOther |= path.equals(program) || (!program.contains("/") && path.endsWith("/" + program));
+			if (isCompute && !isOther) held.add(option);
+		}
+		return held;
 	}
 
 	/** Features the pack requires that ReShader does not provide. */

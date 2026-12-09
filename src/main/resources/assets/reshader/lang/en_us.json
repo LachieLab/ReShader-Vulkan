@@ -29,5 +29,6 @@
 	"options.reshader.packSettings.reset": "Reset All",
 	"options.reshader.packSettings.profile": "Profile: %s",
 	"options.reshader.packSettings.profile.custom": "Custom",
+	"options.reshader.packSettings.unavailable": "Not available: this setting needs compute shaders, which the game's Vulkan renderer does not offer. The pack runs with it off.",
 	"options.reshader.packSettings.profile.tooltip": "A set of settings chosen by the pack's author. Right-click or shift-click steps backwards, here and on every other setting."
 }

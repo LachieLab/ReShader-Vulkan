@@ -151,7 +151,13 @@ public final class PackOptionsScreen extends Screen {
 				this.refresh();
 			});
 		}
-		widget.setTooltip(tooltip(this.options.optionComment(entry)));
+		if (this.options.isUnavailable(entry)) {
+			// The pack is loaded with the option off; showing it as a choice would promise what cannot be had.
+			widget.active = false;
+			widget.setTooltip(Tooltip.create(Component.translatable("options.reshader.packSettings.unavailable")));
+		} else {
+			widget.setTooltip(tooltip(this.options.optionComment(entry)));
+		}
 		this.refreshables.add((OptionWidgets.Refreshable) widget);
 		return widget;
 	}
@@ -171,7 +177,9 @@ public final class PackOptionsScreen extends Screen {
 	private Component label(String option, String value) {
 		OptionDef def = this.options.def(option);
 		MutableComponent shown;
-		if (def.isBoolean()) {
+		if (this.options.isUnavailable(option)) {
+			shown = CommonComponents.OPTION_OFF.copy().withStyle(ChatFormatting.DARK_GRAY);
+		} else if (def.isBoolean()) {
 			boolean on = value.equalsIgnoreCase("true");
 			shown = (on ? CommonComponents.OPTION_ON : CommonComponents.OPTION_OFF).copy();
 			// Changed values stand out; untouched ones keep the usual on/off colours.
