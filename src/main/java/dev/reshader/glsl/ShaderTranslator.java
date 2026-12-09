@@ -77,19 +77,37 @@ public final class ShaderTranslator {
 		boolean centroid;
 		int location;
 
-		int slots() {
-			int per = switch (this.type) {
-				case "mat2" -> 2;
-				case "mat3" -> 3;
-				case "mat4" -> 4;
-				default -> 1;
-			};
-			return per * Math.max(1, this.arraySize);
+		/** How many locations the varying takes up. */
+		int slots(Map<String, StructInfo> structs) {
+			return typeSlots(this.type, structs) * Math.max(1, this.arraySize);
 		}
 
-		boolean needsFlat() {
-			return this.type.startsWith("i") || this.type.startsWith("u") || this.type.equals("bool") || this.type.startsWith("b") || this.type.equals("double");
+		boolean needsFlat(Map<String, StructInfo> structs) {
+			StructInfo struct = structs.get(this.type);
+			return struct != null ? struct.needsFlat : typeNeedsFlat(this.type);
 		}
+	}
+
+	/** What is known about a struct the pack defines, for variables of its type passed between stages. */
+	private static final class StructInfo {
+		int slots;
+		boolean needsFlat;
+	}
+
+	private static boolean typeNeedsFlat(String type) {
+		return type.startsWith("i") || type.startsWith("u") || type.startsWith("b") || type.startsWith("d");
+	}
+
+	/** Locations a value of a type takes up: one per matrix column, and what its members take for a struct. */
+	private static int typeSlots(String type, Map<String, StructInfo> structs) {
+		StructInfo struct = structs.get(type);
+		if (struct != null) return Math.max(1, struct.slots);
+		int mat = type.indexOf("mat");
+		if (mat >= 0 && mat <= 1 && type.length() > mat + 3) {
+			char columns = type.charAt(mat + 3);
+			if (columns >= '2' && columns <= '4') return columns - '0';
+		}
+		return 1;
 	}
 
 	private static final class Output {
@@ -122,6 +140,7 @@ public final class ShaderTranslator {
 		final Set<String> customVisible = new LinkedHashSet<>();
 		final List<GlobalVar> globals = new ArrayList<>();
 		final Map<String, String> identRenames = new HashMap<>();
+		final Map<String, StructInfo> structs = new HashMap<>();
 		final Set<Integer> fragDataIndices = new LinkedHashSet<>();
 		final Set<Integer> texCoordIndices = new LinkedHashSet<>();
 		boolean hasMain;
@@ -168,7 +187,8 @@ public final class ShaderTranslator {
 		"textureGrad", "rs_shadowTextureGrad",
 		"textureOffset", "rs_shadowTextureOffset",
 		"textureLodOffset", "rs_shadowTextureLodOffset",
-		"textureProj", "rs_shadowTextureProj"
+		"textureProj", "rs_shadowTextureProj",
+		"textureGather", "rs_shadowTextureGather"
 	);
 
 	private static final Map<String, String> VERTEX_BUILTINS = Map.ofEntries(
@@ -320,10 +340,13 @@ public final class ShaderTranslator {
 			}
 		}
 
+		Map<String, StructInfo> structs = new HashMap<>(fs.structs);
+		structs.putAll(vs.structs);
+
 		int location = 0;
 		for (Varying vv : vs.varyings.values()) {
 			Varying fv = fs.varyings.get(vv.name);
-			boolean flat = vv.flat || vv.needsFlat() || (fv != null && (fv.flat || fv.needsFlat()));
+			boolean flat = vv.flat || vv.needsFlat(structs) || (fv != null && (fv.flat || fv.needsFlat(structs)));
 			vv.flat = flat;
 			vv.location = location;
 			if (fv != null) {
@@ -331,7 +354,7 @@ public final class ShaderTranslator {
 				fv.location = location;
 				fv.noperspective = vv.noperspective = fv.noperspective || vv.noperspective;
 			}
-			location += vv.slots();
+			location += vv.slots(structs);
 		}
 
 		Result result = new Result();
@@ -373,6 +396,11 @@ public final class ShaderTranslator {
 
 		this.renameTypes(st, toks);
 		st.items = GlobalParser.split(toks);
+		renameRedefinedBuiltins(st.items, toks);
+
+		for (GlobalParser.Item item : st.items) {
+			if (item.kind == GlobalParser.Kind.DECLARATION && item.decl == null) analyseStruct(st, item);
+		}
 
 		for (GlobalParser.Item item : st.items) {
 			switch (item.kind) {
@@ -476,6 +504,11 @@ public final class ShaderTranslator {
 				continue;
 			}
 
+			if (ALWAYS_RENAMED.contains(t.text)) {
+				t.text = "rs_id_" + t.text;
+				continue;
+			}
+
 			if (legacy && NEW_KEYWORDS.contains(t.text)) {
 				if (t.is("texture")) {
 					// handled through sampler renaming / function mapping
@@ -489,6 +522,20 @@ public final class ShaderTranslator {
 		}
 	}
 
+	/**
+	 * Names a pack is free to use that mean something else here: keywords only Vulkan's GLSL has, and
+	 * the names the generated code gives the game's own vertex inputs and uniforms.
+	 */
+	private static final Set<String> ALWAYS_RENAMED = Set.of(
+		"sampler", "samplerShadow",
+		"Position", "Color", "UV0", "UV1", "UV2", "Normal", "LineWidth", "Sampler0", "Sampler1", "Sampler2",
+		"TerrainUniform", "ModelViewMat", "TextureSize", "Globals", "CameraBlockPos", "GlintAlpha", "CameraOffset", "GameTime",
+		"ScreenSize", "MenuBlurRadius", "UseRgss", "ChunkSection", "ChunkPosition", "ChunkVisibility", "DynamicTransforms",
+		"TextureMat", "ColorModulator", "ModelOffset", "Projection", "ProjMat", "PC", "a_Position", "a_Color", "a_TexCoord",
+		"a_LightAndData", "u_Globals", "u_ProjectionMatrix", "u_ModelViewMatrix", "u_FogColor", "u_CameraOffset", "u_EnvironmentFog",
+		"u_RenderFog", "u_TexelSize", "u_TexCoordShrink", "u_FadePeriodInv", "u_UseRGSS", "u_RegionOffset", "u_CurrentTime", "u_RegionID"
+	);
+
 	private static final Set<String> KEYWORDS_130 = Set.of("smooth", "flat", "noperspective", "centroid", "layout", "uint", "uvec2", "uvec3", "uvec4");
 	private static final Set<String> AFTER_INTERPOLATION = Set.of("varying", "in", "out", "centroid", "smooth", "flat", "noperspective", "invariant");
 
@@ -501,6 +548,166 @@ public final class ShaderTranslator {
 			case "smooth", "flat", "noperspective", "centroid" -> AFTER_INTERPOLATION.contains(next.text);
 			case "layout" -> next.is("(");
 			case "uint", "uvec2", "uvec3", "uvec4" -> next.is("(") || next.isIdent();
+			default -> false;
+		};
+	}
+
+	/** Notes the size of a struct the pack defines: "struct Name { members };". */
+	private static void analyseStruct(StageState st, GlobalParser.Item item) {
+		List<Tok> t = new ArrayList<>();
+		for (Tok x : item.toks) {
+			if (!x.isSpace() && !x.text.isEmpty()) t.add(x);
+		}
+		int i = 0;
+		while (i < t.size() && !t.get(i).is("struct")) {
+			if (!t.get(i).isIdent()) return;
+			i++;
+		}
+		if (i + 2 >= t.size() || !t.get(i + 1).isIdent() || !t.get(i + 2).is("{")) return;
+
+		StructInfo info = new StructInfo();
+		String type = null;
+		int arrayOfType = 1;
+		boolean first = true;
+
+		for (int k = i + 3; k < t.size() && !t.get(k).is("}"); k++) {
+			Tok x = t.get(k);
+			if (x.is(";")) {
+				type = null;
+				first = true;
+				arrayOfType = 1;
+				continue;
+			}
+			if (type == null) {
+				// qualifiers come before the type
+				if (!x.isIdent() || x.is("highp") || x.is("mediump") || x.is("lowp") || x.is("const")) continue;
+				type = x.text;
+				if (k + 2 < t.size() && t.get(k + 1).is("[")) arrayOfType = Math.max(1, parseIntOr(t.get(k + 2).text, 1));
+				continue;
+			}
+			if (x.isIdent() && (first || t.get(k - 1).is(","))) {
+				first = false;
+				int count = arrayOfType;
+				if (k + 2 < t.size() && t.get(k + 1).is("[")) count *= Math.max(1, parseIntOr(t.get(k + 2).text, 1));
+				info.slots += typeSlots(type, st.structs) * count;
+				StructInfo member = st.structs.get(type);
+				info.needsFlat |= member != null ? member.needsFlat : typeNeedsFlat(type);
+			}
+		}
+
+		st.structs.put(t.get(i + 1).text, info);
+		item.structName = t.get(i + 1).text;
+	}
+
+	private static final Set<String> BUILTIN_1 = Set.of(
+		"radians", "degrees", "sin", "cos", "tan", "asin", "acos", "atan", "sinh", "cosh", "tanh", "asinh", "acosh", "atanh", "exp", "log",
+		"exp2", "log2", "sqrt", "inversesqrt", "floor", "trunc", "round", "roundEven", "ceil", "fract", "normalize", "length", "isnan",
+		"isinf", "dFdx", "dFdy", "fwidth", "abs", "sign"
+	);
+	private static final Set<String> BUILTIN_2 = Set.of("pow", "atan", "mod", "min", "max", "step", "distance", "dot", "reflect");
+	private static final Set<String> BUILTIN_3 = Set.of("clamp", "mix", "smoothstep", "fma", "faceforward");
+	private static final Set<String> BUILTIN_INT = Set.of("abs", "sign", "min", "max", "clamp");
+	private static final Set<String> BUILTIN_MATRIX = Set.of("transpose", "inverse", "determinant");
+	private static final Set<String> FLOAT_TYPES = Set.of("float", "vec2", "vec3", "vec4");
+	private static final Set<String> INT_TYPES = Set.of("int", "ivec2", "ivec3", "ivec4", "uint", "uvec2", "uvec3", "uvec4");
+
+	/**
+	 * A pack may define a function the language already has, with the very same parameters - to have
+	 * it in an older GLSL version, or to change what it does. Their own one then stands for the name
+	 * throughout; here it needs a name of its own for that.
+	 */
+	private static void renameRedefinedBuiltins(List<GlobalParser.Item> items, List<Tok> toks) {
+		Set<String> redefined = null;
+
+		for (GlobalParser.Item item : items) {
+			if (item.kind != GlobalParser.Kind.FUNCTION || item.functionName == null) continue;
+			String name = item.functionName;
+			if (!BUILTIN_1.contains(name) && !BUILTIN_2.contains(name) && !BUILTIN_3.contains(name) && !BUILTIN_MATRIX.contains(name)
+				&& !name.equals("cross") && !name.equals("refract")) {
+				continue;
+			}
+
+			List<String> types = parameterTypes(item.toks);
+			if (types != null && sameAsBuiltin(name, types)) {
+				if (redefined == null) redefined = new HashSet<>();
+				redefined.add(name);
+			}
+		}
+
+		if (redefined == null) return;
+		for (Tok t : toks) {
+			if (t.isIdent() && redefined.contains(t.text)) t.text = "rs_fn_" + t.text;
+		}
+	}
+
+	/** The types of a function's parameters, or null when one of them is not a plain value. */
+	private static List<String> parameterTypes(List<Tok> function) {
+		List<String> types = new ArrayList<>();
+		int i = 0;
+		int n = function.size();
+		while (i < n && !function.get(i).is("(")) i++;
+		i++;
+
+		String type = null;
+		boolean any = false;
+		for (; i < n; i++) {
+			Tok t = function.get(i);
+			if (t.isSpace() || t.text.isEmpty()) continue;
+			if (t.is(")") || t.is(",")) {
+				if (type != null) types.add(type);
+				else if (any) return null;
+				if (t.is(")")) return types;
+				type = null;
+				any = false;
+				continue;
+			}
+			any = true;
+			if (t.is("[") || t.is("out") || t.is("inout")) return null;
+			if (!t.isIdent()) return null;
+			if (t.is("in") || t.is("const") || t.is("highp") || t.is("mediump") || t.is("lowp")) continue;
+			if (type == null) {
+				if (t.is("void")) {
+					any = false;
+					continue;
+				}
+				type = t.text;
+			}
+		}
+		return null;
+	}
+
+	private static boolean sameAsBuiltin(String name, List<String> types) {
+		int n = types.size();
+		if (n == 0) return false;
+		String a = types.get(0);
+		boolean same = true;
+		for (String type : types) same &= type.equals(a);
+		boolean floats = same && FLOAT_TYPES.contains(a);
+		boolean ints = same && INT_TYPES.contains(a) && BUILTIN_INT.contains(name);
+
+		return switch (n) {
+			case 1 -> (BUILTIN_1.contains(name) && (floats || ints)) || (BUILTIN_MATRIX.contains(name) && a.startsWith("mat"));
+			case 2 -> {
+				String b = types.get(1);
+				if (name.equals("cross")) yield a.equals("vec3") && b.equals("vec3");
+				if (!BUILTIN_2.contains(name)) yield false;
+				if (floats || ints) yield true;
+				if (name.equals("step")) yield a.equals("float") && FLOAT_TYPES.contains(b);
+				yield (name.equals("mod") || name.equals("min") || name.equals("max")) && FLOAT_TYPES.contains(a) && b.equals("float");
+			}
+			case 3 -> {
+				String b = types.get(1);
+				String c = types.get(2);
+				if (name.equals("refract")) yield FLOAT_TYPES.contains(a) && b.equals(a) && c.equals("float");
+				if (!BUILTIN_3.contains(name)) yield false;
+				if (floats || ints) yield true;
+				yield switch (name) {
+					case "clamp" -> FLOAT_TYPES.contains(a) && b.equals("float") && c.equals("float");
+					case "mix" -> FLOAT_TYPES.contains(a) && b.equals(a) && c.equals("float");
+					case "smoothstep" -> a.equals("float") && b.equals("float") && FLOAT_TYPES.contains(c);
+					default -> false;
+				};
+			}
 			default -> false;
 		};
 	}
@@ -956,14 +1163,10 @@ public final class ShaderTranslator {
 
 		if (st.used.contains("rs_shadow")) sb.append(SHADOW_FUNCTIONS);
 
-		// Varyings are emitted in location order so both stages agree.
+		// Varyings are emitted in location order so both stages agree. One of a struct type has to
+		// wait until the pack's code has defined that struct.
 		for (Varying v : st.varyings.values()) {
-			sb.append("layout(location = ").append(v.location).append(") ");
-			if (v.flat) sb.append("flat ");
-			else if (v.noperspective) sb.append("noperspective ");
-			sb.append(vertex ? "out " : "in ").append(v.type).append(' ').append(v.name);
-			if (v.arraySize > 0) sb.append('[').append(v.arraySize).append(']');
-			sb.append(";\n");
+			if (!st.structs.containsKey(v.type)) emitVarying(sb, v, vertex);
 		}
 
 		if (!vertex) this.emitOutputs(st, sb, result);
@@ -984,6 +1187,12 @@ public final class ShaderTranslator {
 			if (item.removed) continue;
 			if (item.kind == GlobalParser.Kind.DECLARATION && item.decl != null && deferInitialisers(item, sb, deferred)) continue;
 			for (Tok t : item.toks) sb.append(t.text);
+			if (item.structName != null) {
+				sb.append('\n');
+				for (Varying v : st.varyings.values()) {
+					if (v.type.equals(item.structName)) emitVarying(sb, v, vertex);
+				}
+			}
 		}
 
 		sb.append("\n\nvoid rs_init_globals() {\n");
@@ -1051,6 +1260,15 @@ public final class ShaderTranslator {
 		}
 
 		return sb.toString();
+	}
+
+	private static void emitVarying(StringBuilder sb, Varying v, boolean vertex) {
+		sb.append("layout(location = ").append(v.location).append(") ");
+		if (v.flat) sb.append("flat ");
+		else if (v.noperspective) sb.append("noperspective ");
+		sb.append(vertex ? "out " : "in ").append(v.type).append(' ').append(v.name);
+		if (v.arraySize > 0) sb.append('[').append(v.arraySize).append(']');
+		sb.append(";\n");
 	}
 
 	private String frameRef(StageState st, String name) {
@@ -1162,6 +1380,7 @@ public final class ShaderTranslator {
 		float rs_shadowTextureOffset(sampler2D s, vec3 c, ivec2 o) { return rs_shadowCompare(s, vec3(c.xy + vec2(o) / vec2(textureSize(s, 0)), c.z)); }
 		float rs_shadowTextureLodOffset(sampler2D s, vec3 c, float lod, ivec2 o) { return rs_shadowTextureOffset(s, c, o); }
 		float rs_shadowTextureProj(sampler2D s, vec4 c) { return rs_shadowCompare(s, c.xyz / c.w); }
+		vec4 rs_shadowTextureGather(sampler2D s, vec2 c, float z) { return step(vec4(z), textureGather(s, c)); }
 		vec4 rs_shadow2D(sampler2D s, vec3 c) { return vec4(rs_shadowCompare(s, c)); }
 		vec4 rs_shadow2DLod(sampler2D s, vec3 c, float lod) { return vec4(rs_shadowCompare(s, c)); }
 		vec4 rs_shadow2DProj(sampler2D s, vec4 c) { return vec4(rs_shadowCompare(s, c.xyz / c.w)); }

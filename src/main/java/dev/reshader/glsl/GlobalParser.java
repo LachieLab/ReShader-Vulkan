@@ -19,6 +19,8 @@ public final class GlobalParser {
 		public Decl decl;
 		/** Function name for FUNCTION items. */
 		public String functionName;
+		/** The struct a DECLARATION item defines, once the translator has looked at it. */
+		public String structName;
 		/** When true the item is omitted from the output. */
 		public boolean removed;
 

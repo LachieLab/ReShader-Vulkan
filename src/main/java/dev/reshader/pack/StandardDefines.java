@@ -36,6 +36,9 @@ public final class StandardDefines {
 		d.put(renderer, "");
 		d.put("MAX_COLOR_BUFFERS", "16");
 		d.put("IRIS_TAG_SUPPORT", "2");
+		// Packs take these for granted; surfaces without such maps get flat normals and no gloss.
+		d.put("MC_NORMAL_MAP", "");
+		d.put("MC_SPECULAR_MAP", "");
 		d.put("MC_RENDER_QUALITY", "1.0");
 		d.put("MC_SHADOW_QUALITY", "1.0");
 		d.put("MC_HAND_DEPTH", "0.125");

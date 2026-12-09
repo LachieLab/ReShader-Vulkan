@@ -32,7 +32,7 @@ class ExternalPackTest {
 			for (String dimension : new String[]{"minecraft:overworld", "minecraft:the_nether", "minecraft:the_end"}) {
 				List<String> compiled = new ArrayList<>();
 				List<PackCompileHarness.Failure> failures = PackCompileHarness.compileAll(path, dimension, Map.of(), compiled);
-				report.append(path.getFileName()).append(" [").append(dimension).append("]: ").append(compiled.size()).append(" ok, ")
+				report.append(label(path)).append(" [").append(dimension).append("]: ").append(compiled.size()).append(" ok, ")
 					.append(failures.size()).append(" failed\n");
 
 				for (PackCompileHarness.Failure f : failures) {
@@ -42,7 +42,7 @@ class ExternalPackTest {
 					String[] lines = msg.split("\n");
 					for (int i = 0; i < Math.min(lines.length, 6); i++) report.append(i == 0 ? "" : "      ").append(lines[i]).append('\n');
 					if (!f.source().isEmpty()) {
-						Path dump = Path.of(System.getProperty("java.io.tmpdir"), "reshader-fail-" + dimension.replace("minecraft:", "") + "-" + f.program() + "." + f.stage() + ".glsl");
+						Path dump = Path.of(System.getProperty("java.io.tmpdir"), "reshader-fail-" + label(path).replaceAll("[^A-Za-z0-9._-]", "_") + "-" + dimension.replace("minecraft:", "") + "-" + f.program() + "." + f.stage() + ".glsl");
 						Files.writeString(dump, f.source());
 					}
 				}
@@ -51,5 +51,11 @@ class ExternalPackTest {
 
 		System.out.println(report);
 		assertTrue(failed == 0, "pack programs failed:\n" + report);
+	}
+
+	/** The file's name, with its folder's where the name alone says nothing. */
+	private static String label(Path path) {
+		Path parent = path.toAbsolutePath().getParent();
+		return parent == null ? path.getFileName().toString() : parent.getFileName() + "/" + path.getFileName();
 	}
 }

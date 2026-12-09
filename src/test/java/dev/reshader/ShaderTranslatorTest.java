@@ -1,0 +1,178 @@
+package dev.reshader;
+
+import dev.reshader.glsl.ShaderTranslator;
+import dev.reshader.glsl.ShadercTool;
+import dev.reshader.glsl.adapter.FullscreenAdapter;
+import org.junit.jupiter.api.Test;
+
+import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+/** Pack code that is fine as OpenGL GLSL and needs care on the way to Vulkan's. */
+class ShaderTranslatorTest {
+	private static final String FULLSCREEN_VERTEX = """
+		#version 330 compatibility
+		out vec2 uv;
+		void main() {
+			gl_Position = ftransform();
+			uv = gl_MultiTexCoord0.xy;
+		}
+		""";
+
+	private static ShaderTranslator.Result translate(String program, String vertex, String fragment) {
+		boolean fullscreen = program.startsWith("composite");
+		ShaderTranslator.Options options = new ShaderTranslator.Options();
+		options.name = program;
+		options.adapter = fullscreen ? FullscreenAdapter.INSTANCE : PackCompileHarness.adapterFor(program);
+		options.hasHostTextures = !fullscreen;
+		int[] buffers = options.drawBuffers;
+		options.attachmentLocation = buffer -> {
+			for (int i = 0; i < buffers.length; i++) {
+				if (buffers[i] == buffer) return i;
+			}
+			return -1;
+		};
+
+		ShaderTranslator.Result result = ShaderTranslator.translate(vertex, fragment, options);
+		assertNull(ShadercTool.validate(program + ".vsh", result.vertex, false), result.vertex);
+		assertNull(ShadercTool.validate(program + ".fsh", result.fragment, true), result.fragment);
+		return result;
+	}
+
+	@Test
+	void matrixVaryingsTakeALocationPerColumn() {
+		translate("composite", """
+			#version 330 compatibility
+			out vec2 uv;
+			flat out mat2x3 lights;
+			out mat3 basis[2];
+			flat out vec3 after;
+			void main() {
+				gl_Position = ftransform();
+				uv = gl_MultiTexCoord0.xy;
+				lights = mat2x3(1.0);
+				basis[0] = mat3(1.0);
+				basis[1] = mat3(2.0);
+				after = vec3(1.0);
+			}
+			""", """
+			#version 330 compatibility
+			in vec2 uv;
+			flat in mat2x3 lights;
+			in mat3 basis[2];
+			flat in vec3 after;
+			void main() {
+				gl_FragData[0] = vec4(lights[1] + basis[1][2] + after, uv.x);
+			}
+			""");
+	}
+
+	@Test
+	void varyingsOfAStructTypeFollowItsDefinition() {
+		String struct = """
+			struct Clouds {
+				vec3 colour;
+				float density[2];
+				mat2 turn;
+			};
+			""";
+		translate("composite", """
+			#version 400 compatibility
+			out vec2 uv;
+			""" + struct + """
+			flat out Clouds clouds;
+			out vec3 after;
+			void main() {
+				gl_Position = ftransform();
+				uv = gl_MultiTexCoord0.xy;
+				clouds.colour = vec3(1.0);
+				clouds.density[0] = clouds.density[1] = 0.5;
+				clouds.turn = mat2(1.0);
+				after = vec3(0.0);
+			}
+			""", """
+			#version 400 compatibility
+			in vec2 uv;
+			""" + struct + """
+			flat in Clouds clouds;
+			in vec3 after;
+			void main() {
+				gl_FragData[0] = vec4(clouds.colour * clouds.density[1] + after, uv.x);
+			}
+			""");
+	}
+
+	@Test
+	void namesVulkanReservesStayUsable() {
+		translate("composite", FULLSCREEN_VERTEX, """
+			#version 400 compatibility
+			uniform sampler2D colortex0;
+			in vec2 uv;
+			vec4 bicubic(sampler2D sampler, vec2 coord) {
+				return texture(sampler, coord);
+			}
+			void main() {
+				gl_FragData[0] = bicubic(colortex0, uv);
+			}
+			""");
+	}
+
+	@Test
+	void packNamesDoNotClashWithTheGamesInputs() {
+		translate("gbuffers_terrain", """
+			#version 330 compatibility
+			out vec3 Normal;
+			out vec4 Color;
+			out vec2 UV0;
+			void main() {
+				gl_Position = ftransform();
+				Normal = gl_NormalMatrix * gl_Normal;
+				Color = gl_Color;
+				UV0 = (gl_TextureMatrix[0] * gl_MultiTexCoord0).xy;
+			}
+			""", """
+			#version 330 compatibility
+			uniform sampler2D gtexture;
+			in vec3 Normal;
+			in vec4 Color;
+			in vec2 UV0;
+			void main() {
+				gl_FragData[0] = texture(gtexture, UV0) * Color * max(Normal.y, 0.2);
+			}
+			""");
+	}
+
+	@Test
+	void packsMayDefineFunctionsTheLanguageHas() {
+		ShaderTranslator.Result result = translate("composite", FULLSCREEN_VERTEX, """
+			#version 330 compatibility
+			in vec2 uv;
+			float tanh(float x) {
+				float e = exp(2.0 * x);
+				return (e - 1.0) / (e + 1.0);
+			}
+			float fma(float a, float b, float c) { return a * b + c; }
+			// an overload the language does not have is no redefinition
+			float max(float a, float b, float c) { return max(a, max(b, c)); }
+			void main() {
+				gl_FragData[0] = vec4(tanh(uv.x), fma(uv.x, uv.y, 1.0), max(uv.x, uv.y, 0.5), 1.0);
+			}
+			""");
+		assertTrue(result.fragment.contains("rs_fn_tanh"), result.fragment);
+		assertTrue(result.fragment.contains("rs_fn_fma"), result.fragment);
+		assertTrue(!result.fragment.contains("rs_fn_max"), result.fragment);
+	}
+
+	@Test
+	void shadowSamplersCanBeGathered() {
+		translate("composite", FULLSCREEN_VERTEX, """
+			#version 400 compatibility
+			uniform sampler2DShadow shadowtex1;
+			in vec2 uv;
+			void main() {
+				vec4 lit = textureGather(shadowtex1, uv, 0.5);
+				gl_FragData[0] = vec4(dot(lit, vec4(0.25)) * texture(shadowtex1, vec3(uv, 0.5)));
+			}
+			""");
+	}
+}
