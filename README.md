@@ -45,16 +45,27 @@ Pumice is an ordinary pack in the Iris/OptiFine format and holds no code from ot
 ## Pack compatibility
 
 Checked so far, besides the bundled Pumice: Complementary Reimagined r5.10, Complementary
-Unbound, BSL, MakeUp UltraFast, Sildur's Vibrant, Super Duper Vanilla, Photon, Bliss, Kappa,
-Nostalgia, Solas, Mellow, Insanity, Potato and Vanilla Plus. Every program of these packs
-translates and compiles for all three dimensions, and each pack draws the Overworld in a test
-instance. Other packs in the format are expected to work to the degree they stay within what is
+Unbound, BSL, BSL Classic, MakeUp UltraFast, Sildur's Vibrant, Super Duper Vanilla, Photon,
+Bliss, Kappa, Nostalgia, Solas, Mellow, Insanity, Potato, Vanilla Plus, AstraLex, Aurora's,
+Bloop, Body Camera, DrDestens, Hysteria, I Like Vanilla, Lite, Lux, Miniature, Pastel, Pixel
+Perfect, RedHat, Spooklementary and VanillAA. Every program of these packs translates and
+compiles for all three dimensions, and each pack draws the Overworld in a test instance.
+
+Not usable, because they cannot do without compute shaders, images or storage buffers (see
+below): Clarity, FastPBR, Noble, Pegasus, Rethinking Voxels, Shrimple and Visual Vibrance, and
+packs written for the game's new renderer rather than for Iris.
+
+Other packs in the format are expected to work to the degree they stay within what is
 supported:
 
 - gbuffers, shadow, shadowcomp, begin, prepare, deferred, composite and final programs, per
   dimension (`dimension.properties` or the `world0`/`world-1`/`world1` folders);
 - pack settings, profiles and screens, `shaders.properties` with its conditions, custom
-  uniforms, `block.properties`, `item.properties` and `entity.properties`;
+  uniforms (with the functions of both Iris and OptiFine), `block.properties`,
+  `item.properties` and `entity.properties`;
+- shader code as loose as other loaders take it: older GLSL versions, conditions that make no
+  sense read as false, a pack's own copies of functions the language has since gained, texel
+  offsets worked out while drawing;
 - custom textures: images, plain pixel data, textures of one dimension and of three (kept one
   texel high and as an atlas of their slices, since the renderer has neither) and the game's own
   textures by name;
