@@ -65,6 +65,7 @@ import java.util.Optional;
 import java.util.OptionalDouble;
 import java.util.Set;
 import java.util.TreeSet;
+import java.util.function.Predicate;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.Executor;
 import java.util.concurrent.LinkedBlockingDeque;
@@ -185,10 +186,8 @@ public final class WorldPipeline implements AutoCloseable {
 	private final TargetSettings settings;
 	private final PackDirectives directives;
 	private final EnumMap<ProgramId, Optional<ProgramSource>> programs = new EnumMap<>(ProgramId.class);
-	/** colortex indices attached while geometry is drawn, ascending. */
-	private final int[] gbufferTargets;
-	/** colortex index to attachment slot during geometry passes, or -1. */
-	private final int[] gbufferSlot = new int[TargetSettings.COUNT];
+	/** What geometry is drawn into, by {@link Phase}; the shadow pass has targets of its own and none here. */
+	private final Layout[] layouts = new Layout[Phase.VALUES.length];
 	private final boolean[] usedTargets = new boolean[TargetSettings.COUNT];
 	private final boolean[] flippedTargets = new boolean[TargetSettings.COUNT];
 
@@ -200,7 +199,30 @@ public final class WorldPipeline implements AutoCloseable {
 	private final Map<String, String> customTexturePaths = new HashMap<>();
 	private final Map<String, Integer> bindingBits = new LinkedHashMap<>();
 	private final Set<String> warned = new HashSet<>();
-	private final Map<PrimitiveTopology, Variant> nullVariants = new HashMap<>();
+
+	/**
+	 * The colour targets attached while geometry is drawn, and where each sits among the attachments.
+	 * A pass holds eight at most. A pack that draws geometry into more than that gets a set for each
+	 * part of the frame - the sky, the world, the hand - with what the programs of that part write.
+	 */
+	private static final class Layout {
+		/** colortex indices in attachment order: first the one that takes colour from shaders that are not the pack's. */
+		final int[] targets;
+		/** colortex index to attachment slot, or -1. */
+		final int[] slot = new int[TargetSettings.COUNT];
+		final Map<PrimitiveTopology, Variant> nullVariants = new HashMap<>();
+
+		Layout(TreeSet<Integer> attached, int first) {
+			this.targets = new int[attached.size()];
+			int count = 0;
+			this.targets[count++] = first;
+			for (int target : attached) {
+				if (target != first) this.targets[count++] = target;
+			}
+			Arrays.fill(this.slot, -1);
+			for (int i = 0; i < this.targets.length; i++) this.slot[this.targets[i]] = i;
+		}
+	}
 
 	/** Shadow map configuration, or null when the pack has no shadow program. */
 	private final ShadowSettings shadowSettings;
@@ -284,12 +306,19 @@ public final class WorldPipeline implements AutoCloseable {
 
 		// Geometry is drawn at the size of the view; a target of another size cannot take part in that.
 		attached.removeIf(target -> target != 0 && this.settings.size[target] != null);
-		while (attached.size() > MAX_ATTACHMENTS) attached.pollLast();
-		this.gbufferTargets = attached.stream().mapToInt(Integer::intValue).toArray();
-		Arrays.fill(this.gbufferSlot, -1);
-		for (int slot = 0; slot < this.gbufferTargets.length; slot++) {
-			this.gbufferSlot[this.gbufferTargets[slot]] = slot;
-			this.usedTargets[this.gbufferTargets[slot]] = true;
+		if (attached.size() <= MAX_ATTACHMENTS) {
+			Arrays.fill(this.layouts, new Layout(attached, attached.first()));
+		} else {
+			// More than a pass can hold. No program writes to them all, though, and neither do those drawn together.
+			Layout world = this.layoutOf(attached, id -> id != ProgramId.SKY_BASIC && id != ProgramId.SKY_TEXTURED && id != ProgramId.HAND && id != ProgramId.HAND_WATER);
+			Arrays.fill(this.layouts, world);
+			this.layouts[Phase.SKY.ordinal()] = this.layoutOf(attached, id -> id == ProgramId.SKY_BASIC || id == ProgramId.SKY_TEXTURED || id == ProgramId.BASIC || id == ProgramId.TEXTURED);
+			this.layouts[Phase.HAND.ordinal()] = this.layoutOf(attached, id -> id == ProgramId.HAND || id == ProgramId.HAND_WATER || id == ProgramId.ARMOR_GLINT || id == ProgramId.LINE);
+		}
+		this.layouts[Phase.SHADOW.ordinal()] = null;
+		for (Layout layout : this.layouts) {
+			if (layout == null) continue;
+			for (int target : layout.targets) this.usedTargets[target] = true;
 		}
 
 		PropertiesFile properties = pack.shaderProperties();
@@ -351,7 +380,7 @@ public final class WorldPipeline implements AutoCloseable {
 		ReShader.LOGGER.info(
 			"Loaded pack '{}' for {}: geometry targets {}, {} prepare, {} deferred, {} composite, final {}, shadows {}",
 			pack.name(), dimensionFolder == null || dimensionFolder.isEmpty() ? "every dimension" : dimensionFolder,
-			Arrays.toString(this.gbufferTargets), this.prepare.size(), this.deferred.size(), this.composite.size(), this.finalPass != null,
+			this.describeLayouts(), this.prepare.size(), this.deferred.size(), this.composite.size(), this.finalPass != null,
 			this.shadowSettings == null ? "off" : this.shadowSettings.resolution + "px over " + this.shadowSettings.distance + " blocks, "
 				+ (this.shadowCulling == CULL_DISTANCE || !ShadowCuller.viewCulling ? "all casters in range" : this.shadowCulling == CULL_SAFE_ZONE ? "casters by view and safe zone" : "casters by view")
 		);
@@ -360,6 +389,45 @@ public final class WorldPipeline implements AutoCloseable {
 	// ------------------------------------------------------------------------------------------
 	// Loading
 	// ------------------------------------------------------------------------------------------
+
+	/** The targets, out of those geometry may be drawn into, that a part of the pack's geometry programs writes. */
+	private Layout layoutOf(TreeSet<Integer> allowed, Predicate<ProgramId> part) {
+		TreeSet<Integer> attached = new TreeSet<>();
+		for (ProgramId id : ProgramId.VALUES) {
+			if (id.isShadow() || !part.test(id)) continue;
+			ProgramSource source = this.resolve(id);
+			if (source == null) {
+				// drawn with the game's own shader, which has the one output
+				attached.add(0);
+				continue;
+			}
+			for (int buffer : drawBuffers(source)) {
+				if (allowed.contains(buffer)) attached.add(buffer);
+			}
+		}
+		if (attached.isEmpty()) attached.add(0);
+		if (attached.size() > MAX_ATTACHMENTS) {
+			this.warnOnce("The pack draws geometry into " + attached.size() + " colour targets at a time; a pass holds " + MAX_ATTACHMENTS + ", and the last are left out");
+			while (attached.size() > MAX_ATTACHMENTS) attached.pollLast();
+		}
+
+		// Colour from shaders that are not the pack's goes where the pack's plainest program puts its own.
+		int first = attached.first();
+		ProgramSource plain = this.resolve(ProgramId.TEXTURED);
+		if (first != 0 && plain != null) {
+			int[] buffers = drawBuffers(plain);
+			if (buffers.length > 0 && attached.contains(buffers[0])) first = buffers[0];
+		}
+		return new Layout(attached, first);
+	}
+
+	private String describeLayouts() {
+		Layout world = this.layouts[Phase.SOLID.ordinal()], sky = this.layouts[Phase.SKY.ordinal()], hand = this.layouts[Phase.HAND.ordinal()];
+		String text = Arrays.toString(world.targets);
+		if (sky != world) text += ", sky " + Arrays.toString(sky.targets);
+		if (hand != world) text += ", hand " + Arrays.toString(hand.targets);
+		return text;
+	}
 
 	private static int[] drawBuffers(ProgramSource source) {
 		int[] buffers = source.drawBuffers();
@@ -827,7 +895,7 @@ public final class WorldPipeline implements AutoCloseable {
 		boolean shadow = phase == Phase.SHADOW;
 		VariantTask task = new VariantTask(info, phase);
 		if (!shadow && this.hidden(source, phase)) {
-			task.ready = this.nullVariant(source.getPrimitiveTopology(), false);
+			task.ready = this.nullVariant(source.getPrimitiveTopology(), phase);
 			return task;
 		}
 		try {
@@ -858,18 +926,18 @@ public final class WorldPipeline implements AutoCloseable {
 		// Only geometry a shadow program handles ends up in the shadow map.
 		if (task.phase == Phase.SHADOW) {
 			logVariant(source, task.phase, "(not drawn)");
-			task.ready = this.nullVariant(source.getPrimitiveTopology(), true);
+			task.ready = this.nullVariant(source.getPrimitiveTopology(), task.phase);
 			return;
 		}
 		try {
-			task.compiling = this.startPassthrough(task.info);
+			task.compiling = this.startPassthrough(task.info, task.phase);
 			this.unfinished.add(task);
 			return;
 		} catch (RuntimeException e) {
 			this.warnOnce("Could not rebuild pipeline " + source.getLocation() + ": " + e);
 		}
 		this.warnOnce("Pipeline " + source.getLocation() + " cannot be drawn with the active shader pack; its geometry is skipped");
-		task.ready = this.nullVariant(source.getPrimitiveTopology(), false);
+		task.ready = this.nullVariant(source.getPrimitiveTopology(), task.phase);
 	}
 
 	/** Waits for a variant that was started, falling back to the pipeline's own shaders where the pack's do not compile. */
@@ -909,7 +977,7 @@ public final class WorldPipeline implements AutoCloseable {
 			return new Variant(compiled, 0L, true);
 		}
 		this.warnOnce("Pipeline " + source.getLocation() + " cannot be drawn with the active shader pack; its geometry is skipped");
-		return this.nullVariant(source.getPrimitiveTopology(), false);
+		return this.nullVariant(source.getPrimitiveTopology(), task.phase);
 	}
 
 	/**
@@ -1082,8 +1150,8 @@ public final class WorldPipeline implements AutoCloseable {
 		config.shadow = shadow;
 
 		// The colour targets of the pass: shadowcolorN for the shadow pass, colortexN otherwise.
-		final int[] targets = shadow ? this.shadowColorTargets : this.gbufferTargets;
-		final int[] slots = shadow ? this.shadowSlot : this.gbufferSlot;
+		final int[] targets = shadow ? this.shadowColorTargets : this.layouts[task.phase.ordinal()].targets;
+		final int[] slots = shadow ? this.shadowSlot : this.layouts[task.phase.ordinal()].slot;
 		final String bufferPrefix = shadow ? "shadowcolor" : "colortex";
 
 		ShaderTranslator.Options options = new ShaderTranslator.Options();
@@ -1095,6 +1163,7 @@ public final class WorldPipeline implements AutoCloseable {
 		options.shadowPass = shadow;
 		options.hasHostTextures = true;
 		options.volume = name -> this.volume(Stage.GBUFFERS, name);
+		options.ownTexture = name -> this.packTexture(Stage.GBUFFERS, name, false) != null;
 		if (this.custom != null) options.customUniforms = this.custom.block();
 		if (source.getShaderDefines().values().containsKey("ALPHA_CUTOUT")) options.alphaTest = config.alphaTestRef;
 		PackDirectives.AlphaTest alphaTest = this.directives.alphaTest(program.name);
@@ -1207,15 +1276,16 @@ public final class WorldPipeline implements AutoCloseable {
 		return base == null ? null : base.blendFunction().orElse(null);
 	}
 
-	/** The host pipeline with its own shaders, drawing colour into colortex0 only. */
-	private CompletableFuture<CompiledRenderPipeline.Pending> startPassthrough(PipelineInfo info) {
+	/** The host pipeline with its own shaders, drawing colour into the first target of the phase only: colortex0, as a rule. */
+	private CompletableFuture<CompiledRenderPipeline.Pending> startPassthrough(PipelineInfo info, Phase phase) {
 		RenderPipeline source = info.source;
 		List<ColorTargetState> sourceStates = source.getColorTargetStates();
 		ColorTargetState base = sourceStates.isEmpty() ? null : sourceStates.get(0);
 
-		ColorTargetState[] states = new ColorTargetState[this.gbufferTargets.length];
+		int[] targets = this.layouts[phase.ordinal()].targets;
+		ColorTargetState[] states = new ColorTargetState[targets.length];
 		for (int slot = 0; slot < states.length; slot++) {
-			GpuFormat format = this.settings.format[this.gbufferTargets[slot]];
+			GpuFormat format = this.settings.format[targets[slot]];
 			states[slot] = slot == 0 && base != null ? new ColorTargetState(base.blendFunction(), format, base.writeMask()) : masked(format);
 		}
 
@@ -1238,12 +1308,14 @@ public final class WorldPipeline implements AutoCloseable {
 
 	/** A pipeline that matches the geometry targets and draws nothing; the last resort when all else fails. */
 	CompiledRenderPipeline fallbackPipeline(PrimitiveTopology topology, Phase phase) {
-		return this.nullVariant(topology, phase == Phase.SHADOW).pipeline;
+		return this.nullVariant(topology, phase).pipeline;
 	}
 
-	private Variant nullVariant(PrimitiveTopology topology, boolean shadow) {
-		return (shadow ? this.shadowNullVariants : this.nullVariants).computeIfAbsent(topology, t -> {
-			int[] targets = shadow ? this.shadowColorTargets : this.gbufferTargets;
+	private Variant nullVariant(PrimitiveTopology topology, Phase phase) {
+		boolean shadow = phase == Phase.SHADOW;
+		Layout layout = this.layouts[phase.ordinal()];
+		return (shadow ? this.shadowNullVariants : layout.nullVariants).computeIfAbsent(topology, t -> {
+			int[] targets = shadow ? this.shadowColorTargets : layout.targets;
 			ColorTargetState[] states = new ColorTargetState[targets.length];
 			for (int slot = 0; slot < states.length; slot++) {
 				states[slot] = masked(shadow ? this.shadowSettings.colorFormat[targets[slot]] : this.settings.format[targets[slot]]);
@@ -1295,12 +1367,15 @@ public final class WorldPipeline implements AutoCloseable {
 			} else if (name.equals(CustomUniforms.BLOCK_NAME)) {
 				pass.setUniform(name, this.customBuffer);
 			} else {
-				this.bindSampler(pass, name, context.phase == Phase.SHADOW ? Stage.SHADOW : Stage.GBUFFERS);
+				this.bindSampler(pass, name, context.phase == Phase.SHADOW ? Stage.SHADOW : Stage.GBUFFERS, this.layouts[context.phase.ordinal()]);
 			}
 		}
 	}
 
-	private void bindSampler(RenderPass pass, String name, Stage stage) {
+	/**
+	 * @param geometry what the geometry pass the sampler is bound for draws into; null for any other pass
+	 */
+	private void bindSampler(RenderPass pass, String name, Stage stage, Layout geometry) {
 		GpuSampler linear = RenderSystem.getSamplerCache().getClampToEdge(FilterMode.LINEAR);
 		GpuSampler nearest = RenderSystem.getSamplerCache().getClampToEdge(FilterMode.NEAREST);
 
@@ -1322,7 +1397,7 @@ public final class WorldPipeline implements AutoCloseable {
 
 		if (colortex >= 0) {
 			// A target attached to the running geometry pass cannot be sampled; read its other half instead.
-			boolean attached = stage == Stage.GBUFFERS && this.gbufferSlot[colortex] >= 0;
+			boolean attached = geometry != null && geometry.slot[colortex] >= 0;
 			if ((this.mipSampled >> colortex & 1) != 0 && !attached) {
 				pass.setUniform(name, this.targets.mipped(colortex), RenderSystem.getSamplerCache().getClampToEdge(FilterMode.LINEAR, true));
 				return;
@@ -1427,10 +1502,16 @@ public final class WorldPipeline implements AutoCloseable {
 	}
 
 	/** The colour attachments of a geometry pass, in slot order. */
-	GpuTextureView[] geometryAttachments() {
-		GpuTextureView[] views = new GpuTextureView[this.gbufferTargets.length];
-		for (int slot = 0; slot < views.length; slot++) views[slot] = this.targets.current(this.gbufferTargets[slot]);
+	GpuTextureView[] geometryAttachments(Phase phase) {
+		int[] targets = this.layouts[phase.ordinal()].targets;
+		GpuTextureView[] views = new GpuTextureView[targets.length];
+		for (int slot = 0; slot < views.length; slot++) views[slot] = this.targets.current(targets[slot]);
 		return views;
+	}
+
+	/** Whether the first colour attachment of a geometry pass is the one the game's own background belongs in. */
+	boolean geometryStartsWithScene(Phase phase) {
+		return this.layouts[phase.ordinal()].targets[0] == 0;
 	}
 
 	private void convertDepth(GpuTextureView sceneDepth, GpuTextureView destination) {
@@ -1674,8 +1755,8 @@ public final class WorldPipeline implements AutoCloseable {
 		pass.setPipeline(p.pipeline);
 		if (p.usesFrameBlock) pass.setUniform(BuiltinUniforms.BLOCK_NAME, this.uniforms.buffer());
 		if (p.usesCustomBlock) pass.setUniform(CustomUniforms.BLOCK_NAME, this.customBuffer);
-		for (String sampler : p.samplers) this.bindSampler(pass, sampler, stage);
-		pass.draw(3, 1, 0, 0);
+		for (String sampler : p.samplers) this.bindSampler(pass, sampler, stage, null);
+		pass.draw(FullscreenAdapter.VERTICES, 1, 0, 0);
 	}
 
 	/** Whether the pack draws into the colour targets before any geometry, so that they must not be cleared after that. */
@@ -1734,7 +1815,11 @@ public final class WorldPipeline implements AutoCloseable {
 		for (FullscreenPass p : this.deferred) p.close();
 		for (FullscreenPass p : this.composite) p.close();
 		if (this.finalPass != null) this.finalPass.close();
-		for (Variant v : this.nullVariants.values()) v.pipeline.close();
+		Set<Layout> closed = new HashSet<>();
+		for (Layout layout : this.layouts) {
+			if (layout == null || !closed.add(layout)) continue;
+			for (Variant v : layout.nullVariants.values()) v.pipeline.close();
+		}
 		for (Variant v : this.shadowNullVariants.values()) v.pipeline.close();
 		if (this.shadowTargets != null) this.shadowTargets.close();
 		if (this.scaledBlit != null) this.scaledBlit.close();

@@ -214,10 +214,11 @@ public final class ShaderRenderer {
 
 		Phase passPhase = phaseFor(descriptor.label().get());
 		RenderPassDescriptor.Builder builder = RenderPassDescriptor.builder(descriptor.label());
-		GpuTextureView[] attachments = pipeline.geometryAttachments();
+		GpuTextureView[] attachments = pipeline.geometryAttachments(passPhase);
+		// What a prepare pass has drawn is the background from then on.
+		boolean background = pipeline.geometryStartsWithScene(passPhase) && !pipeline.hasPrepare();
 		for (int slot = 0; slot < attachments.length; slot++) {
-			// What a prepare pass has drawn is the background from then on.
-			builder.withColorAttachment(attachments[slot], slot == 0 && !pipeline.hasPrepare() ? colors.get(0).clearValue() : Optional.empty());
+			builder.withColorAttachment(attachments[slot], slot == 0 && background ? colors.get(0).clearValue() : Optional.empty());
 		}
 		RenderPassDescriptor.Attachment<OptionalDouble> depth = descriptor.depthAttachment();
 		if (depth != null) builder.withDepthAttachment(depth.textureView(), depth.clearValue());

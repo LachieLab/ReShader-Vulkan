@@ -207,4 +207,33 @@ class ShaderTranslatorTest {
 			}
 			""");
 	}
+
+	@Test
+	void geometryReadsWhatItDrawsThroughTheNamesOfTheFirstBuffers() {
+		String vertex = """
+			#version 330 compatibility
+			out vec2 uv;
+			void main() {
+				gl_Position = ftransform();
+				uv = (gl_TextureMatrix[0] * gl_MultiTexCoord0).xy;
+			}
+			""";
+		String fragment = """
+			#version 330 compatibility
+			uniform sampler2D gcolor;
+			uniform sampler2D colortex5;
+			in vec2 uv;
+			void main() {
+				gl_FragData[0] = texture(gcolor, uv) + texture(colortex5, uv);
+			}
+			""";
+
+		ShaderTranslator.Result terrain = translate("gbuffers_terrain", vertex, fragment);
+		assertTrue(!terrain.samplers.containsKey("colortex0"), terrain.samplers.toString());
+		assertTrue(terrain.samplers.containsKey("colortex5"), terrain.samplers.toString());
+
+		// A full-screen pass does read the buffer.
+		ShaderTranslator.Result composite = translate("composite", FULLSCREEN_VERTEX, fragment);
+		assertTrue(composite.samplers.containsKey("colortex0"), composite.samplers.toString());
+	}
 }

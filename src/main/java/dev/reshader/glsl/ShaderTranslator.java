@@ -15,6 +15,7 @@ import java.util.Set;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import java.util.function.Function;
+import java.util.function.Predicate;
 import java.util.function.IntUnaryOperator;
 
 /**
@@ -57,6 +58,8 @@ public final class ShaderTranslator {
 		 * that reads them has to know how those are laid out.
 		 */
 		public Function<String, Volume> volume = name -> null;
+		/** Whether the pack gives a sampler, by the name it is bound under, a texture of its own in this program's stage. */
+		public Predicate<String> ownTexture = name -> false;
 	}
 
 	/** A texture of three dimensions held as an atlas of its slices, {@code columns} of them per row. */
@@ -1080,7 +1083,22 @@ public final class ShaderTranslator {
 	}
 
 	/** Maps a pack sampler name to the name it is bound under. */
+	/**
+	 * The first four colour buffers cannot be read while geometry is drawn into them. A sampler named
+	 * after one is left unset there, which makes it read the first texture unit: the texture of what
+	 * is being drawn. Packs do use the names that way.
+	 */
+	private static final Set<String> NOT_READ_BY_GEOMETRY = Set.of("colortex0", "colortex1", "colortex2", "colortex3");
+
 	private String resolveSampler(String name) {
+		String binding = this.bindingOf(name);
+		if (this.options.hasHostTextures && NOT_READ_BY_GEOMETRY.contains(binding) && !this.options.ownTexture.test(binding)) {
+			return this.options.adapter.albedoSampler();
+		}
+		return binding;
+	}
+
+	private String bindingOf(String name) {
 		switch (name) {
 			case "texture", "gtexture", "tex" -> {
 				return this.options.hasHostTextures ? this.options.adapter.albedoSampler() : "rs_white";

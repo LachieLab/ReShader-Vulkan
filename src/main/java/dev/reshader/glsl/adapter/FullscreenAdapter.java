@@ -5,8 +5,10 @@ import dev.reshader.glsl.VertexAdapter;
 import java.util.Set;
 
 /**
- * Adapter for full-screen passes (deferred, composite, final, ...). Geometry is a single
- * oversized triangle generated from the vertex index, so no vertex buffer is needed.
+ * Adapter for full-screen passes (deferred, composite, final, ...). Geometry is a quad of two
+ * triangles generated from the vertex index, so no vertex buffer is needed. It is a quad and not
+ * one oversized triangle because packs move and shrink it to draw to a part of a buffer, and what
+ * they draw then has to end where the quad they expect ends.
  */
 public final class FullscreenAdapter implements VertexAdapter {
 	public static final FullscreenAdapter INSTANCE = new FullscreenAdapter();
@@ -30,6 +32,9 @@ public final class FullscreenAdapter implements VertexAdapter {
 		const int rs_RenderStage = 0;
 		const int rs_InstanceId = 0;
 		""";
+
+	/** How many vertices a full-screen pass draws. */
+	public static final int VERTICES = 6;
 
 	/** The part of the target that is drawn to, as scale and offset in each direction, or null for all of it. */
 	private final float[] region;
@@ -82,7 +87,8 @@ public final class FullscreenAdapter implements VertexAdapter {
 	@Override
 	public String vertexInit(Set<String> used) {
 		return """
-				vec2 rs_uv = vec2(float((gl_VertexIndex << 1) & 2), float(gl_VertexIndex & 2));
+				const vec2 rs_corners[6] = vec2[6](vec2(0.0, 0.0), vec2(1.0, 0.0), vec2(1.0, 1.0), vec2(0.0, 0.0), vec2(1.0, 1.0), vec2(0.0, 1.0));
+				vec2 rs_uv = rs_corners[gl_VertexIndex];
 				rs_Vertex = vec4(rs_uv, 0.0, 1.0);
 				rs_MultiTexCoord0 = vec4(rs_uv, 0.0, 1.0);
 			""";
@@ -91,7 +97,7 @@ public final class FullscreenAdapter implements VertexAdapter {
 	@Override
 	public String vertexPost(Set<String> used) {
 		if (this.region == null) return "";
-		// There is no viewport to set, so the triangle itself is moved; a scissor cuts off what sticks out.
+		// There is no viewport to set, so the quad itself is moved; a scissor cuts off what sticks out.
 		return "\tgl_Position.xy = (((gl_Position.xy / gl_Position.w * 0.5 + 0.5) * " + this.region[0] + " + vec2(" + this.region[1] + ", " + this.region[2]
 			+ ")) * 2.0 - 1.0) * gl_Position.w;\n";
 	}
