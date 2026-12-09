@@ -1257,12 +1257,16 @@ public final class WorldPipeline implements AutoCloseable {
 		config.lightmapSampler = layout.contains(lightmap) ? lightmap : "rs_white";
 		config.renderStage = renderStage;
 
-		// Enchanted items, entities and armour are drawn by a pipeline that lays the glint over them in the same
-		// draw; there TextureMat moves the glint, which a pack's glint program draws in a second go.
-		if (isGlint(source, layout)) {
+		// The game's item shader never moves its texture by TextureMat, and its entity shader only when told to.
+		// Where the same draw lays the enchantment glint over them, TextureMat moves that instead, and a pack's
+		// glint program draws it in a second go.
+		boolean vanilla = vertex != null && vertex.getNamespace().equals("minecraft");
+		if (vanilla && shader.equals("core/item")) {
+			config.textureMatrix = false;
+		} else if (vanilla && shader.equals("core/entity")) {
 			config.textureMatrix = defines.flags().contains("APPLY_TEXTURE_MATRIX");
-			config.invariant = true;
 		}
+		config.invariant = isGlint(source, layout);
 
 		String cutout = defines.values().get("ALPHA_CUTOUT");
 		if (cutout != null) {
