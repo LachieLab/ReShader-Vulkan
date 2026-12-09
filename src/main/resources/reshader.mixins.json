@@ -4,6 +4,7 @@
 	"compatibilityLevel": "JAVA_25",
 	"client": [
 		"BufferBuilderMixin",
+		"ClientLevelMixin",
     "ChunkSectionLayerMixin",
     "FrontendCommandEncoderMixin",
 		"FrontendGpuDeviceMixin",
@@ -12,6 +13,7 @@
 		"GameRendererMixin",
 		"LevelExtractorMixin",
     "LevelRendererMixin",
+		"PreparedFrameMixin",
 		"RenderPipelineInvoker",
     "SectionCompilerMixin",
     "SectionRenderDispatcherMixin"

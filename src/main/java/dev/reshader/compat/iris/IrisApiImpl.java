@@ -5,6 +5,7 @@ import dev.reshader.ReShader;
 import dev.reshader.render.PipelineAssignments;
 import dev.reshader.render.ProgramId;
 import dev.reshader.render.ShaderRenderer;
+import dev.reshader.render.ShadowCasters;
 import net.irisshaders.iris.api.v0.IrisApi;
 import net.irisshaders.iris.api.v0.IrisApiConfig;
 import net.irisshaders.iris.api.v0.IrisProgram;
@@ -48,7 +49,7 @@ public final class IrisApiImpl implements IrisApi {
 
 	@Override
 	public boolean isRenderingShadowPass() {
-		return ShaderRenderer.isRenderingShadows();
+		return ShaderRenderer.isRenderingShadows() || ShadowCasters.collecting();
 	}
 
 	@Override

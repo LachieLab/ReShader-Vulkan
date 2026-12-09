@@ -8,17 +8,21 @@ import com.mojang.renderpearl.api.textures.GpuTextureView;
 import com.mojang.renderpearl.api.vertex.VertexFormat;
 import dev.reshader.compat.Compat;
 import dev.reshader.render.ShaderRenderer;
+import dev.reshader.render.ShadowCasters;
 import dev.reshader.render.ShadowScene;
 import dev.reshader.render.ShadowTerrain;
 import dev.reshader.terrain.TerrainFormat;
 import it.unimi.dsi.fastutil.objects.ObjectArrayList;
+import net.minecraft.client.renderer.GameRenderer;
 import net.minecraft.client.renderer.LevelRenderer;
 import net.minecraft.client.renderer.SectionOcclusionGraph;
+import net.minecraft.client.renderer.SubmitNodeStorage;
 import net.minecraft.client.renderer.ViewArea;
 import net.minecraft.client.renderer.chunk.ChunkSectionLayerGroup;
 import net.minecraft.client.renderer.chunk.ChunkSectionsToRender;
 import net.minecraft.client.renderer.chunk.SectionRenderDispatcher;
 import net.minecraft.client.renderer.culling.Frustum;
+import net.minecraft.client.renderer.entity.EntityRenderDispatcher;
 import net.minecraft.client.renderer.feature.FeatureRenderDispatcher;
 import net.minecraft.client.renderer.state.level.LevelRenderState;
 import net.minecraft.client.renderer.texture.TextureAtlas;
@@ -54,6 +58,18 @@ public abstract class LevelRendererMixin implements ShadowScene {
 
 	@Shadow
 	private ViewArea viewArea;
+
+	@Shadow
+	@Final
+	private EntityRenderDispatcher entityRenderDispatcher;
+
+	@Shadow
+	@Final
+	private SubmitNodeStorage submitNodeStorage;
+
+	@Shadow
+	@Final
+	private GameRenderer gameRenderer;
 
 	@Shadow
 	@Final
@@ -115,6 +131,12 @@ public abstract class LevelRendererMixin implements ShadowScene {
 	@Inject(method = "addMainPass", at = @At("HEAD"))
 	private void reshader$captureFeatures(CallbackInfo ci, @Local(argsOnly = true) FeatureRenderDispatcher.PreparedFrame featureFrame) {
 		this.reshader$featureFrame = featureFrame;
+	}
+
+	/** Shadow-only entities are prepared with the rest of the frame's features. */
+	@Inject(method = "submitFeatures", at = @At("TAIL"))
+	private void reshader$submitShadowCasters(CallbackInfo ci, @Local(argsOnly = true) LevelRenderState levelRenderState) {
+		ShadowCasters.submit(this.entityRenderDispatcher, levelRenderState, this.submitNodeStorage, this.gameRenderer.useImprovedTransparency());
 	}
 
 	/** The last step before the main pass is opened; nothing is being drawn at this point. */

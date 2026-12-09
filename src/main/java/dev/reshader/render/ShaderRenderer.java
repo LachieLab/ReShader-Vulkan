@@ -16,6 +16,7 @@ import dev.reshader.terrain.TerrainFormat;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.multiplayer.ClientLevel;
 import net.minecraft.client.renderer.GameRenderer;
+import net.minecraft.client.renderer.culling.Frustum;
 import net.minecraft.resources.Identifier;
 import org.joml.Matrix4f;
 import org.joml.Vector4fc;
@@ -46,6 +47,7 @@ public final class ShaderRenderer {
 	private static GpuTextureView sceneDepth;
 	private static int failureDumps;
 	private static boolean renderingShadows;
+	private static volatile boolean flatBlockShading;
 
 	/**
 	 * Diagnostics: name of the last full-screen program to run ("gbuffers" runs none), and the
@@ -83,7 +85,13 @@ public final class ShaderRenderer {
 		pack = newPack;
 		failed = false;
 		loadIds(newPack);
+		flatBlockShading = newPack != null && !newPack.directives().flag("oldLighting", false);
 		TerrainFormat.request(newPack != null);
+	}
+
+	/** Whether block meshes are built without the game's fixed per-face brightness. */
+	public static boolean flatBlockShading() {
+		return flatBlockShading;
 	}
 
 	private static void loadIds(ShaderPack newPack) {
@@ -120,6 +128,7 @@ public final class ShaderRenderer {
 	private static void fail(String what, Throwable error) {
 		ReShader.LOGGER.error("Shader pack disabled: {}", what, error);
 		failed = true;
+		flatBlockShading = false;
 		TerrainFormat.request(false);
 	}
 
@@ -282,6 +291,23 @@ public final class ShaderRenderer {
 	/** Whether the geometry being submitted right now is drawn into the shadow map. */
 	public static boolean isRenderingShadows() {
 		return renderingShadows;
+	}
+
+	/** Which entities the active pack draws into its shadow map; one of the {@link ShadowCasters} modes. */
+	public static int shadowEntityMode() {
+		WorldPipeline pipeline = world;
+		return pipeline == null || !isEnabled() ? ShadowCasters.NONE : pipeline.shadowEntityMode();
+	}
+
+	/** The volume the last shadow map covered, or null when there was none. */
+	public static Frustum shadowFrustum() {
+		WorldPipeline pipeline = world;
+		return pipeline == null ? null : pipeline.shadowFrustum();
+	}
+
+	public static double shadowEntityDistance() {
+		WorldPipeline pipeline = world;
+		return pipeline == null ? 0.0 : pipeline.shadowEntityDistance();
 	}
 
 	/** The active pack's sunPathRotation, in degrees. */

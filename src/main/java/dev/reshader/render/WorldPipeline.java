@@ -1091,9 +1091,10 @@ public final class WorldPipeline implements AutoCloseable {
 		frustum.prepare(this.uniforms.cameraPos.x, this.uniforms.cameraPos.y, this.uniforms.cameraPos.z);
 		double maxDistance = settings.renderDistanceMul > 0.0f ? settings.distance * settings.renderDistanceMul : Double.MAX_VALUE;
 
+		this.shadowFrustum = frustum;
 		boolean terrain = this.directives.flag("shadowTerrain", true);
 		boolean translucent = this.directives.flag("shadowTranslucent", true);
-		boolean entities = this.directives.flag("shadowEntities", true);
+		boolean entities = this.shadowEntityMode() != ShadowCasters.NONE;
 		if (terrain) {
 			FrustumIntersection volume = new FrustumIntersection(new Matrix4f(this.uniforms.shadowProjection).mul(this.uniforms.shadowModelView), false);
 			scene.reshader$prepareShadowTerrain(frustum, volume, maxDistance, this.uniforms.modelView);
@@ -1135,6 +1136,26 @@ public final class WorldPipeline implements AutoCloseable {
 	boolean hasShadowPass() {
 		return this.shadowSettings != null;
 	}
+
+	/** Which entities the pack wants in its shadow map (shadowEntities, shadowPlayer). */
+	int shadowEntityMode() {
+		if (this.shadowSettings == null) return ShadowCasters.NONE;
+		if (this.directives.flag("shadowEntities", true)) return ShadowCasters.ALL;
+		return this.directives.flag("shadowPlayer", false) ? ShadowCasters.PLAYER : ShadowCasters.NONE;
+	}
+
+	/** The volume the last shadow map covered, or null before the first one. */
+	Frustum shadowFrustum() {
+		return this.shadowFrustum;
+	}
+
+	/** How far from the camera entities are still drawn into the shadow map. */
+	double shadowEntityDistance() {
+		ShadowSettings settings = this.shadowSettings;
+		return settings == null ? 0.0 : settings.distance * settings.entityDistanceMul;
+	}
+
+	private Frustum shadowFrustum;
 
 	/** Diagnostic views beyond the colour targets: 100/101 show shadowtex0/1, 102/103 shadowcolor0/1. */
 	private GpuTextureView debugShadowView(int show) {

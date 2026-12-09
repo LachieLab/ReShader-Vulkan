@@ -21,6 +21,8 @@ public final class ShadowSettings {
 	public final float distance;
 	/** When positive, geometry further than distance times this value from the camera is not drawn. */
 	public final float renderDistanceMul;
+	/** Entities further than distance times this value from the camera cast no shadow. */
+	public final float entityDistanceMul;
 	/** The shadow map only moves in steps of this many blocks, which keeps shadow edges from crawling. */
 	public final float intervalSize;
 	public final float nearPlane;
@@ -36,6 +38,7 @@ public final class ShadowSettings {
 		this.resolution = Math.max(16, Math.min(MAX_RESOLUTION, requested));
 		this.distance = Math.max(1.0f, number(consts, "shadowDistance", 160.0f));
 		this.renderDistanceMul = number(consts, "shadowDistanceRenderMul", -1.0f);
+		this.entityDistanceMul = Math.max(0.0f, number(consts, "entityShadowDistanceMul", 1.0f));
 		this.intervalSize = number(consts, "shadowIntervalSize", 2.0f);
 		this.nearPlane = number(consts, "shadowNearPlane", 0.05f);
 		this.farPlane = number(consts, "shadowFarPlane", 256.0f);

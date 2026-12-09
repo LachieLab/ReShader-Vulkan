@@ -1,7 +1,22 @@
 package dev.reshader.mixin;
 
+import com.llamalad7.mixinextras.injector.wrapoperation.Operation;
+import com.llamalad7.mixinextras.injector.wrapoperation.WrapOperation;
 import dev.reshader.render.ShaderRenderer;
+import dev.reshader.render.ShadowCasters;
 import dev.reshader.render.ShadowScene;
+import it.unimi.dsi.fastutil.ints.IntOpenHashSet;
+import net.minecraft.client.Camera;
+import net.minecraft.client.DeltaTracker;
+import net.minecraft.client.Minecraft;
+import net.minecraft.client.player.LocalPlayer;
+import net.minecraft.client.renderer.culling.Frustum;
+import net.minecraft.client.renderer.entity.EntityRenderDispatcher;
+import net.minecraft.client.renderer.entity.state.EntityRenderState;
+import net.minecraft.world.TickRateManager;
+import net.minecraft.world.entity.Entity;
+import net.minecraft.world.phys.Vec3;
+import org.spongepowered.asm.mixin.Unique;
 import dev.reshader.terrain.TerrainFormat;
 import net.minecraft.client.SectionUpdateTracker;
 import net.minecraft.client.multiplayer.ClientLevel;
@@ -41,7 +56,20 @@ public abstract class LevelExtractorMixin {
 	private SectionUpdateTracker sectionUpdateTracker;
 
 	@Shadow
+	@Final
+	private Minecraft minecraft;
+
+	@Shadow
 	public abstract void allChanged();
+
+	@Shadow
+	private EntityRenderState extractEntity(Entity entity, float partialTickTime) {
+		throw new AssertionError();
+	}
+
+	/** Ids of the entities the camera sees this frame. */
+	@Unique
+	private final IntOpenHashSet reshader$inView = new IntOpenHashSet();
 
 	/** A change of the chunk vertex format invalidates every mesh and the buffers holding them. */
 	@Inject(method = "extract", at = @At("HEAD"))
@@ -80,4 +108,73 @@ public abstract class LevelExtractorMixin {
 			budget--;
 		}
 	}
+	// ------------------------------------------------------------------------------------------
+	// Shadow casters the camera does not see
+	// ------------------------------------------------------------------------------------------
+
+	@Inject(method = "extractVisibleEntities", at = @At("HEAD"))
+	private void reshader$beginShadowCasters(CallbackInfo ci) {
+		this.reshader$inView.clear();
+		ShadowCasters.begin(ShaderRenderer.shadowEntityMode());
+	}
+
+	@WrapOperation(
+		method = "extractVisibleEntities",
+		at = @At(value = "INVOKE", target = "Lnet/minecraft/client/renderer/extract/LevelExtractor;extractEntity(Lnet/minecraft/world/entity/Entity;F)Lnet/minecraft/client/renderer/entity/state/EntityRenderState;")
+	)
+	private EntityRenderState reshader$noteInView(LevelExtractor self, Entity entity, float partialTicks, Operation<EntityRenderState> original) {
+		if (ShadowCasters.mode() == ShadowCasters.ALL) this.reshader$inView.add(entity.getId());
+		return original.call(self, entity, partialTicks);
+	}
+
+	/**
+	 * The game extracts what the camera sees. A shadow map also needs the player in first person and,
+	 * when the pack wants entity shadows, the entities around the view whose shadows can fall into it.
+	 */
+	@Inject(method = "extractVisibleEntities", at = @At("RETURN"))
+	private void reshader$extractShadowCasters(Camera camera, Frustum frustum, DeltaTracker deltaTracker, LevelRenderState output, CallbackInfo ci) {
+		int mode = ShadowCasters.mode();
+		ClientLevel level = this.level;
+		if (mode == ShadowCasters.NONE || level == null) return;
+
+		TickRateManager tickRate = level.tickRateManager();
+		LocalPlayer player = this.minecraft.player;
+		ShadowCasters.setCollecting(true);
+		try {
+			boolean ownShadow = player != null && player == camera.entity() && !player.isSpectator()
+				&& (mode == ShadowCasters.PLAYER || !camera.isDetached());
+			if (ownShadow) {
+				ShadowCasters.add(this.extractEntity(player, deltaTracker.getGameTimeDeltaPartialTick(!tickRate.isEntityFrozen(player))));
+			}
+			if (mode != ShadowCasters.ALL) return;
+
+			Frustum shadowVolume = ShaderRenderer.shadowFrustum();
+			if (shadowVolume == null) return;
+			double reach = ShaderRenderer.shadowEntityDistance();
+			double reachSq = reach * reach;
+			Vec3 cameraPos = camera.position();
+			EntityRenderDispatcher dispatcher = this.levelRenderer.entityRenderDispatcher();
+
+			for (Entity entity : level.entitiesForRendering()) {
+				if (entity instanceof LocalPlayer || this.reshader$inView.contains(entity.getId())) continue;
+				if (entity.distanceToSqr(cameraPos) > reachSq) continue;
+				float partialTicks = deltaTracker.getGameTimeDeltaPartialTick(!tickRate.isEntityFrozen(entity));
+				if (!dispatcher.shouldRender(entity, shadowVolume, cameraPos.x, cameraPos.y, cameraPos.z, partialTicks)) continue;
+				ShadowCasters.add(this.extractEntity(entity, partialTicks));
+			}
+		} finally {
+			ShadowCasters.setCollecting(false);
+			if (ShadowCasters.DEBUG && (this.reshader$debugTick++ % 200) == 0) {
+				StringBuilder sb = new StringBuilder();
+				for (Entity entity : level.entitiesForRendering()) {
+					sb.append(' ').append(entity.getType().toShortString()).append(this.reshader$inView.contains(entity.getId()) ? "(view)" : "")
+						.append('@').append((int) entity.distanceTo(camera.entity()));
+				}
+				dev.reshader.ReShader.LOGGER.info("Shadow casters: mode {}, {} extra, detached {}, entities:{}", mode, ShadowCasters.count(), camera.isDetached(), sb);
+			}
+		}
+	}
+
+	@Unique
+	private int reshader$debugTick;
 }

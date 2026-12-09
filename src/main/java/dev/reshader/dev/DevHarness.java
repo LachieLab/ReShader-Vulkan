@@ -5,6 +5,7 @@ import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents;
 import dev.reshader.render.ShaderRenderer;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.Screenshot;
+import net.minecraft.client.gui.screens.LevelLoadingScreen;
 import net.minecraft.client.gui.screens.LoadingOverlay;
 import net.minecraft.client.gui.screens.TitleScreen;
 import net.minecraft.world.level.GameType;
@@ -73,6 +74,14 @@ public final class DevHarness {
 			return;
 		}
 		ticksInWorld++;
+		// Nothing may pause the world during a run: not a lost focus, not a screen another mod opens.
+		client.options.pauseOnLostFocus = false;
+		if (client.gui.screen() != null && !(client.gui.screen() instanceof LevelLoadingScreen)) {
+			String screen = client.gui.screen().getClass().getName();
+			if (!screen.equals(lastClosed)) ReShader.LOGGER.info("Dev harness closing {}", screen);
+			lastClosed = screen;
+			client.gui.setScreen(null);
+		}
 		if (ticksInWorld < 60) return;
 
 		if (!commandsSent) {
@@ -126,6 +135,7 @@ public final class DevHarness {
 	}
 
 	private static String pendingShot;
+	private static String lastClosed;
 
 	/** Called once the world has been drawn and before the HUD and screens are: captures show the world only. */
 	public static void afterWorld() {
