@@ -52,8 +52,8 @@ public final class SodiumAdapter implements VertexAdapter {
 			sb.append("\trs_ModelViewMatrix = ${frame:rsShadowFromView} * u_ModelViewMatrix;\n");
 			sb.append("\trs_ProjectionMatrix = ${frame:shadowProjection};\n");
 		} else {
-			sb.append("\trs_ModelViewMatrix = u_ModelViewMatrix;\n");
-			sb.append("\trs_ProjectionMatrix = RS_TO_GL_CLIP * u_ProjectionMatrix;\n");
+			sb.append("\trs_ModelViewMatrix = ${frame:rsViewBob} * u_ModelViewMatrix;\n");
+			sb.append("\trs_ProjectionMatrix = RS_TO_GL_CLIP * (u_ProjectionMatrix * ${frame:rsViewBobInverse});\n");
 		}
 		sb.append("\trs_NormalMatrix = mat3(rs_ModelViewMatrix);\n");
 		if (used.contains("rs_ModelViewMatrixInverse")) sb.append("\trs_ModelViewMatrixInverse = inverse(rs_ModelViewMatrix);\n");

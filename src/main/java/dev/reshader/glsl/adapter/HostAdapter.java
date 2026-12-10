@@ -44,6 +44,11 @@ public final class HostAdapter implements VertexAdapter {
 		public String defaultNormal = "vec3(0.0, 1.0, 0.0)";
 		/** Draw from the shadow light's point of view instead of the camera's. */
 		public boolean shadow;
+		/**
+		 * The projection is the level's, which has the game's view bobbing in it. Not so for what is held in
+		 * the hands: that has a projection of its own, and bobs in its model view already.
+		 */
+		public boolean viewBob = true;
 		/** The vertex element the texture coordinates come from. */
 		public String texCoord = "UV0";
 		/**
@@ -152,6 +157,10 @@ public final class HostAdapter implements VertexAdapter {
 			// The game's matrices lead to the camera's view space; from there it is one step to the light's.
 			sb.append("\trs_ModelViewMatrix = ${frame:rsShadowFromView} * ModelViewMat;\n");
 			sb.append("\trs_ProjectionMatrix = ${frame:shadowProjection};\n");
+		} else if (this.c.viewBob) {
+			// Together the same as the game's two; apart, the way packs expect them, see FrameUniforms.
+			sb.append("\trs_ModelViewMatrix = ${frame:rsViewBob} * ModelViewMat;\n");
+			sb.append("\trs_ProjectionMatrix = RS_TO_GL_CLIP * (ProjMat * ${frame:rsViewBobInverse});\n");
 		} else {
 			sb.append("\trs_ModelViewMatrix = ModelViewMat;\n");
 			sb.append("\trs_ProjectionMatrix = RS_TO_GL_CLIP * ProjMat;\n");

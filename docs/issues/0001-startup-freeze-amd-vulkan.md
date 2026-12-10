@@ -2,13 +2,12 @@
 
 Report: <https://github.com/LachieLab/ReShader-Vulkan/issues/1>, against 0.1.0-alpha.1.
 
-**State: open; the hard freeze has turned into a flickering screen, and the cause is not known.**
-With 0.1.0-alpha.5 the reporter's game no longer freezes: it starts in exclusive fullscreen, the
-screen flashes black and red, and the main menu never shows. The log of that session is complete
-and has nothing wrong in it, and the same set-up reaches the title screen here. What the game
-shows and what the screen shows have come apart, and nothing recorded so far says where.
-0.1.0-alpha.6 writes down what the game believes it is showing, and has a switch that asks the
-driver to keep out of fullscreen. What to try and send is at the [end](#what-is-still-needed).
+**State: the reporter's game starts; what was wrong is known only by what cured it.** After the
+[fourth round](#fourth-round-a-flashing-screen-instead-of-a-freeze) the reporter got the game to
+launch by **resetting the shader cache in AMD's Adrenalin software**. Nothing in ReShader was
+changed for that, so the flashing screen came from the driver's stored shaders, not from what
+the game or ReShader sent that day. Whether the earlier freeze had the same cause is not known.
+See [the outcome](#outcome-the-drivers-shader-cache).
 
 - [First round](#findings): from the text of the report alone. 0.1.0-alpha.2 (in the repository
   only; never published as a release).
@@ -18,6 +17,7 @@ driver to keep out of fullscreen. What to try and send is at the [end](#what-is-
   reporter's machine. 0.1.0-alpha.5.
 - [Fourth round](#fourth-round-a-flashing-screen-instead-of-a-freeze): with the log of a session on
   alpha.5 that flashes black and red. 0.1.0-alpha.6.
+- [Outcome](#outcome-the-drivers-shader-cache): the reporter's own cure.
 
 ## The report in short
 
@@ -437,9 +437,35 @@ Nothing in this version is known to stop the flashing. It does two things:
   that flashes, this line says whether the game is past the loading screen and sending frames.
 - The freeze report carries the same counters.
 
+## Outcome: the driver's shader cache
+
+After round four the reporter wrote that the game launches **after the shader cache was reset
+through AMD's Adrenalin software** (in its graphics settings, "Reset Shader Cache"). How far
+the game was played after that, and with which pack, was not said.
+
+- The driver keeps compiled shaders on disk between runs, per program. A reset throws them
+  away and they are built again at the next start. That this alone ended the flashing means the
+  stored shaders for the game were stale or damaged: the same game, mods and settings flashed
+  before and start now.
+- It fits what the log of round four showed: a game that runs normally by every record, and a
+  screen that shows something else.
+- It was not asked which ReShader version was installed at the time, and nothing is known
+  about what damaged the cache. The versions tried on that machine before (alpha.1 to alpha.5,
+  and Iris on the same game) all left shaders in the same cache.
+- Whether the freeze of rounds one to three had the same cause is open. The time limit of
+  alpha.5 and the records added since stay in.
+
+For anyone who meets the same thing on an AMD card (a screen that flashes, stays on the red
+loading screen, or freezes at startup, with nothing in the log): reset the driver's shader cache
+first.
+
 ## What is still needed
 
-From the reporter, with 0.1.0-alpha.6, on the small instance (Fabric API, Sodium, ReShader). Each
+Nothing is needed any more to get the game started on the reporter's machine. The list below is
+what was asked for before the shader cache turned out to be the cure; it is kept for the next
+machine that shows the same and is **not** cured by a reset.
+
+With 0.1.0-alpha.6 or later, on a small instance (Fabric API, Sodium, ReShader). Each
 step is one start of the game; leave it running for a minute, then close it and keep
 `logs/latest.log` of that start.
 

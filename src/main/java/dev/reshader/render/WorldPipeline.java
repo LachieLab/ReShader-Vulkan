@@ -1307,6 +1307,7 @@ public final class WorldPipeline implements AutoCloseable {
 		config.albedoSampler = layout.contains(albedo) ? albedo : "rs_white";
 		config.lightmapSampler = layout.contains(lightmap) ? lightmap : "rs_white";
 		config.renderStage = renderStage;
+		config.viewBob = renderStage != ProgramMapping.STAGE_HAND_SOLID && renderStage != ProgramMapping.STAGE_HAND_TRANSLUCENT;
 
 		// The game's item shader never moves its texture by TextureMat, and its entity shader only when told to.
 		// Where the same draw lays the enchantment glint over them, TextureMat moves that instead, and a pack's
@@ -1854,7 +1855,7 @@ public final class WorldPipeline implements AutoCloseable {
 		boolean translucent = this.directives.flag("shadowTranslucent", true);
 		boolean entities = this.shadowEntityMode() != ShadowCasters.NONE;
 		if (terrain) {
-			scene.reshader$prepareShadowTerrain(frustum, culler, this.uniforms.modelView);
+			scene.reshader$prepareShadowTerrain(frustum, culler, this.uniforms.viewRotation);
 			this.shadowSectionCount = scene.reshader$shadowSectionCount();
 		} else {
 			this.shadowSectionCount = 0;

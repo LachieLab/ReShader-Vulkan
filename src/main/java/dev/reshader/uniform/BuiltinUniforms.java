@@ -17,6 +17,8 @@ public final class BuiltinUniforms {
 			"shadowProjection", "shadowProjectionInverse", "shadowModelView", "shadowModelViewInverse",
 			// View space of the player camera to shadow view space; used by the shadow pass itself.
 			"rsShadowFromView",
+			// What the game adds to its projection for view bobbing, moved to the model view for packs.
+			"rsViewBob", "rsViewBobInverse",
 		}) {
 			add(n, "mat4");
 		}

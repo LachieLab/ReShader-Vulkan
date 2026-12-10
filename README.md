@@ -6,11 +6,9 @@ ReShader loads Iris/OptiFine-format shader packs and drives them through Mojang'
 RenderPearl rendering API, so it works on the Vulkan backend and alongside Sodium. (Iris has
 run on Vulkan as well since its version 1.12.3; ReShader is an independent implementation.)
 
-Status: **alpha**. It runs the packs listed below and the modpack it was built for, but it has
-only been run on a software Vulkan driver and one NVIDIA card so far. A startup problem on an
-AMD card is [open](docs/issues/0001-startup-freeze-amd-vulkan.md): the game froze while its window surface was
-rebuilt, and since 0.1.0-alpha.5 flashes black and red in exclusive fullscreen instead. The cause is not known;
-0.1.0-alpha.6 records what the game is showing when that happens.
+Status: **alpha**. It runs the packs listed below and the modpack it was built for. It has been run
+on a software Vulkan driver and one NVIDIA card, and started on one AMD card. A [startup problem on that AMD card](docs/issues/0001-startup-freeze-amd-vulkan.md)
+(a freeze, later a flashing screen) went away when the driver's shader cache was reset in AMD's software.
 
 **[Download](https://github.com/LachieLab/ReShader-Vulkan/releases)** ·
 **[Step-by-step install guide](docs/INSTALL.md)** ·

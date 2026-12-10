@@ -26,7 +26,9 @@ import net.minecraft.world.level.material.FogType;
 import net.minecraft.world.phys.BlockHitResult;
 import net.minecraft.world.phys.HitResult;
 import net.minecraft.world.phys.Vec3;
+import org.joml.Matrix4d;
 import org.joml.Matrix4f;
+import org.joml.Matrix4fc;
 import org.joml.Vector3f;
 import org.joml.Vector4f;
 import org.lwjgl.system.MemoryUtil;
@@ -49,8 +51,14 @@ public final class FrameUniforms implements AutoCloseable {
 	private final ByteBuffer data = MemoryUtil.memCalloc(BLOCK.byteSize());
 	private final GpuBuffer buffer;
 
+	/** The camera's view with the game's view bobbing in it: what packs know as gbufferModelView. */
 	public final Matrix4f modelView = new Matrix4f();
+	/** The camera's plain projection, in OpenGL's clip space: gbufferProjection. */
 	public final Matrix4f projection = new Matrix4f();
+	/** The camera's rotation alone, which is the view the game's own matrices lead to. */
+	public final Matrix4f viewRotation = new Matrix4f();
+	/** View bobbing, hurt tilt and nausea: what the game adds to its projection, see {@link #update}. */
+	private final Matrix4f bob = new Matrix4f();
 	private final Matrix4f previousModelView = new Matrix4f();
 	private final Matrix4f previousProjection = new Matrix4f();
 	private Vec3 previousCamera;
@@ -134,6 +142,34 @@ public final class FrameUniforms implements AutoCloseable {
 		return target + (current - target) * decay;
 	}
 
+	/**
+	 * What the game multiplied its plain projection by to get the one it draws the level with.
+	 *
+	 * @param plain the camera's projection
+	 * @param drawn the same with view bobbing, hurt tilt and nausea applied
+	 * @param out receives the difference, the identity when there is none (or none that can be told)
+	 * @return whether there is a difference
+	 */
+	static boolean viewBob(Matrix4fc plain, Matrix4fc drawn, Matrix4f out) {
+		// In double precision: the inverse of a projection with a near plane of a few centimetres is not kind to floats.
+		Matrix4d difference = new Matrix4d(plain).invert().mul(new Matrix4d(drawn));
+		double[] m = difference.get(new double[16]);
+		boolean finite = true, identity = true;
+		for (int i = 0; i < 16; i++) {
+			finite &= Double.isFinite(m[i]);
+			identity &= Math.abs(m[i] - (i % 5 == 0 ? 1.0 : 0.0)) < 1.0e-7;
+		}
+		// Bobbing, tilt and warp never touch the last row; something else in the projection is left where it is.
+		boolean affine = Math.abs(m[3]) < 1.0e-6 && Math.abs(m[7]) < 1.0e-6 && Math.abs(m[11]) < 1.0e-6 && Math.abs(m[15] - 1.0) < 1.0e-6;
+		if (!finite || identity || !affine) {
+			out.identity();
+			return false;
+		}
+		difference.m03(0.0).m13(0.0).m23(0.0).m33(1.0);
+		out.set(difference);
+		return true;
+	}
+
 	public void update(GameRenderer gameRenderer, Matrix4f gameProjection, int width, int height) {
 		Minecraft mc = Minecraft.getInstance();
 		LevelRenderState levelState = gameRenderer.gameRenderState().levelRenderState;
@@ -155,8 +191,13 @@ public final class FrameUniforms implements AutoCloseable {
 			this.previousModelView.set(this.modelView);
 			this.previousProjection.set(this.projection);
 		}
-		this.modelView.set(camera.viewRotationMatrix);
-		TO_GL_CLIP.mul(gameProjection, this.projection);
+		// The game puts the sway of walking, the tilt of being hurt and the warp of nausea into its projection
+		// matrix. Packs take the projection for a plain perspective one (many read single elements of it to save
+		// work), so here as in the pack format that part belongs to the model view, and the projection stays clean.
+		this.viewRotation.set(camera.viewRotationMatrix);
+		boolean bobbing = viewBob(camera.projectionMatrix, gameProjection, this.bob);
+		this.bob.mul(this.viewRotation, this.modelView);
+		TO_GL_CLIP.mul(bobbing ? camera.projectionMatrix : gameProjection, this.projection);
 		if (!this.hasPrevious) {
 			this.previousModelView.set(this.modelView);
 			this.previousProjection.set(this.projection);
@@ -169,6 +210,8 @@ public final class FrameUniforms implements AutoCloseable {
 		this.put("gbufferProjection", this.projection);
 		this.put("gbufferProjectionInverse", this.projection.invert(tmp));
 		this.put("gbufferPreviousProjection", this.previousProjection);
+		this.put("rsViewBob", this.bob);
+		this.put("rsViewBobInverse", this.bob.invert(tmp));
 
 		// Camera -------------------------------------------------------------------------------
 		Vec3 pos = camera.pos;
@@ -400,7 +443,8 @@ public final class FrameUniforms implements AutoCloseable {
 		this.put("shadowModelViewInverse", this.shadowModelView.invert(tmp));
 		this.put("shadowProjection", this.shadowProjection);
 		this.put("shadowProjectionInverse", this.shadowProjection.invert(tmp));
-		this.put("rsShadowFromView", this.shadowModelView.mul(this.modelView.invert(tmp), new Matrix4f()));
+		// From the view space the game's own matrices lead to, which has no view bobbing in it.
+		this.put("rsShadowFromView", this.shadowModelView.mul(this.viewRotation.invert(tmp), new Matrix4f()));
 	}
 
 	@Override

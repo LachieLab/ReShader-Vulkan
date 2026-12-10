@@ -130,6 +130,15 @@ public final class DevHarness {
 		}
 
 		String view = views[index].trim();
+		// A player that walks: the view bobs, which a standing one never shows.
+		if (walking) client.options.keyUp.setDown(true);
+		if (view.startsWith("walk:")) {
+			if (phase == 0) {
+				walking = view.endsWith("on");
+				if (!walking) client.options.keyUp.setDown(false);
+			}
+			return;
+		}
 		if (view.startsWith("gui:")) {
 			// A screen to look at: "gui:packs", "gui:options[:<page>]", "gui:video" or "gui:sodium[:<GUI scale>]".
 			if (phase == 0) {
@@ -187,6 +196,7 @@ public final class DevHarness {
 	}
 
 	private static String pendingShot;
+	private static boolean walking;
 	private static String lastClosed;
 	private static boolean guiView;
 

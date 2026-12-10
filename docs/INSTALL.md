@@ -84,6 +84,9 @@ Vulkan (step 4). ReShader has been run with the
 - **The window froze while changing size, going fullscreen or right at startup:** ReShader gives
   the game's wait for the graphics driver at that point a time limit. `boundedSurfaceWait=false`
   in `config/reshader.properties` switches that off, to compare.
+- **AMD card, and the screen flashes, stays on the red loading screen or freezes at startup:**
+  reset the driver's shader cache in AMD's Adrenalin software (graphics settings, "Reset Shader
+  Cache") and start again. This is what cured it on the one machine that had it.
 - **The screen flashes, stays black or keeps an old picture while the game seems to run:** let it
   run for a minute, close it and attach `logs/latest.log`; its `Display check` lines say what the
   game was showing. Starting windowed instead of fullscreen is worth a try, and so is
