@@ -6,7 +6,24 @@ ReShader loads Iris/OptiFine-format shader packs and drives them through Mojang'
 RenderPearl rendering API, so it works on the Vulkan backend (where Iris cannot run)
 and alongside Sodium.
 
-Status: early development.
+Status: **alpha**. It runs the packs listed below and the modpack it was built for, but it has
+only been tested on a software Vulkan driver so far; frame rates on real hardware are not
+measured yet.
+
+**[Download](https://github.com/LachieLab/ReShader-Vulkan/releases)** ·
+**[Step-by-step install guide](docs/INSTALL.md)** ·
+**[Report a problem](https://github.com/LachieLab/ReShader-Vulkan/issues)**
+
+## Installing, in short
+
+1. Minecraft 26.3 with Fabric Loader and Fabric API; no Iris.
+2. Put the ReShader jar into `mods`.
+3. Set *Options → Video Settings → Graphics API* to *Prefer Vulkan (Experimental)* and restart.
+4. Press `O` in a world to choose a shader pack. The bundled pack, Pumice, is selected to
+   begin with.
+
+The [install guide](docs/INSTALL.md) has every step, the keys, and what to do when something
+is wrong.
 
 This project is not affiliated with Iris, Sodium, OptiFine or Complementary.
 
