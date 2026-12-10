@@ -1,0 +1,5 @@
+blank_issues_enabled: true
+contact_links:
+  - name: Install guide
+    url: https://github.com/LachieLab/ReShader-Vulkan/blob/main/docs/INSTALL.md
+    about: Step-by-step installation, keys, and what to do when something is wrong

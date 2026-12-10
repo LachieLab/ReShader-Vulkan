@@ -1,0 +1,30 @@
+name: Shader pack report
+description: Tell us how well a shader pack runs
+body:
+  - type: input
+    id: pack
+    attributes:
+      label: Shader pack and its version
+    validations:
+      required: true
+  - type: dropdown
+    id: result
+    attributes:
+      label: How does it run?
+      options:
+        - Looks right
+        - Works with small faults
+        - Loads, but looks wrong
+        - Does not load
+    validations:
+      required: true
+  - type: input
+    id: setup
+    attributes:
+      label: ReShader version, GPU and driver, with or without Sodium
+    validations:
+      required: true
+  - type: textarea
+    id: notes
+    attributes:
+      label: Notes, screenshots, frame rate

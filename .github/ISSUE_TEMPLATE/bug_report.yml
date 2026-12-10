@@ -1,0 +1,44 @@
+name: Something does not work
+description: A crash, a shader pack that does not load, or something that is drawn wrongly
+labels: [bug]
+body:
+  - type: textarea
+    id: what
+    attributes:
+      label: What happens, and what did you expect?
+      description: A screenshot helps a lot when something is drawn wrongly.
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: ReShader and Minecraft version
+      placeholder: ReShader 0.1.0-alpha.1, Minecraft 26.3
+    validations:
+      required: true
+  - type: input
+    id: pack
+    attributes:
+      label: Shader pack and its version
+      placeholder: Complementary Reimagined r5.10, default settings
+    validations:
+      required: true
+  - type: input
+    id: gpu
+    attributes:
+      label: GPU, driver and operating system
+      placeholder: Radeon RX 6600, Mesa 25.2, Fedora 43
+    validations:
+      required: true
+  - type: textarea
+    id: mods
+    attributes:
+      label: Other mods installed
+      description: Sodium or not, and anything else in the mods folder. The name of a modpack will do.
+  - type: textarea
+    id: log
+    attributes:
+      label: Log
+      description: Attach logs/latest.log (drag the file in here). For a shader pack that does not compile, the files in logs/reshader help as well.
+    validations:
+      required: true
