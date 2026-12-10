@@ -9,6 +9,11 @@ changed for that, so the flashing screen came from the driver's stored shaders, 
 the game or ReShader sent that day. Whether the earlier freeze had the same cause is not known.
 See [the outcome](#outcome-the-drivers-shader-cache).
 
+**The problem came with the switch to Vulkan, not with ReShader.** It was made clear after the
+issue was closed that the problem was met once the game's rendering API was changed to Vulkan,
+whether or not the mod was installed. See
+[with or without ReShader](#with-or-without-reshader). The issue is closed.
+
 - [First round](#findings): from the text of the report alone. 0.1.0-alpha.2 (in the repository
   only; never published as a release).
 - [Second round](#second-round-with-the-reporters-files): with the reporter's log and profile.
@@ -230,7 +235,8 @@ candidate came with it.
     `signalSemaphore` and `execute`, through which the frame's copy to the window goes). A
     session with Iris is not the unchanged game there. Whether the same instance freezes with
     *neither* Iris nor ReShader has still not been reported, and it is the one test that says
-    whether ReShader has any part in this.
+    whether ReShader has any part in this. (Answered after the issue was closed: see
+    [with or without ReShader](#with-or-without-reshader).)
 
 16. **Not reproduced here, again.** On the software driver, under the validation layers, the
     swapchain was rebuilt over and over by resizing, hiding and showing the window: with ReShader
@@ -390,7 +396,8 @@ renders the main menu. The game doesn't crash, it just keeps flashing."
     from the build machine, so only their titles and summaries are known. They are for 26.2
     snapshots, not 26.3.
 31. **Still never reported from that machine:** the same instance without ReShader, with
-    `safeMode=true`, with shaders off, or windowed.
+    `safeMode=true`, with shaders off, or windowed. (The first of these was answered after the
+    issue was closed: see [with or without ReShader](#with-or-without-reshader).)
 
 ### Causes
 
@@ -459,6 +466,24 @@ For anyone who meets the same thing on an AMD card (a screen that flashes, stays
 loading screen, or freezes at startup, with nothing in the log): reset the driver's shader cache
 first.
 
+### With or without ReShader
+
+Made clear after the issue was closed: **the problem was met after the game's rendering API was
+changed to Vulkan, whether or not the mod was installed.**
+
+- This is the test that had been open since round one (the cause listed third there, and
+  findings 15 and 31). On that machine the problem does not depend on ReShader.
+- It agrees with what the rounds found: no ReShader frame in the stuck call and shaders off
+  (findings 12 and 14), nothing of ReShader's between the game and the screen (finding 29), and
+  a cure that changed nothing in ReShader.
+- It was not said which of the two pictures this was about (the freeze of rounds one to three or
+  the flashing of round four), nor with which other mods. The profile started on Vulkan with
+  Iris 1.12.3 in the first report; finding 15 gives a reason why a session with Iris is not the
+  unchanged game there.
+- What ReShader got out of the report stays in: the freeze report, safe mode and the startup
+  lines, the invalid calls of finding 10 put right, the time limit of alpha.5 and the display
+  check of alpha.6.
+
 ## What is still needed
 
 Nothing is needed any more to get the game started on the reporter's machine. The list below is
@@ -472,8 +497,8 @@ step is one start of the game; leave it running for a minute, then close it and 
 1. **As it is** (fullscreen). Does it still flash? Send the log either way: the two
    `Display check` lines are what this round could not see.
 2. **Without ReShader** (take the jar out, nothing else changed). Does the plain game with
-   Fabric API and Sodium flash too? This is the test that says whether ReShader is involved, and
-   it has been open since round one.
+   Fabric API and Sodium flash too? This is the test that says whether ReShader is involved. On
+   the reporter's machine the answer was yes: the problem showed without the mod as well.
 3. **Windowed.** With ReShader back in, turn fullscreen off (in the launcher's settings for the
    instance if it forces fullscreen, otherwise `fullscreen:false` in `options.txt`). Does the
    title screen show? Then press F11.
