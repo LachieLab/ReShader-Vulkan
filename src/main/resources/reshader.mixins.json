@@ -23,7 +23,9 @@
 		"PreparedFrameMixin",
 		"RenderPipelineInvoker",
 		"SectionCompilerMixin",
-		"SectionRenderDispatcherMixin"
+		"SectionRenderDispatcherMixin",
+		"VulkanFeatureSetsMixin",
+		"VulkanRenderPassMixin"
 	],
 	"injectors": {
 		"defaultRequire": 1

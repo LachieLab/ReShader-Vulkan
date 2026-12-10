@@ -62,10 +62,14 @@ public final class RenderTargets implements AutoCloseable {
 		return this.settings.format[index];
 	}
 
-	/** How many mip levels a target has: all of them where a program asks for mip levels, otherwise one. */
+	/**
+	 * How many mip levels a target has: one, or where a program asks for mip levels, as many as halve both sides.
+	 * The levels below that, where the shorter side stays at one texel, are left out: the game sizes a level by
+	 * shifting alone, which makes them zero texels high, and a pass that draws to nothing is not valid.
+	 */
 	public int levels(int index) {
 		if (!this.settings.mipmap[index] || TargetSettings.isInteger(this.settings.format[index])) return 1;
-		return 32 - Integer.numberOfLeadingZeros(Math.max(this.width(index), this.height(index)));
+		return 32 - Integer.numberOfLeadingZeros(Math.max(1, Math.min(this.width(index), this.height(index))));
 	}
 
 	private GpuTextureView view(int side, int index) {

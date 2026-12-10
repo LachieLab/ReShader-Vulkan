@@ -303,7 +303,7 @@ public final class ShaderRenderer {
 			return variant.pipeline;
 		} catch (RuntimeException e) {
 			fail("could not prepare pipeline " + info.source.getLocation(), e);
-			return context.pipeline.fallbackPipeline(info.source.getPrimitiveTopology(), context.phase);
+			return context.pipeline.fallbackPipeline(info.source, context.phase);
 		}
 	}
 

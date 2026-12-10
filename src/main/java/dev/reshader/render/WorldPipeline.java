@@ -221,7 +221,7 @@ public final class WorldPipeline implements AutoCloseable {
 		final int[] targets;
 		/** colortex index to attachment slot, or -1. */
 		final int[] slot = new int[TargetSettings.COUNT];
-		final Map<PrimitiveTopology, Variant> nullVariants = new HashMap<>();
+		final Map<Long, Variant> nullVariants = new HashMap<>();
 
 		Layout(TreeSet<Integer> attached, int first) {
 			this.targets = new int[attached.size()];
@@ -241,7 +241,7 @@ public final class WorldPipeline implements AutoCloseable {
 	private final int[] shadowColorTargets;
 	/** shadowcolor index to attachment slot during the shadow pass, or -1. */
 	private final int[] shadowSlot = new int[ShadowSettings.COLOR_COUNT];
-	private final Map<PrimitiveTopology, Variant> shadowNullVariants = new HashMap<>();
+	private final Map<Long, Variant> shadowNullVariants = new HashMap<>();
 	private ShadowTargets shadowTargets;
 	private boolean shadowsRendered;
 
@@ -1005,7 +1005,7 @@ public final class WorldPipeline implements AutoCloseable {
 		boolean shadow = phase == Phase.SHADOW;
 		VariantTask task = new VariantTask(info, phase);
 		if (!shadow && this.hidden(source, phase)) {
-			task.ready = this.nullVariant(source.getPrimitiveTopology(), phase);
+			task.ready = this.nullVariant(source, phase);
 			return task;
 		}
 		try {
@@ -1092,7 +1092,7 @@ public final class WorldPipeline implements AutoCloseable {
 		// Only geometry a shadow program handles ends up in the shadow map.
 		if (task.phase == Phase.SHADOW) {
 			logVariant(source, task.phase, "(not drawn)");
-			task.ready = this.nullVariant(source.getPrimitiveTopology(), task.phase);
+			task.ready = this.nullVariant(source, task.phase);
 			return;
 		}
 		try {
@@ -1103,7 +1103,7 @@ public final class WorldPipeline implements AutoCloseable {
 			this.warnOnce("Could not rebuild pipeline " + source.getLocation() + ": " + e);
 		}
 		this.warnOnce("Pipeline " + source.getLocation() + " cannot be drawn with the active shader pack; its geometry is skipped");
-		task.ready = this.nullVariant(source.getPrimitiveTopology(), task.phase);
+		task.ready = this.nullVariant(source, task.phase);
 	}
 
 	/** Waits for a variant that was started, falling back to the pipeline's own shaders where the pack's do not compile. */
@@ -1145,7 +1145,7 @@ public final class WorldPipeline implements AutoCloseable {
 			return new Variant(compiled, 0L, true);
 		}
 		this.warnOnce("Pipeline " + source.getLocation() + " cannot be drawn with the active shader pack; its geometry is skipped");
-		return this.nullVariant(source.getPrimitiveTopology(), task.phase);
+		return this.nullVariant(source, task.phase);
 	}
 
 	/**
@@ -1464,7 +1464,7 @@ public final class WorldPipeline implements AutoCloseable {
 					// The renderer supports one blend function per pipeline (plus "off" per target).
 					if (blend.isPresent() && shared != null && !shared.equals(blend.get())) blend = Optional.of(shared);
 				}
-				if (TargetSettings.isInteger(format)) blend = Optional.empty();
+				if (!DeviceFeatures.blendable(format)) blend = Optional.empty();
 				if (blend.isPresent() && shared == null) shared = blend.get();
 				states[slot] = new ColorTargetState(blend, format, base.writeMask());
 			}
@@ -1538,7 +1538,9 @@ public final class WorldPipeline implements AutoCloseable {
 		ColorTargetState[] states = new ColorTargetState[targets.length];
 		for (int slot = 0; slot < states.length; slot++) {
 			GpuFormat format = this.settings.format[targets[slot]];
-			states[slot] = slot == 0 && base != null ? new ColorTargetState(base.blendFunction(), format, base.writeMask()) : masked(format);
+			states[slot] = slot == 0 && base != null
+				? new ColorTargetState(DeviceFeatures.blendable(format) ? base.blendFunction() : Optional.empty(), format, base.writeMask())
+				: masked(format);
 		}
 
 		RenderPipeline pipeline = RenderPipelineInvoker.reshader$create(
@@ -1559,14 +1561,21 @@ public final class WorldPipeline implements AutoCloseable {
 	}
 
 	/** A pipeline that matches the geometry targets and draws nothing; the last resort when all else fails. */
-	CompiledRenderPipeline fallbackPipeline(PrimitiveTopology topology, Phase phase) {
-		return this.nullVariant(topology, phase).pipeline;
+	CompiledRenderPipeline fallbackPipeline(RenderPipeline source, Phase phase) {
+		return this.nullVariant(source, phase).pipeline;
 	}
 
-	private Variant nullVariant(PrimitiveTopology topology, Phase phase) {
+	/**
+	 * A pipeline that draws nothing, in place of one the pack has no program for. It takes the same push constants
+	 * as the pipeline it stands in for: whoever draws with that one pushes them, and may only where they are declared.
+	 */
+	private Variant nullVariant(RenderPipeline source, Phase phase) {
 		boolean shadow = phase == Phase.SHADOW;
 		Layout layout = this.layouts[phase.ordinal()];
-		return (shadow ? this.shadowNullVariants : layout.nullVariants).computeIfAbsent(topology, t -> {
+		PrimitiveTopology t = source.getPrimitiveTopology();
+		int pushConstantSize = source.pushConstantSize();
+		long key = (long) pushConstantSize << 8 | t.ordinal();
+		return (shadow ? this.shadowNullVariants : layout.nullVariants).computeIfAbsent(key, k -> {
 			int[] targets = shadow ? this.shadowColorTargets : layout.targets;
 			ColorTargetState[] states = new ColorTargetState[targets.length];
 			for (int slot = 0; slot < states.length; slot++) {
@@ -1583,7 +1592,7 @@ public final class WorldPipeline implements AutoCloseable {
 				false,
 				new VertexFormat[16],
 				t,
-				0,
+				pushConstantSize,
 				0
 			);
 			CompiledRenderPipeline compiled = compile(pipeline, new GeneratedSource(NULL_VERTEX, NULL_FRAGMENT));

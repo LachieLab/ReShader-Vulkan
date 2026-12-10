@@ -11,6 +11,7 @@ import dev.reshader.gui.ShaderPackScreen;
 import dev.reshader.pack.PackSource;
 import dev.reshader.pack.ShaderPack;
 import dev.reshader.pack.StandardDefines;
+import dev.reshader.render.DeviceFeatures;
 import dev.reshader.render.KnownVariants;
 import dev.reshader.render.ShaderRenderer;
 import net.fabricmc.api.ClientModInitializer;
@@ -61,6 +62,7 @@ public final class ReShader implements ClientModInitializer {
 			logGraphics();
 			StallWatchdog.start(config.stallReportSeconds, FabricLoader.getInstance().getGameDir().resolve("logs"), ReShader::describe);
 		});
+		ClientLifecycleEvents.CLIENT_STOPPING.register(client -> StallWatchdog.closing());
 		LOGGER.info("{}", describe());
 		if (SafeMode.ON) {
 			LOGGER.warn("Safe mode is on: ReShader changes nothing in the game and loads no shader pack. Set safeMode=false in config/reshader.properties to use it again.");
@@ -82,6 +84,8 @@ public final class ReShader implements ClientModInitializer {
 		Controls.register();
 		KnownVariants.load(FabricLoader.getInstance().getConfigDir().resolve("reshader-pipelines.txt"));
 		ClientLifecycleEvents.CLIENT_STOPPING.register(client -> KnownVariants.save());
+		// What the pack has made on the graphics device is handed back before the device goes.
+		ClientLifecycleEvents.CLIENT_STOPPING.register(client -> ShaderRenderer.setPack(null));
 		ClientLifecycleEvents.CLIENT_STARTED.register(client -> reloadPack());
 		DevHarness.init();
 	}
@@ -103,8 +107,11 @@ public final class ReShader implements ClientModInitializer {
 		try {
 			DeviceInfo info = RenderSystem.getDevice().getDeviceInfo();
 			LOGGER.info("Graphics: {} on {} ({}), driver {}", info.backendName(), info.name(), info.vendorName(), info.driverInfo());
-			if (!SafeMode.ON && !info.backendName().toLowerCase(Locale.ROOT).contains("vulkan")) {
+			if (SafeMode.ON) return;
+			if (!info.backendName().toLowerCase(Locale.ROOT).contains("vulkan")) {
 				LOGGER.warn("The game is not running on Vulkan. ReShader is made for the Vulkan backend: Options > Video Settings > Graphics API.");
+			} else if (!DeviceFeatures.independentBlend()) {
+				LOGGER.warn("This graphics device does not blend each colour buffer in its own way, which shader packs rely on; they may draw wrongly or not at all.");
 			}
 		} catch (RuntimeException e) {
 			LOGGER.warn("Could not read the graphics device", e);

@@ -31,6 +31,9 @@ public final class StallWatchdog {
 
 	private static volatile long lastBeat;
 	private static volatile boolean started;
+	private static volatile boolean closing;
+	/** Saving and closing a large world takes its time without anything being wrong. */
+	private static final long CLOSING_LIMIT_NANOS = 300_000_000_000L;
 
 	private StallWatchdog() {
 	}
@@ -38,6 +41,12 @@ public final class StallWatchdog {
 	/** Called by the watched thread whenever it gets something done. */
 	public static void beat() {
 		lastBeat = System.nanoTime();
+	}
+
+	/** Called when the game starts to close: from here on it does not tick, and is given far longer. */
+	public static void closing() {
+		closing = true;
+		beat();
 	}
 
 	/**
@@ -71,7 +80,7 @@ public final class StallWatchdog {
 					ReShader.LOGGER.warn("The {} is moving again after standing still for {} seconds", watched.getName(), (beat - reportedBeat) / 1_000_000_000L);
 					reportedBeat = 0L;
 				}
-				if (now - beat < limit || reports >= MAX_REPORTS) continue;
+				if (now - beat < (closing ? Math.max(limit, CLOSING_LIMIT_NANOS) : limit) || reports >= MAX_REPORTS) continue;
 				if (reportedBeat == beat && now - reportedAt < REPEAT_NANOS) continue;
 				reportedBeat = beat;
 				reportedAt = now;

@@ -8,7 +8,7 @@ run on Vulkan as well since its version 1.12.3; ReShader is an independent imple
 
 Status: **alpha**. It runs the packs listed below and the modpack it was built for, but it has
 only been run on a software Vulkan driver and one NVIDIA card so far. A freeze at startup on an
-AMD card is [open](docs/issues/0001-startup-freeze-amd-vulkan.md).
+AMD card is [open](docs/issues/0001-startup-freeze-amd-vulkan.md): it has not been reproduced.
 
 **[Download](https://github.com/LachieLab/ReShader-Vulkan/releases)** ·
 **[Step-by-step install guide](docs/INSTALL.md)** ·
@@ -152,6 +152,10 @@ Sodium is supported (terrain is drawn by Sodium, shaded by the pack).
 
 `-Dreshader.debug.pipelines=true` logs which pack program every pipeline is routed to, which is
 the first thing to look at when another mod's geometry is not shaded as expected.
+
+Start the game with the program argument `--vulkanValidation` (and Vulkan's validation layers
+installed) before a release, and look for `Validation Error` in the log: the software driver
+ReShader is developed on accepts calls that a real one may freeze on.
 
 ## Building
 
