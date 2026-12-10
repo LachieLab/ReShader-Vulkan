@@ -2,12 +2,13 @@
 
 Report: <https://github.com/LachieLab/ReShader-Vulkan/issues/1>, against 0.1.0-alpha.1.
 
-**State: the freeze is located, not yet confirmed fixed.** A freeze report from the reporter's
-machine (0.1.0-alpha.3) shows the game stuck in its own code, in a wait on the graphics driver
-that has no time limit, while it rebuilds the window's swapchain. ReShader is not in that call
-and sends nothing to the graphics card with shaders off. 0.1.0-alpha.5 gives that wait a time
-limit and records what the surface was doing; whether that ends the freeze on the reporter's
-card can only be seen there. What to send is at the [end](#what-is-still-needed).
+**State: open; the hard freeze has turned into a flickering screen, and the cause is not known.**
+With 0.1.0-alpha.5 the reporter's game no longer freezes: it starts in exclusive fullscreen, the
+screen flashes black and red, and the main menu never shows. The log of that session is complete
+and has nothing wrong in it, and the same set-up reaches the title screen here. What the game
+shows and what the screen shows have come apart, and nothing recorded so far says where.
+0.1.0-alpha.6 writes down what the game believes it is showing, and has a switch that asks the
+driver to keep out of fullscreen. What to try and send is at the [end](#what-is-still-needed).
 
 - [First round](#findings): from the text of the report alone. 0.1.0-alpha.2 (in the repository
   only; never published as a release).
@@ -15,6 +16,8 @@ card can only be seen there. What to send is at the [end](#what-is-still-needed)
   0.1.0-alpha.3.
 - [Third round](#third-round-with-the-freeze-report): with the freeze report alpha.3 wrote on the
   reporter's machine. 0.1.0-alpha.5.
+- [Fourth round](#fourth-round-a-flashing-screen-instead-of-a-freeze): with the log of a session on
+  alpha.5 that flashes black and red. 0.1.0-alpha.6.
 
 ## The report in short
 
@@ -327,20 +330,136 @@ card.
   what asked for them (a resize, a mode switch, vsync, and through which code), so a freeze in
   one leaves a line saying which and why.
 
+## Fourth round: a flashing screen instead of a freeze
+
+The reporter ran 0.1.0-alpha.5 and sent `latest.log`: "the game flashes black and red and never
+renders the main menu. The game doesn't crash, it just keeps flashing."
+
+### Findings
+
+22. **A small instance, not the full profile.** 52 mods, which is Fabric API 0.169.0, Sodium
+    0.9.4 and ReShader 0.1.0-alpha.5 with what they bring along. Same card and driver as before
+    (RX 6700 XT, "1.4.315 AMD proprietary driver 26.11.2"), Windows, SDL video driver `windows`.
+    The registration of the Medal recorder's Vulkan layer is still stale (its file is missing);
+    the loader skips it.
+23. **Shaders were on with Pumice, without anyone choosing that.** A new instance has no ReShader
+    settings, and ReShader then selects the only installed pack, which is the bundled one. At the
+    title screen this makes no difference to what is drawn: no pack program is compiled and no
+    buffer is made before a world is entered, and every hook that changes a pass or a pipeline
+    returns what it was given while no world is drawn (read again for this round:
+    `redirectPass`, `swapUnmanaged`, the terrain format, the descriptor hook).
+24. **The game started in exclusive fullscreen.** `Exclusive target 1920x1080@240 (24bit) on
+    monitor 25G3ZM` is logged by the window's constructor only when fullscreen is on at start, and
+    exclusive fullscreen is the game's default kind. The full profile never ran this way: there
+    Cubes Without Borders makes the window borderless. The working Iris log of the second round
+    has no such line.
+25. **The log is complete and normal.** It has the two rebuild requests every start has (the
+    first resize event and the one in `Minecraft.<init>`), then the graphics line, the pack, the
+    sound engine and the twelve texture atlases, and ends there. A start that reaches the title
+    screen here ends on the same line: the game logs nothing more until something is done in the
+    menu. In particular there is **no swapchain rebuild** (alpha.5 logs the first four), no
+    `Couldn't configure surface` or `Couldn't acquire next surface texture` from the game, no
+    line from the time limit of round three, no freeze report, and no crash.
+26. **So the time limit of alpha.5 never ran.** It only acts when a swapchain is replaced, and
+    none was. The freeze of round three needs a rebuild too, so this session did not get to the
+    place where alpha.3 froze. What turned a freeze into a flicker between the two versions is
+    therefore not the time limit itself, and is not known; the two sessions may simply have
+    started differently (windowed or borderless then, exclusive fullscreen now).
+27. **Where red and black come from.** While resources load, the loading screen sets the colour
+    the game clears the frame to (`GuiRenderState.clearColorOverride`, the red of the Mojang
+    screen); every frame without it is cleared to black before the menu is drawn over it. Red is
+    a frame from the loading screen, black is a frame with nothing drawn on it, or an image of the
+    swapchain that was never drawn to.
+28. **The same set-up reaches the title screen here.** Fabric API, Sodium 0.9.4, ReShader
+    alpha.5, no settings (so Pumice is selected the same way), `--fullscreen`, under the
+    validation layers on the software driver with a window manager: the log is line for line the
+    reporter's, the screen goes from red to the title screen in about two seconds, sixteen
+    captures over ten seconds show no alternation, and there is no validation message. (Without a
+    window manager fullscreen never takes hold and the game asks for it again every frame, which
+    rebuilds the swapchain each time; that is an artefact of the bare test display, and the
+    reporter's log does not show it.)
+29. **Nothing of ReShader's runs between the game and the screen.** On the way from the finished
+    frame to the display (acquire, blit, submit, present) alpha.5 adds two things that only read
+    a result code and pass it on unchanged. The rest of what it does on every frame at the title
+    screen was read again and changes nothing there (finding 23); the one device feature it asks
+    for, independent blending, is a core Vulkan 1.0 feature.
+30. **The game's Vulkan renderer has open reports about fullscreen on AMD cards.** A search of
+    Mojang's tracker turns up, among others, MC-307726 ("Minecraft freezes in full screen window
+    with Vulkan API", an RX 9060 XT, unconfirmed), MC-307383 (exclusive fullscreen with Vulkan)
+    and MC-307384 (tearing in fullscreen with Vulkan). The pages themselves could not be opened
+    from the build machine, so only their titles and summaries are known. They are for 26.2
+    snapshots, not 26.3.
+31. **Still never reported from that machine:** the same instance without ReShader, with
+    `safeMode=true`, with shaders off, or windowed.
+
+### Causes
+
+Not established. What the log allows:
+
+- **The game runs and the screen does not show it** (most likely). Nothing in the log is wrong,
+  the game does not crash, and it would crash within five seconds if the graphics card stopped
+  finishing frames (the game's own limit on a frame, and on acquiring an image). A screen that
+  alternates between a frame from the loading screen and black while the game goes on fits a
+  driver that keeps flipping between images of the swapchain without taking new ones, or one
+  that goes in and out of its own fullscreen mode. On Windows a driver takes a window that
+  covers the whole screen over for itself ("exclusive fullscreen") without being asked, and the
+  switch into and out of that mode is a known place for freezes and flicker. That would also fit
+  round three, where the freeze came exactly when the window was made to cover the screen.
+  It does not explain why Iris worked in the full profile.
+- **The loading never finishes**, and the game keeps drawing the loading screen. Possible, since
+  the log looks the same either way, but it does not explain the black.
+- **Something of ReShader's**, in a way that only shows on this card. Nothing was found
+  (findings 23 and 29), but the instance has not been run without it.
+
+### Changed (0.1.0-alpha.6)
+
+Nothing in this version is known to stop the flashing. It does two things:
+
+- **It writes down what the game believes it is showing.** See below.
+- **`driverExclusiveFullscreen=false`** in `config/reshader.properties` (off unless set) makes
+  the game's swapchain with `VK_EXT_full_screen_exclusive` set to "disallowed": the driver is
+  told to leave the screen to the desktop even when the window covers it. The Vulkan instance is
+  then made with `VK_KHR_get_surface_capabilities2`, which that extension builds on. Only
+  Windows drivers have the extension; elsewhere the game logs that it is not supported and
+  nothing changes. **This part has not run anywhere**: the software driver does not have the
+  extension, so what was tested here is that the game starts and plays with the setting on
+  (under validation, no message) and that nothing changes with it off.
+
+### Added to make the next report answerable
+
+- `latest.log` now has a line for the first swapchain (size, present mode, number of images,
+  and the window's state), not only for the rebuilds.
+- Ten and forty seconds after the first frame a **Display check** line says: frames started and
+  shown, frames a second, how often each image of the swapchain was used, the number of
+  rebuilds, every answer to an acquire or a present that was not plain success with its count,
+  the window's size, mode and focus, vsync and the frame limit, and what the game is drawing
+  (the loading screen, with whether loading has finished, or the name of the menu). On a screen
+  that flashes, this line says whether the game is past the loading screen and sending frames.
+- The freeze report carries the same counters.
+
 ## What is still needed
 
-From the reporter, with 0.1.0-alpha.5:
+From the reporter, with 0.1.0-alpha.6, on the small instance (Fabric API, Sodium, ReShader). Each
+step is one start of the game; leave it running for a minute, then close it and keep
+`logs/latest.log` of that start.
 
-1. Start the game. Does it still freeze?
-2. If it does, leave it frozen for half a minute and send `logs/latest.log` **of that frozen
-   session** together with the `logs/reshader-stall-….txt` it names. Both are needed: the log has
-   the lines about the surface, the report has the graphics card's progress.
-3. The same new instance with **only Fabric API and Sodium** (no ReShader, no Iris), on Vulkan:
-   does it start? This is the test that says whether ReShader is involved.
-4. If alpha.5 starts: set `boundedSurfaceWait=false` and start again. If it freezes again, the
-   time limit is what fixed it.
-5. Things worth trying on that machine, none of them tested there: in the full profile, set
-   `useDelayedFullscreen` to `false` in `config/cwb.json`, or start windowed; take Ixeris out;
-   close recording and overlay software (Medal, the Radeon overlay); switch vsync; try another
-   AMD driver version.
-6. Once it reaches the title screen: does entering a world work with shaders on?
+1. **As it is** (fullscreen). Does it still flash? Send the log either way: the two
+   `Display check` lines are what this round could not see.
+2. **Without ReShader** (take the jar out, nothing else changed). Does the plain game with
+   Fabric API and Sodium flash too? This is the test that says whether ReShader is involved, and
+   it has been open since round one.
+3. **Windowed.** With ReShader back in, turn fullscreen off (in the launcher's settings for the
+   instance if it forces fullscreen, otherwise `fullscreen:false` in `options.txt`). Does the
+   title screen show? Then press F11.
+4. **Borderless.** `fullscreen:true` and `exclusiveFullscreen:false` in `options.txt`.
+5. **`driverExclusiveFullscreen=false`** in `config/reshader.properties`, fullscreen as in
+   step 1. The log should then say `Enabling optional FeatureSet [ReShader no driver
+   fullscreen]`.
+6. If the plain game is fine and ReShader is not: `safeMode=true`, and separately
+   `enabled=false`.
+7. Other things worth one try on that machine, none tested there: vsync the other way round;
+   Medal and the Radeon overlay closed (Medal's Vulkan layer is registered but its file is
+   missing: reinstalling or removing Medal clears that); another AMD driver version.
+8. If a start freezes instead: leave it for half a minute and send `latest.log` together with
+   the `logs/reshader-stall-….txt` it names.
+9. Once it reaches the title screen: does entering a world work with shaders on?

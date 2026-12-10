@@ -27,6 +27,11 @@ public final class ReShaderConfig {
 	public boolean safeMode;
 	/** Gives the wait before the window's swapchain is replaced a time limit, see {@link dev.reshader.diag.SurfaceWatch}. */
 	public boolean boundedSurfaceWait = true;
+	/**
+	 * Whether the graphics driver may take the screen over for itself while the game fills it (what Windows
+	 * drivers call exclusive fullscreen). False asks it not to, see {@link dev.reshader.render.DeviceFeatures}.
+	 */
+	public boolean driverExclusiveFullscreen = true;
 
 	public ReShaderConfig(Path file) {
 		this.file = file;
@@ -53,13 +58,15 @@ public final class ReShaderConfig {
 		this.shaderPack = p.getProperty("shaderPack", "").trim();
 		this.safeMode = "true".equalsIgnoreCase(p.getProperty("safeMode", "false").trim());
 		this.boundedSurfaceWait = !"false".equalsIgnoreCase(p.getProperty("boundedSurfaceWait", "true").trim());
+		this.driverExclusiveFullscreen = !"false".equalsIgnoreCase(p.getProperty("driverExclusiveFullscreen", "true").trim());
 		try {
 			this.stallReportSeconds = Math.max(0, Integer.parseInt(p.getProperty("stallReportSeconds", "20").trim()));
 		} catch (NumberFormatException e) {
 			this.stallReportSeconds = 20;
 		}
 		// Settings that came with a newer version are written out, so that they can be found.
-		if (p.getProperty("safeMode") == null || p.getProperty("stallReportSeconds") == null || p.getProperty("boundedSurfaceWait") == null) this.save();
+		if (p.getProperty("safeMode") == null || p.getProperty("stallReportSeconds") == null || p.getProperty("boundedSurfaceWait") == null
+			|| p.getProperty("driverExclusiveFullscreen") == null) this.save();
 		return false;
 	}
 
@@ -112,10 +119,11 @@ public final class ReShaderConfig {
 		p.setProperty("stallReportSeconds", Integer.toString(this.stallReportSeconds));
 		p.setProperty("safeMode", Boolean.toString(this.safeMode));
 		p.setProperty("boundedSurfaceWait", Boolean.toString(this.boundedSurfaceWait));
+		p.setProperty("driverExclusiveFullscreen", Boolean.toString(this.driverExclusiveFullscreen));
 		try {
 			Files.createDirectories(this.file.getParent());
 			try (Writer writer = Files.newBufferedWriter(this.file, StandardCharsets.UTF_8)) {
-				p.store(writer, "ReShader settings. safeMode=true leaves the game untouched at the next start; stallReportSeconds=0 turns freeze reports off; boundedSurfaceWait=false makes the game wait for the graphics driver without a time limit again when the window surface is rebuilt");
+				p.store(writer, "ReShader settings. safeMode=true leaves the game untouched at the next start; stallReportSeconds=0 turns freeze reports off; boundedSurfaceWait=false makes the game wait for the graphics driver without a time limit again when the window surface is rebuilt; driverExclusiveFullscreen=false asks the graphics driver not to take the screen over for itself in fullscreen (experimental, for fullscreen that freezes or flickers)");
 			}
 		} catch (IOException e) {
 			ReShader.LOGGER.warn("Could not write {}", this.file, e);

@@ -7,6 +7,8 @@ import dev.reshader.ReShader;
 import dev.reshader.mixin.VulkanCommandEncoderAccessor;
 import java.nio.LongBuffer;
 import java.util.ArrayDeque;
+import java.util.LinkedHashMap;
+import java.util.Map;
 import net.minecraft.client.Minecraft;
 import org.lwjgl.system.MemoryStack;
 import org.lwjgl.vulkan.VK12;
@@ -34,6 +36,21 @@ public final class SurfaceWatch {
 	private static volatile long presented;
 	private static int rebuilds;
 	private static int requests;
+
+	/** When the display is looked at once more after the first frame, see {@link #frameStarted}. */
+	private static final long[] CHECK_AFTER_NANOS = {10_000_000_000L, 40_000_000_000L};
+	private static long firstFrameAt;
+	private static int checksDone;
+	private static long lastCheckAt;
+	private static long lastCheckPresented;
+	private static volatile long framesStarted;
+	/** How often each image of the swapchain was handed out since it was made. */
+	private static final int[] IMAGE_USE = new int[8];
+	private static volatile int images;
+	private static volatile String swapchain = "none";
+	private static volatile boolean driverFullscreenRuledOut;
+	/** Every answer to an acquire or a present that was not plain success, and how often it came. */
+	private static final Map<String, Integer> UNUSUAL = new LinkedHashMap<>();
 
 	private SurfaceWatch() {
 	}
@@ -72,24 +89,140 @@ public final class SurfaceWatch {
 			? "rebuilding the swapchain: " + oldWidth + "x" + oldHeight + " to " + width + "x" + height + ", " + mode + ", after " + presented + " frames shown"
 			: "making the first swapchain: " + width + "x" + height + ", " + mode;
 		note(what);
+		swapchain = width + "x" + height + " " + mode;
 		// A window being dragged to a new size rebuilds every frame; the first few say enough.
 		if (rebuilding && rebuilds++ < LOGGED_REBUILDS) ReShader.LOGGER.info("Window surface: {}", what);
 	}
 
-	public static void configured() {
-		note("swapchain ready");
+	public static void configured(int imageCount) {
+		note("swapchain ready, " + imageCount + " images");
+		boolean first = images == 0;
+		images = imageCount;
+		synchronized (IMAGE_USE) {
+			java.util.Arrays.fill(IMAGE_USE, 0);
+		}
+		if (first) {
+			ReShader.LOGGER.info("Window surface: first swapchain {}, {} images{}; window {}", swapchain, imageCount,
+				driverFullscreenRuledOut ? ", driver fullscreen ruled out" : "", windowState());
+		}
+	}
+
+	/** A swapchain is being made that tells the driver to leave the screen to the desktop. */
+	public static void noDriverFullscreen() {
+		driverFullscreenRuledOut = true;
+	}
+
+	/** The game got that image of the swapchain to show the frame in. */
+	public static void image(int index) {
+		synchronized (IMAGE_USE) {
+			if (index >= 0) IMAGE_USE[Math.min(index, IMAGE_USE.length - 1)]++;
+		}
+	}
+
+	/**
+	 * The game starts a frame. A while after the first one, what the game believes it is showing goes into
+	 * the log, once or twice: a screen that shows something else while the game runs on (stays black,
+	 * flickers, keeps an old picture) leaves no other trace, and this says which side of the window the
+	 * fault is on.
+	 */
+	public static void frameStarted() {
+		framesStarted++;
+		if (checksDone >= CHECK_AFTER_NANOS.length) return;
+		long now = System.nanoTime();
+		if (firstFrameAt == 0L) {
+			firstFrameAt = now;
+			lastCheckAt = now;
+			return;
+		}
+		if (now - firstFrameAt < CHECK_AFTER_NANOS[checksDone]) return;
+		checksDone++;
+		try {
+			long shown = presented;
+			double seconds = Math.max(0.001, (now - lastCheckAt) / 1.0e9);
+			String rate = String.format(java.util.Locale.ROOT, "%.0f", (shown - lastCheckPresented) / seconds);
+			lastCheckAt = now;
+			lastCheckPresented = shown;
+			ReShader.LOGGER.info("Display check {} s after the first frame: {} a second lately; {}; window {}; {}",
+				(now - firstFrameAt) / 1_000_000_000L, rate, counters(), windowState(), gameState());
+		} catch (RuntimeException | LinkageError e) {
+			ReShader.LOGGER.warn("Display check failed", e);
+		}
+	}
+
+	/** Frames, swapchain images and unusual answers; reads no graphics or window state. */
+	private static String counters() {
+		StringBuilder out = new StringBuilder();
+		out.append(presented).append(" of ").append(framesStarted).append(" frames shown; swapchain ").append(swapchain);
+		synchronized (IMAGE_USE) {
+			out.append(", images used");
+			for (int i = 0; i < Math.min(Math.max(images, 1), IMAGE_USE.length); i++) out.append(i == 0 ? " " : "/").append(IMAGE_USE[i]);
+		}
+		out.append(", rebuilt ").append(rebuilds).append(" times");
+		if (driverFullscreenRuledOut) out.append(", driver fullscreen ruled out");
+		synchronized (UNUSUAL) {
+			if (UNUSUAL.isEmpty()) {
+				out.append("; every acquire and present succeeded");
+			} else {
+				out.append("; other answers:");
+				UNUSUAL.forEach((name, count) -> out.append(' ').append(name).append(" x").append(count));
+			}
+		}
+		return out.toString();
+	}
+
+	private static void unusual(String what) {
+		synchronized (UNUSUAL) {
+			if (UNUSUAL.size() < 16 || UNUSUAL.containsKey(what)) UNUSUAL.merge(what, 1, Integer::sum);
+		}
+	}
+
+	private static String windowState() {
+		try {
+			Minecraft client = Minecraft.getInstance();
+			Window window = client == null ? null : client.getWindow();
+			if (window == null) return "unknown";
+			return window.getWidth() + "x" + window.getHeight()
+				+ (window.isExclusiveFullscreen() ? " exclusive fullscreen" : client.options.fullscreen().get() ? " fullscreen" : " windowed")
+				+ (window.isIconified() ? ", minimised" : "")
+				+ (window.isFocused() ? ", focused" : ", not focused")
+				+ ", vsync " + (client.options.enableVsync().get() ? "on" : "off")
+				+ ", frame limit " + client.options.framerateLimit().get();
+		} catch (RuntimeException e) {
+			return "unknown (" + e + ")";
+		}
+	}
+
+	/** What the game is drawing: the loading screen, a menu, a world. */
+	private static String gameState() {
+		try {
+			Minecraft client = Minecraft.getInstance();
+			Object overlay = client.gui.overlay();
+			Object screen = client.gui.screen();
+			return (overlay != null ? "the game is drawing " + overlay.getClass().getSimpleName() + " (loading " + (client.isGameLoadFinished() ? "finished" : "NOT finished") + ")"
+				: "the game is drawing " + (screen != null ? screen.getClass().getSimpleName() : "no menu"))
+				+ (client.level != null ? ", in a world" : ", no world");
+		} catch (RuntimeException e) {
+			return "game state unknown (" + e + ")";
+		}
 	}
 
 	/** The result of vkAcquireNextImageKHR; only what is not plain success is worth keeping. */
 	public static int acquired(int result) {
-		if (result != 0) note("acquiring an image returned " + name(result));
+		if (result != 0) {
+			note("acquiring an image returned " + name(result));
+			unusual("acquire " + name(result));
+		}
 		return result;
 	}
 
 	/** The result of vkQueuePresentKHR. */
 	public static int presentedWith(int result) {
-		if (result == 0) presented++;
-		else note("presenting returned " + name(result));
+		if (result == 0) {
+			presented++;
+		} else {
+			note("presenting returned " + name(result));
+			unusual("present " + name(result));
+		}
 		return result;
 	}
 
@@ -152,7 +285,12 @@ public final class SurfaceWatch {
 		} catch (RuntimeException e) {
 			out.append("  (window state unavailable: ").append(e).append(")\n");
 		}
-		out.append("  frames shown: ").append(presented).append('\n');
+		out.append("  ").append(counters()).append('\n');
+		try {
+			out.append("  ").append(gameState()).append('\n');
+		} catch (RuntimeException e) {
+			out.append("  (game state unavailable: ").append(e).append(")\n");
+		}
 		long now = System.nanoTime();
 		synchronized (EVENTS) {
 			if (EVENTS.isEmpty()) out.append("  nothing recorded (the game is not on Vulkan, or has not made a surface yet)\n");

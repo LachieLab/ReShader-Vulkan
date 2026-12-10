@@ -84,6 +84,11 @@ Vulkan (step 4). ReShader has been run with the
 - **The window froze while changing size, going fullscreen or right at startup:** ReShader gives
   the game's wait for the graphics driver at that point a time limit. `boundedSurfaceWait=false`
   in `config/reshader.properties` switches that off, to compare.
+- **The screen flashes, stays black or keeps an old picture while the game seems to run:** let it
+  run for a minute, close it and attach `logs/latest.log`; its `Display check` lines say what the
+  game was showing. Starting windowed instead of fullscreen is worth a try, and so is
+  `driverExclusiveFullscreen=false` in `config/reshader.properties` (Windows only, experimental),
+  which asks the graphics driver not to take the screen over for itself in fullscreen.
 - **To find out whether ReShader is involved at all:** set `safeMode=true` in
   `config/reshader.properties` and start the game. ReShader then changes nothing and loads no
   pack. Set it back to `false` afterwards.

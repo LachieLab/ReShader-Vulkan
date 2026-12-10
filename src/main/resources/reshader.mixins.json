@@ -28,6 +28,7 @@
 		"VulkanCommandEncoderAccessor",
 		"VulkanFeatureSetsMixin",
 		"VulkanGpuSurfaceMixin",
+		"VulkanInstanceMixin",
 		"VulkanRenderPassMixin"
 	],
 	"injectors": {

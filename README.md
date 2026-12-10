@@ -7,9 +7,10 @@ RenderPearl rendering API, so it works on the Vulkan backend and alongside Sodiu
 run on Vulkan as well since its version 1.12.3; ReShader is an independent implementation.)
 
 Status: **alpha**. It runs the packs listed below and the modpack it was built for, but it has
-only been run on a software Vulkan driver and one NVIDIA card so far. A freeze at startup on an
-AMD card is [open](docs/issues/0001-startup-freeze-amd-vulkan.md): it is located in the game's
-wait for the driver while the window surface is rebuilt, and 0.1.0-alpha.5 puts a time limit on that wait.
+only been run on a software Vulkan driver and one NVIDIA card so far. A startup problem on an
+AMD card is [open](docs/issues/0001-startup-freeze-amd-vulkan.md): the game froze while its window surface was
+rebuilt, and since 0.1.0-alpha.5 flashes black and red in exclusive fullscreen instead. The cause is not known;
+0.1.0-alpha.6 records what the game is showing when that happens.
 
 **[Download](https://github.com/LachieLab/ReShader-Vulkan/releases)** ·
 **[Step-by-step install guide](docs/INSTALL.md)** ·

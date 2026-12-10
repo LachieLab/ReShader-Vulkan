@@ -8,15 +8,22 @@ import com.mojang.renderpearl.backend.vulkan.VulkanDevice;
 import com.mojang.renderpearl.backend.vulkan.VulkanGpuSurface;
 import com.mojang.renderpearl.backend.vulkan.VulkanQueue;
 import dev.reshader.diag.SurfaceWatch;
+import dev.reshader.render.DeviceFeatures;
+import it.unimi.dsi.fastutil.longs.LongList;
+import org.lwjgl.system.MemoryStack;
+import org.lwjgl.vulkan.EXTFullScreenExclusive;
 import org.lwjgl.vulkan.VK12;
 import org.lwjgl.vulkan.VkAllocationCallbacks;
 import org.lwjgl.vulkan.VkDevice;
+import org.lwjgl.vulkan.VkSurfaceFullScreenExclusiveInfoEXT;
+import org.lwjgl.vulkan.VkSwapchainCreateInfoKHR;
 import org.spongepowered.asm.mixin.Final;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.Shadow;
 import org.spongepowered.asm.mixin.Unique;
 import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
+import org.spongepowered.asm.mixin.injection.ModifyArg;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 
 /**
@@ -38,6 +45,13 @@ public class VulkanGpuSurfaceMixin {
 	@Shadow
 	private int swapchainHeight;
 
+	@Shadow
+	@Final
+	private LongList swapchainImages;
+
+	@Shadow
+	private int currentImageIndex;
+
 	/** Set while the game replaces a swapchain, as opposed to closing the surface for good. */
 	@Unique
 	private boolean reshader$rebuilding;
@@ -54,7 +68,34 @@ public class VulkanGpuSurfaceMixin {
 
 	@Inject(method = "configure", at = @At("RETURN"))
 	private void reshader$configured(GpuSurface.Configuration config, CallbackInfo ci) {
-		SurfaceWatch.configured();
+		SurfaceWatch.configured(this.swapchainImages.size());
+	}
+
+	/** With {@code driverExclusiveFullscreen=false}: the new swapchain says that the driver is to leave the screen to the desktop. */
+	@ModifyArg(
+		method = "configure",
+		at = @At(
+			value = "INVOKE",
+			target = "Lorg/lwjgl/vulkan/KHRSwapchain;vkCreateSwapchainKHR(Lorg/lwjgl/vulkan/VkDevice;Lorg/lwjgl/vulkan/VkSwapchainCreateInfoKHR;Lorg/lwjgl/vulkan/VkAllocationCallbacks;Ljava/nio/LongBuffer;)I"
+		),
+		index = 1
+	)
+	private VkSwapchainCreateInfoKHR reshader$noDriverFullscreen(VkSwapchainCreateInfoKHR info) {
+		if (DeviceFeatures.noExclusiveFullscreen()) {
+			// On the game's own stack frame, which outlives the call this goes into.
+			VkSurfaceFullScreenExclusiveInfoEXT exclusive = VkSurfaceFullScreenExclusiveInfoEXT.calloc(MemoryStack.stackGet())
+				.sType$Default()
+				.fullScreenExclusive(EXTFullScreenExclusive.VK_FULL_SCREEN_EXCLUSIVE_DISALLOWED_EXT);
+			exclusive.pNext(info.pNext());
+			info.pNext(exclusive.address());
+			SurfaceWatch.noDriverFullscreen();
+		}
+		return info;
+	}
+
+	@Inject(method = "acquireNextTexture", at = @At("RETURN"))
+	private void reshader$imageAcquired(CallbackInfo ci) {
+		SurfaceWatch.image(this.currentImageIndex);
 	}
 
 	@WrapOperation(
