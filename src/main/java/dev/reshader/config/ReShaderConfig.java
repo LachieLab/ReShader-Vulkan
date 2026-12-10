@@ -21,6 +21,11 @@ public final class ReShaderConfig {
 	public boolean enabled = true;
 	/** File or folder name inside the shaderpacks directory; empty for none. */
 	public String shaderPack = "";
+	/**
+	 * File name under which ReShader last put its own pack into the shaderpacks directory; empty when it
+	 * has kept no record yet. Kept by ReShader, see {@link dev.reshader.pack.BundledPack}.
+	 */
+	public String bundledPack = "";
 	/** Seconds the render thread may stand still before its whereabouts are written down; 0 for never. */
 	public int stallReportSeconds = 20;
 	/** Leaves the game untouched at the next start, see {@link dev.reshader.compat.SafeMode}. */
@@ -56,6 +61,7 @@ public final class ReShaderConfig {
 		}
 		this.enabled = !"false".equalsIgnoreCase(p.getProperty("enabled", "true").trim());
 		this.shaderPack = p.getProperty("shaderPack", "").trim();
+		this.bundledPack = p.getProperty("bundledPack", "").trim();
 		this.safeMode = "true".equalsIgnoreCase(p.getProperty("safeMode", "false").trim());
 		this.boundedSurfaceWait = !"false".equalsIgnoreCase(p.getProperty("boundedSurfaceWait", "true").trim());
 		this.driverExclusiveFullscreen = !"false".equalsIgnoreCase(p.getProperty("driverExclusiveFullscreen", "true").trim());
@@ -116,6 +122,7 @@ public final class ReShaderConfig {
 		Properties p = new Properties();
 		p.setProperty("enabled", Boolean.toString(this.enabled));
 		p.setProperty("shaderPack", this.shaderPack);
+		p.setProperty("bundledPack", this.bundledPack);
 		p.setProperty("stallReportSeconds", Integer.toString(this.stallReportSeconds));
 		p.setProperty("safeMode", Boolean.toString(this.safeMode));
 		p.setProperty("boundedSurfaceWait", Boolean.toString(this.boundedSurfaceWait));
@@ -123,7 +130,7 @@ public final class ReShaderConfig {
 		try {
 			Files.createDirectories(this.file.getParent());
 			try (Writer writer = Files.newBufferedWriter(this.file, StandardCharsets.UTF_8)) {
-				p.store(writer, "ReShader settings. safeMode=true leaves the game untouched at the next start; stallReportSeconds=0 turns freeze reports off; boundedSurfaceWait=false makes the game wait for the graphics driver without a time limit again when the window surface is rebuilt; driverExclusiveFullscreen=false asks the graphics driver not to take the screen over for itself in fullscreen (experimental, for fullscreen that freezes or flickers)");
+				p.store(writer, "ReShader settings. safeMode=true leaves the game untouched at the next start; stallReportSeconds=0 turns freeze reports off; boundedSurfaceWait=false makes the game wait for the graphics driver without a time limit again when the window surface is rebuilt; driverExclusiveFullscreen=false asks the graphics driver not to take the screen over for itself in fullscreen (experimental, for fullscreen that freezes or flickers); bundledPack is the file ReShader last installed its own shader pack as, and is kept by ReShader");
 			}
 		} catch (IOException e) {
 			ReShader.LOGGER.warn("Could not write {}", this.file, e);

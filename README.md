@@ -44,11 +44,13 @@ Controls. Packs can also be dropped onto the shader pack screen to install them.
 ## Pumice, the bundled pack
 
 ReShader comes with its own light shader pack, Pumice (`shaderpack/Pumice` in this repository).
-It is installed as `shaderpacks/Pumice.zip` when the game starts and is selected on a new
-installation that has no other pack. Pumice has the same version as the ReShader it comes with:
-the first line of its `shaders/shaders.properties` says which, and so does the name of the pack
-where it is offered on its own (`Pumice-<version>.zip`). To change it, copy it under another name first: the
-bundled file is put back whenever it differs from the one inside the mod.
+Pumice has the same version as the ReShader it comes with, in its file name and in the first
+line of its `shaders/shaders.properties`. It is installed as `shaderpacks/Pumice-<version>.zip`
+when the game starts and is selected on a new installation that has no other pack. A newer
+ReShader removes the Pumice an older one installed (`Pumice.zip` up to 0.1.0-alpha.7), and the
+settings made for it, and the choice of it, go on to the new file. To change the pack, copy it
+under another name first: the bundled file is put back whenever it differs from the one inside
+the mod.
 
 Pumice draws soft, coloured shadows, a sky and fog built from the game's own colours (so
 biomes, weather and other mods' changes carry through), reflective waving water, waving plants,

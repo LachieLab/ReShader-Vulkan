@@ -8,6 +8,7 @@ import dev.reshader.dev.DevHarness;
 import dev.reshader.diag.StallWatchdog;
 import dev.reshader.gui.Controls;
 import dev.reshader.gui.ShaderPackScreen;
+import dev.reshader.pack.BundledPack;
 import dev.reshader.pack.PackSource;
 import dev.reshader.pack.ShaderPack;
 import dev.reshader.pack.StandardDefines;
@@ -25,10 +26,8 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
 import java.io.IOException;
-import java.io.InputStream;
 import java.nio.file.Files;
 import java.nio.file.Path;
-import java.util.Arrays;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
@@ -37,9 +36,6 @@ import java.util.stream.Stream;
 public final class ReShader implements ClientModInitializer {
 	public static final String MOD_ID = "reshader";
 	public static final Logger LOGGER = LoggerFactory.getLogger("ReShader");
-
-	/** File name of the pack that ships inside the mod. */
-	public static final String BUNDLED_PACK = "Pumice.zip";
 
 	private static ReShaderConfig config;
 
@@ -76,8 +72,9 @@ public final class ReShader implements ClientModInitializer {
 		}
 
 		// The pack that ships with the mod; a new installation with no other choice starts on it.
-		if (installBundledPack() && firstRun && config.shaderPack.isEmpty()) {
-			config.shaderPack = BUNDLED_PACK;
+		String bundled = installBundledPack();
+		if (bundled != null && firstRun && config.shaderPack.isEmpty()) {
+			config.shaderPack = bundled;
 			config.save();
 		}
 
@@ -118,19 +115,36 @@ public final class ReShader implements ClientModInitializer {
 		}
 	}
 
-	/** Writes the bundled pack into the shaderpacks folder unless that exact file is there already. */
-	private static boolean installBundledPack() {
-		try (InputStream in = ReShader.class.getResourceAsStream("/reshader/packs/" + BUNDLED_PACK)) {
-			if (in == null) return false;
-			byte[] data = in.readAllBytes();
-			Path target = shaderPacksDirectory().resolve(BUNDLED_PACK);
-			if (Files.isRegularFile(target) && Files.size(target) == data.length && Arrays.equals(Files.readAllBytes(target), data)) return true;
-			Files.write(target, data);
-			LOGGER.info("Installed the bundled shader pack {}", BUNDLED_PACK);
-			return true;
+	/**
+	 * Writes the bundled pack into the shaderpacks folder unless that exact file is there already. Its file
+	 * name has the mod's version in it, so the copy an earlier version installed is removed, and the choice
+	 * of that copy and the settings made for it go on to the new one.
+	 *
+	 * @return the file name of the bundled pack, or null when it could not be installed
+	 */
+	private static String installBundledPack() {
+		String name = BundledPack.name();
+		if (name == null) return null;
+		try {
+			byte[] data = BundledPack.data(name);
+			if (data == null) return null;
+			BundledPack.Placed placed = BundledPack.place(shaderPacksDirectory(), name, data, config.bundledPack);
+			if (placed.written()) LOGGER.info("Installed the bundled shader pack {}", name);
+			if (placed.removed()) LOGGER.info("Removed {}, the bundled shader pack of an earlier version", placed.previous());
+			if (placed.optionsMoved()) LOGGER.info("The settings made for {} are now those of {}", placed.previous(), name);
+
+			boolean changed = !name.equals(config.bundledPack);
+			config.bundledPack = name;
+			if (placed.previous() != null && placed.previous().equals(config.shaderPack)) {
+				config.shaderPack = name;
+				changed = true;
+				LOGGER.info("The chosen shader pack was {}; it is now {}", placed.previous(), name);
+			}
+			if (changed) config.save();
+			return name;
 		} catch (IOException e) {
 			LOGGER.warn("Could not install the bundled shader pack", e);
-			return false;
+			return null;
 		}
 	}
 

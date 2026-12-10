@@ -5,7 +5,7 @@ The steps for each new version `X` (for example `0.1.0-alpha.4`), starting from 
 1. Set `version=X` in `gradle.properties` and in the placeholder of `.github/ISSUE_TEMPLATE/bug_report.yml`.
 2. Write `docs/releases/vX.md`: what changed since the last version, and the install line with the new jar name.
 3. `./gradlew build`, with the tests passing. The jar is `build/libs/reshader-X+mc26.3.jar`. Pumice has the same version: on its own it is
-   `build/shaderpacks/Pumice-X.zip`, and the same file is inside the jar at `reshader/packs/Pumice.zip`.
+   `build/shaderpacks/Pumice-X.zip`, and the same file is inside the jar at `reshader/packs/Pumice-X.zip`.
 4. Commit and push `main`.
 5. Make the two instance packs from the previous ones, with the new jar and version label in place of the old:
    `ReShader-Sodium-26.3-X.mrpack` and `Visually-Cinematic-26.3-ReShader-X.mrpack`.
