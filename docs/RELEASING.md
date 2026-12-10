@@ -10,7 +10,8 @@ The steps for each new version `X` (for example `0.1.0-alpha.4`), starting from 
    `ReShader-Sodium-26.3-X.mrpack` and `Visually-Cinematic-26.3-ReShader-X.mrpack`.
 6. Push an orphan branch named after the short version, `<alpha.N>-release-files`, that holds only the jar, `Pumice.zip`,
    `release-notes.md` (a copy of `docs/releases/vX.md`), both `.mrpack` files and a short `README.md`.
-7. Delete the previous version's release-files branch.
+7. Delete the previous version's release-files branch. (A cloud session is refused this; it is then done by hand:
+   `git push origin --delete <alpha.N>-release-files`.)
 8. Publish the GitHub release by hand: tag `vX` on `main`, marked as a pre-release, the notes as its text, the jar and
    `Pumice.zip` attached.
 

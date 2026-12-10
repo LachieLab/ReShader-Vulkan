@@ -20,11 +20,14 @@
 		"LayerRenderStateAccessor",
 		"LevelExtractorMixin",
 		"LevelRendererMixin",
+		"MinecraftMixin",
 		"PreparedFrameMixin",
 		"RenderPipelineInvoker",
 		"SectionCompilerMixin",
 		"SectionRenderDispatcherMixin",
+		"VulkanCommandEncoderAccessor",
 		"VulkanFeatureSetsMixin",
+		"VulkanGpuSurfaceMixin",
 		"VulkanRenderPassMixin"
 	],
 	"injectors": {

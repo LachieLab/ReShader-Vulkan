@@ -12,6 +12,7 @@ import java.lang.management.ThreadMXBean;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.nio.file.StandardOpenOption;
 import java.time.LocalDateTime;
 import java.time.format.DateTimeFormatter;
 import java.util.function.Supplier;
@@ -116,6 +117,16 @@ public final class StallWatchdog {
 			watched.getName(), seconds, top,
 			file != null ? "Every thread is listed in " + file + " - please attach that file when reporting a freeze." : "The full report could not be written."
 		);
+		// Last, because it asks the graphics driver, and a driver that is stuck as a whole may not answer.
+		String progress = SurfaceWatch.gpuProgress();
+		ReShader.LOGGER.error("{}", progress);
+		if (file != null) {
+			try {
+				Files.writeString(file, System.lineSeparator() + progress + System.lineSeparator(), StandardCharsets.UTF_8, StandardOpenOption.APPEND);
+			} catch (IOException | RuntimeException e) {
+				ReShader.LOGGER.warn("Could not add to the stall report", e);
+			}
+		}
 	}
 
 	private static void write(PrintWriter out, Thread watched, long seconds, Supplier<String> state) {
@@ -140,6 +151,12 @@ public final class StallWatchdog {
 			out.println("No deadlock between Java locks was found.");
 		}
 		out.println();
+		try {
+			out.println(SurfaceWatch.history());
+		} catch (RuntimeException | LinkageError e) {
+			out.println("(window surface state unavailable: " + e + ")");
+			out.println();
+		}
 
 		ThreadInfo[] infos = threads.dumpAllThreads(threads.isObjectMonitorUsageSupported(), threads.isSynchronizerUsageSupported());
 		// The watched thread first; it is the one the reader is after.

@@ -81,6 +81,9 @@ Vulkan (step 4). ReShader has been run with the
 - **The window freezes:** leave it frozen for half a minute before closing it. ReShader writes
   where the game is stuck to `logs/reshader-stall-<time>.txt`; attach that file and
   `logs/latest.log` to your report.
+- **The window froze while changing size, going fullscreen or right at startup:** ReShader gives
+  the game's wait for the graphics driver at that point a time limit. `boundedSurfaceWait=false`
+  in `config/reshader.properties` switches that off, to compare.
 - **To find out whether ReShader is involved at all:** set `safeMode=true` in
   `config/reshader.properties` and start the game. ReShader then changes nothing and loads no
   pack. Set it back to `false` afterwards.

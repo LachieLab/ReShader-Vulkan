@@ -149,6 +149,17 @@ public final class DevHarness {
 			if (phase == 0) dev.reshader.render.ShadowCuller.viewCulling = view.endsWith("on");
 			return;
 		}
+		if (view.startsWith("stall:")) {
+			// Holds the render thread for that many seconds, to try the freeze report; no screenshot.
+			if (phase == 0) {
+				try {
+					Thread.sleep(Long.parseLong(view.substring(6)) * 1000L);
+				} catch (InterruptedException e) {
+					Thread.currentThread().interrupt();
+				}
+			}
+			return;
+		}
 		if (view.startsWith("pack:")) {
 			// Selects another pack, as the shader pack screen would; no screenshot.
 			if (phase == 0) ReShader.selectPack(view.substring(5), true);
