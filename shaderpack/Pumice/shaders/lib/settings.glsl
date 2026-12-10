@@ -55,6 +55,9 @@ const float ambientOcclusionLevel = 1.0; // [0.0 0.25 0.5 0.75 1.0]
 #define BLOOM
 #define BLOOM_STRENGTH 1.0 // [0.5 0.75 1.0 1.25 1.5 2.0]
 #define FXAA
+#define FXAA_STEPS 6
+#define FXAA_SPECKLE 0.5
+#define SHARPENING 1 // [0 1 2 3 4]
 #define EXPOSURE 1.0 // [0.7 0.8 0.9 1.0 1.1 1.2 1.3 1.5]
 #define SATURATION 1.05 // [0.8 0.9 1.0 1.05 1.1 1.2 1.3]
 #define CONTRAST 1.0 // [0.9 0.95 1.0 1.05 1.1 1.2]
