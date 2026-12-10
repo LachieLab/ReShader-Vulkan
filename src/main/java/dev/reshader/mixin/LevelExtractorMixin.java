@@ -2,6 +2,7 @@ package dev.reshader.mixin;
 
 import com.llamalad7.mixinextras.injector.wrapoperation.Operation;
 import com.llamalad7.mixinextras.injector.wrapoperation.WrapOperation;
+import dev.reshader.dev.Profile;
 import dev.reshader.render.ShaderRenderer;
 import dev.reshader.render.ShadowCasters;
 import dev.reshader.render.ShadowCuller;
@@ -145,6 +146,7 @@ public abstract class LevelExtractorMixin {
 
 		TickRateManager tickRate = level.tickRateManager();
 		LocalPlayer player = this.minecraft.player;
+		long started = Profile.start();
 		ShadowCasters.setCollecting(true);
 		try {
 			boolean ownShadow = player != null && player == camera.entity() && !player.isSpectator()
@@ -165,8 +167,7 @@ public abstract class LevelExtractorMixin {
 			for (Entity entity : level.entitiesForRendering()) {
 				if (entity instanceof LocalPlayer || this.reshader$inView.contains(entity.getId())) continue;
 				if (entity.distanceToSqr(cameraPos) > reachSq) continue;
-				float partialTicks = deltaTracker.getGameTimeDeltaPartialTick(!tickRate.isEntityFrozen(entity));
-				if (!dispatcher.shouldRender(entity, shadowVolume, cameraPos.x, cameraPos.y, cameraPos.z, partialTicks)) continue;
+				// The quick question first: most entities around are nowhere a shadow could reach the view from.
 				if (culler != null) {
 					// The culler is the last frame's; the allowance covers what the camera turns in one and models larger than their box.
 					AABB box = entity.getBoundingBox();
@@ -177,10 +178,13 @@ public abstract class LevelExtractorMixin {
 						continue;
 					}
 				}
+				float partialTicks = deltaTracker.getGameTimeDeltaPartialTick(!tickRate.isEntityFrozen(entity));
+				if (!dispatcher.shouldRender(entity, shadowVolume, cameraPos.x, cameraPos.y, cameraPos.z, partialTicks)) continue;
 				ShadowCasters.add(this.extractEntity(entity, partialTicks));
 			}
 		} finally {
 			ShadowCasters.setCollecting(false);
+			Profile.end(Profile.EXTRACT_CASTERS, started);
 			if (ShadowCasters.DEBUG && (this.reshader$debugTick++ % 200) == 0) {
 				StringBuilder sb = new StringBuilder();
 				for (Entity entity : level.entitiesForRendering()) {

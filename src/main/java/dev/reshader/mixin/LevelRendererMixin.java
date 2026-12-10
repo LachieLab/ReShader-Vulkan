@@ -6,6 +6,7 @@ import com.mojang.renderpearl.api.commands.RenderPass;
 import com.mojang.renderpearl.api.textures.GpuSampler;
 import com.mojang.renderpearl.api.textures.GpuTextureView;
 import com.mojang.renderpearl.api.vertex.VertexFormat;
+import dev.reshader.dev.Profile;
 import dev.reshader.compat.Compat;
 import dev.reshader.render.ShaderRenderer;
 import dev.reshader.render.ShadowCasters;
@@ -136,7 +137,9 @@ public abstract class LevelRendererMixin implements ShadowScene {
 	/** Shadow-only entities are prepared with the rest of the frame's features. */
 	@Inject(method = "submitFeatures", at = @At("TAIL"))
 	private void reshader$submitShadowCasters(CallbackInfo ci, @Local(argsOnly = true) LevelRenderState levelRenderState) {
+		long started = Profile.start();
 		ShadowCasters.submit(this.entityRenderDispatcher, levelRenderState, this.submitNodeStorage, this.gameRenderer.useImprovedTransparency());
+		Profile.end(Profile.SUBMIT_CASTERS, started);
 	}
 
 	/** The last step before the main pass is opened; nothing is being drawn at this point. */

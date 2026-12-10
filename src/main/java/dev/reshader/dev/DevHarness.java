@@ -205,6 +205,19 @@ public final class DevHarness {
 		Minecraft client = Minecraft.getInstance();
 		Screenshot.grab(client.gameDirectory, name, client.gameRenderer.mainRenderTarget(), 1, message -> { });
 		ReShader.LOGGER.info("Dev harness shot {}: {} chunk sections in the shadow map, {}; {}", name, ShaderRenderer.shadowSectionCount(), ShaderRenderer.shadowCuller(), ShaderRenderer.buildStats());
+		if (Profile.ON) ReShader.LOGGER.info("Dev harness profile before {}: {}; {}", name, Profile.report(), sodiumState());
+	}
+
+	/** What Sodium says about its chunk queues, to tell a slow rebuild from a stale draw. */
+	private static String sodiumState() {
+		try {
+			Class<?> type = Class.forName("net.caffeinemc.mods.sodium.client.render.SodiumWorldRenderer");
+			Object renderer = type.getMethod("instanceNullable").invoke(null);
+			if (renderer == null) return "Sodium is not drawing";
+			return "Sodium " + type.getMethod("getDebugStrings", boolean.class).invoke(renderer, true);
+		} catch (ReflectiveOperationException | LinkageError e) {
+			return "no Sodium";
+		}
 	}
 
 	private static String[] views;

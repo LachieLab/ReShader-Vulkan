@@ -15,6 +15,7 @@ import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 
+import java.util.Arrays;
 import java.util.Map;
 
 /**
@@ -35,8 +36,19 @@ public class RenderRegionMixin implements ShadowRegion {
 		return this.reshader$shadowList;
 	}
 
+	/** The sections the shadow batches were built from, one bit each. */
+	@Unique
+	private final long[] reshader$shadowSections = new long[RenderRegion.REGION_SIZE + 63 >> 6];
+
 	@Override
-	public void reshader$clearShadowBatches() {
+	public void reshader$setShadowSections(long[] sections) {
+		if (Arrays.equals(sections, this.reshader$shadowSections)) return;
+		System.arraycopy(sections, 0, this.reshader$shadowSections, 0, this.reshader$shadowSections.length);
+		this.reshader$clearShadowBatches();
+	}
+
+	@Unique
+	private void reshader$clearShadowBatches() {
 		if (this.reshader$shadowBatches == null) return;
 		for (MultiDrawBatch batch : this.reshader$shadowBatches.values()) batch.clear();
 	}
@@ -53,13 +65,20 @@ public class RenderRegionMixin implements ShadowRegion {
 		cir.setReturnValue(batch);
 	}
 
+	/** Whatever makes the region forget the camera's commands for a pass - a mesh that changed - holds for the shadow's as well. */
 	@Inject(method = "clearCachedBatchFor", at = @At("HEAD"), cancellable = true)
 	private void reshader$clearShadowBatch(TerrainRenderPass pass, CallbackInfo ci) {
-		if (!SodiumShadowTerrain.active) return;
-		ci.cancel();
-		if (this.reshader$shadowBatches == null) return;
-		MultiDrawBatch batch = this.reshader$shadowBatches.get(pass);
-		if (batch != null) batch.clear();
+		if (this.reshader$shadowBatches != null) {
+			MultiDrawBatch batch = this.reshader$shadowBatches.get(pass);
+			if (batch != null) batch.clear();
+		}
+		// Asked on behalf of the shadow pass, it is not about the camera's commands.
+		if (SodiumShadowTerrain.active) ci.cancel();
+	}
+
+	@Inject(method = "clearAllCachedBatches", at = @At("HEAD"))
+	private void reshader$clearAllShadowBatches(CallbackInfo ci) {
+		this.reshader$clearShadowBatches();
 	}
 
 	@Inject(method = "delete", at = @At("HEAD"))

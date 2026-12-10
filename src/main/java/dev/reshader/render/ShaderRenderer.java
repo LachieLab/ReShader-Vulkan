@@ -9,6 +9,7 @@ import com.mojang.renderpearl.api.textures.GpuTexture;
 import com.mojang.renderpearl.api.textures.GpuTextureView;
 import dev.reshader.ReShader;
 import dev.reshader.dev.DevHarness;
+import dev.reshader.dev.Profile;
 import dev.reshader.mixin.ItemStackRenderStateAccessor;
 import dev.reshader.mixin.LayerRenderStateAccessor;
 import dev.reshader.pack.IdMap;
@@ -189,6 +190,7 @@ public final class ShaderRenderer {
 	// ------------------------------------------------------------------------------------------
 
 	public static void beginWorld(GameRenderer gameRenderer, Matrix4f projection) {
+		Profile.frame();
 		frame = null;
 		pendingContext = null;
 		hands = ALL_HANDS;
@@ -209,7 +211,9 @@ public final class ShaderRenderer {
 				worldKey = key;
 			}
 
+			long started = Profile.start();
 			world.beginFrame(gameRenderer, projection, main.width, main.height);
+			Profile.end(Profile.BEGIN_FRAME, started);
 			sceneDepth = main.getDepthTextureView();
 			phase = Phase.SKY;
 			frame = world;
@@ -290,10 +294,12 @@ public final class ShaderRenderer {
 		PipelineInfo info = ext.reshader$info();
 		if (info == null) return pipeline;
 
+		long started = Profile.start();
 		try {
 			Variant variant = context.pipeline.variantFor(info, context.phase);
 			if (variant.bindings != 0L) context.pipeline.bindForGeometry(pass, context, variant.bindings);
 			context.overlay = variant.overlay;
+			Profile.end(Profile.SWAP_PIPELINE, started);
 			return variant.pipeline;
 		} catch (RuntimeException e) {
 			fail("could not prepare pipeline " + info.source.getLocation(), e);
@@ -406,8 +412,12 @@ public final class ShaderRenderer {
 
 		try {
 			opaquePass.close();
+			long started = Profile.start();
 			drawSolidHands(pipeline);
+			Profile.end(Profile.HANDS, started);
+			started = Profile.start();
 			pipeline.runDeferred(sceneDepth);
+			Profile.end(Profile.DEFERRED, started);
 		} catch (Throwable t) {
 			fail("deferred passes failed", t);
 		}
@@ -492,7 +502,9 @@ public final class ShaderRenderer {
 
 			try {
 				RenderTarget main = Minecraft.getInstance().gameRenderer.mainRenderTarget();
+				long started = Profile.start();
 				pipeline.runFinal(sceneDepth, main.getColorTextureView());
+				Profile.end(Profile.FINAL, started);
 			} catch (Throwable t) {
 				fail("composite passes failed", t);
 			}

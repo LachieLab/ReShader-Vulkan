@@ -26,6 +26,7 @@ import com.mojang.renderpearl.api.textures.GpuSampler;
 import com.mojang.renderpearl.api.textures.GpuTextureView;
 import com.mojang.renderpearl.api.vertex.VertexFormat;
 import com.mojang.renderpearl.api.vertex.VertexFormatElement;
+import dev.reshader.dev.Profile;
 import dev.reshader.ReShader;
 import dev.reshader.glsl.ShaderTranslator;
 import dev.reshader.glsl.adapter.FullscreenAdapter;
@@ -252,6 +253,12 @@ public final class WorldPipeline implements AutoCloseable {
 	private RenderTargets targets;
 	/** Whether any program tells the depth of the hands from that of the world behind them (depthtex2). */
 	private final boolean depthWithoutHands;
+	/** Whether anything reads the depth of the solid world (depthtex1, and depthtex0 until the level is complete). */
+	private boolean readsSolidDepth;
+	/** Whether anything reads the depth of the complete level (depthtex0 in the composite and final programs). */
+	private boolean readsFullDepth;
+	/** Whether the shadow map without what is see-through (shadowtex1) is kept apart from the complete one. */
+	private boolean copiesShadowDepth;
 	private CompiledRenderPipeline depthConvert;
 	private CompiledRenderPipeline blit;
 	private CompiledRenderPipeline scaledBlit;
@@ -412,6 +419,20 @@ public final class WorldPipeline implements AutoCloseable {
 		for (FullscreenBuild build : compositeBuilds) this.addFullscreen(this.composite, build);
 		this.finalPass = this.finishFullscreen(finalBuild);
 
+		// Copies of the depth buffers are only made where something reads them.
+		List<FullscreenPass> late = new ArrayList<>(this.composite);
+		if (this.finalPass != null) late.add(this.finalPass);
+		List<FullscreenPass> early = new ArrayList<>(this.begin);
+		early.addAll(this.shadowcomp);
+		early.addAll(this.prepare);
+		early.addAll(this.deferred);
+		this.readsFullDepth = samples(late, "depthtex0");
+		this.readsSolidDepth = samples(early, "depthtex0", "depthtex1", "depthtex2") || samples(late, "depthtex1", "depthtex2") || this.geometryMentions("depthtex");
+		List<FullscreenPass> all = new ArrayList<>(early);
+		all.addAll(late);
+		this.copiesShadowDepth = this.shadowSettings != null && this.directives.flag("shadowTranslucent", true)
+			&& (samples(all, "shadowtex1", "shadowtex1HW") || this.geometryMentions("shadowtex1") || this.geometryMentions("watershadow"));
+
 		ReShader.LOGGER.info(
 			"Loaded pack '{}' for {}: geometry targets {}, {} prepare, {} deferred, {} composite, final {}, shadows {}",
 			pack.name(), dimensionFolder == null || dimensionFolder.isEmpty() ? "every dimension" : dimensionFolder,
@@ -476,6 +497,32 @@ public final class WorldPipeline implements AutoCloseable {
 		} catch (RuntimeException e) {
 			return false;
 		}
+	}
+
+	/** Whether one of the programs binds a sampler of one of these names. */
+	private static boolean samples(List<FullscreenPass> passes, String... names) {
+		for (FullscreenPass p : passes) {
+			for (String sampler : p.samplers) {
+				for (String name : names) {
+					if (sampler.equals(name)) return true;
+				}
+			}
+		}
+		return false;
+	}
+
+	/** Whether the text of one of the pack's geometry programs has this in it; they are only translated when first drawn with. */
+	private boolean geometryMentions(String text) {
+		for (Optional<ProgramSource> program : this.programs.values()) {
+			if (program.isEmpty()) continue;
+			try {
+				ProgramSource source = program.get();
+				if (source.fragment().contains(text) || source.vertex() != null && source.vertex().contains(text)) return true;
+			} catch (RuntimeException e) {
+				// It does not preprocess, so nothing is drawn with it either; that is reported where it is compiled.
+			}
+		}
+		return false;
 	}
 
 	private void collectConsts(ProgramSource source, Map<String, String> consts) {
@@ -1624,7 +1671,7 @@ public final class WorldPipeline implements AutoCloseable {
 			// The comparing samplers of a pack are worked out in its programs, from the same depth: so the names
 			// packs give the ones they compare through, next to the ones they read plainly, lead to the same textures.
 			case "shadowtex0", "shadowtex0HW" -> pass.setUniform(name, shadow != null ? shadow.depthView : this.textures.white, nearest);
-			case "shadowtex1", "shadowtex1HW" -> pass.setUniform(name, shadow != null ? shadow.depthOpaqueView : this.textures.white, nearest);
+			case "shadowtex1", "shadowtex1HW" -> pass.setUniform(name, shadow == null ? this.textures.white : this.copiesShadowDepth ? shadow.depthOpaqueView : shadow.depthView, nearest);
 			case "shadowcolor0", "shadowcolor1" -> {
 				int index = name.charAt(name.length() - 1) - '0';
 				int slot = this.shadowSlot[index];
@@ -1634,9 +1681,9 @@ public final class WorldPipeline implements AutoCloseable {
 					pass.setUniform(name, this.textures.white, nearest);
 				}
 			}
-			case "depthtex0" -> pass.setUniform(name, stage == Stage.COMPOSITE ? this.targets.depthFull() : this.targets.depthPre(), nearest);
-			case "depthtex1" -> pass.setUniform(name, this.targets.depthPre(), nearest);
-			case "depthtex2" -> pass.setUniform(name, this.depthWithoutHands ? this.targets.depthNoHand() : this.targets.depthPre(), nearest);
+			case "depthtex0" -> pass.setUniform(name, stage == Stage.COMPOSITE ? this.fullDepth() : this.solidDepth(), nearest);
+			case "depthtex1" -> pass.setUniform(name, this.solidDepth(), nearest);
+			case "depthtex2" -> pass.setUniform(name, this.depthWithoutHands ? this.targets.depthNoHand() : this.solidDepth(), nearest);
 			case "noisetex" -> pass.setUniform(name, this.textures.noise(this.noiseResolution), RenderSystem.getSamplerCache().getRepeat(FilterMode.LINEAR));
 			case "rs_normals" -> pass.setUniform(name, this.textures.flatNormal, nearest);
 			case "rs_specular" -> pass.setUniform(name, this.textures.black, nearest);
@@ -1644,8 +1691,35 @@ public final class WorldPipeline implements AutoCloseable {
 		}
 	}
 
+	/** The copy of the solid world's depth. Should a reader turn up that was not foreseen, the copy is made from the next frame on. */
+	private GpuTextureView solidDepth() {
+		this.readsSolidDepth = true;
+		return this.targets.depthPre();
+	}
+
+	private GpuTextureView fullDepth() {
+		this.readsFullDepth = true;
+		return this.targets.depthFull();
+	}
+
 	/** The texture of its own a pack has a sampler of a stage read - one of three dimensions or one of fewer - or null. */
 	private DefaultTextures.PackTexture packTexture(Stage stage, String name, boolean volume) {
+		if (this.customTexturePaths.isEmpty()) return null;
+		// Asked for every sampler of every pass of every frame, and the answer never changes.
+		Map<String, Optional<DefaultTextures.PackTexture>> known = this.packTextures[stage.ordinal() * 2 + (volume ? 1 : 0)];
+		if (known == null) known = this.packTextures[stage.ordinal() * 2 + (volume ? 1 : 0)] = new HashMap<>();
+		Optional<DefaultTextures.PackTexture> texture = known.get(name);
+		if (texture == null) {
+			texture = Optional.ofNullable(this.findPackTexture(stage, name, volume));
+			known.put(name, texture);
+		}
+		return texture.orElse(null);
+	}
+
+	@SuppressWarnings("unchecked")
+	private final Map<String, Optional<DefaultTextures.PackTexture>>[] packTextures = new Map[Stage.values().length * 2];
+
+	private DefaultTextures.PackTexture findPackTexture(Stage stage, String name, boolean volume) {
 		String legacy = legacyName(name);
 		String directive = null;
 		for (String suffix : volume ? new String[]{"#3"} : new String[]{"#2", "#1", ""}) {
@@ -1697,8 +1771,8 @@ public final class WorldPipeline implements AutoCloseable {
 			if (this.usedTargets[i]) this.targets.current(i);
 			if (this.flippedTargets[i]) this.targets.alternate(i);
 		}
-		this.targets.depthPre();
-		this.targets.depthFull();
+		if (this.readsSolidDepth) this.targets.depthPre();
+		if (this.readsFullDepth) this.targets.depthFull();
 		if (this.depthWithoutHands) this.targets.depthNoHand();
 		this.targets.clearFresh(encoder);
 
@@ -1748,6 +1822,7 @@ public final class WorldPipeline implements AutoCloseable {
 		if (settings == null) return;
 		if (this.shadowTargets == null) this.shadowTargets = new ShadowTargets(settings, this.shadowColorTargets, this.shadowAlternates);
 		ShadowTargets shadow = this.shadowTargets;
+		long started = Profile.start();
 
 		Frustum frustum = new Frustum(this.uniforms.shadowModelView, this.uniforms.shadowProjection);
 		frustum.prepare(this.uniforms.cameraPos.x, this.uniforms.cameraPos.y, this.uniforms.cameraPos.z);
@@ -1775,6 +1850,10 @@ public final class WorldPipeline implements AutoCloseable {
 		} else {
 			this.shadowSectionCount = 0;
 		}
+		Profile.end(Profile.SHADOW_PREPARE, started);
+		long rest = Profile.start();
+		long terrainTime = 0L;
+		long featureTime = 0L;
 
 		CommandEncoder encoder = RenderSystem.getDevice().createCommandEncoder();
 
@@ -1787,12 +1866,16 @@ public final class WorldPipeline implements AutoCloseable {
 		try (RenderPass pass = encoder.createRenderPass(opaque.build())) {
 			if (pass instanceof PassExt ext) ext.reshader$setContext(new PassContext(Phase.SHADOW, this));
 			RenderSystem.bindDefaultUniforms(pass);
+			started = Profile.start();
 			if (terrain) scene.reshader$drawShadowTerrain(pass, false);
+			long between = Profile.start();
 			if (entities) scene.reshader$drawShadowFeatures(pass, false);
+			terrainTime += between - started;
+			featureTime += Profile.start() - between;
 		}
 
 		// shadowtex1 is the shadow map without translucent geometry.
-		encoder.copyTextureToTexture(shadow.depth, shadow.depthOpaque, 0, 0, 0, 0, 0, shadow.resolution, shadow.resolution);
+		if (this.copiesShadowDepth) encoder.copyTextureToTexture(shadow.depth, shadow.depthOpaque, 0, 0, 0, 0, 0, shadow.resolution, shadow.resolution);
 
 		if (translucent) {
 			RenderPassDescriptor.Builder blended = RenderPassDescriptor.builder(() -> "ReShader shadow (translucent)");
@@ -1801,13 +1884,23 @@ public final class WorldPipeline implements AutoCloseable {
 			try (RenderPass pass = encoder.createRenderPass(blended.build())) {
 				if (pass instanceof PassExt ext) ext.reshader$setContext(new PassContext(Phase.SHADOW, this));
 				RenderSystem.bindDefaultUniforms(pass);
+				started = Profile.start();
 				if (terrain) scene.reshader$drawShadowTerrain(pass, true);
+				long between = Profile.start();
 				if (entities) scene.reshader$drawShadowFeatures(pass, true);
+				terrainTime += between - started;
+				featureTime += Profile.start() - between;
 			}
 		}
 
 		this.shadowsRendered = true;
 		this.runShadowcomp(encoder, shadow);
+		if (Profile.ON) {
+			long now = Profile.start();
+			Profile.end(Profile.SHADOW_TERRAIN, now - terrainTime);
+			Profile.end(Profile.SHADOW_FEATURES, now - featureTime);
+			Profile.end(Profile.SHADOW_REST, rest + terrainTime + featureTime);
+		}
 	}
 
 	/** Runs the pack's programs that work on the finished shadow map. */
@@ -1918,7 +2011,7 @@ public final class WorldPipeline implements AutoCloseable {
 		if (shadow == null) return null;
 		return switch (show) {
 			case 100 -> shadow.depthView;
-			case 101 -> shadow.depthOpaqueView;
+			case 101 -> this.copiesShadowDepth ? shadow.depthOpaqueView : shadow.depthView;
 			case 102, 103 -> this.shadowSlot[show - 102] >= 0 ? shadow.colorView[this.shadowSlot[show - 102]] : null;
 			default -> null;
 		};
@@ -2019,13 +2112,13 @@ public final class WorldPipeline implements AutoCloseable {
 	/** Runs between opaque and translucent geometry. */
 	void runDeferred(GpuTextureView sceneDepth) {
 		this.debugStopped |= ShaderRenderer.debugStopAfter.equals("gbuffers");
-		this.convertDepth(sceneDepth, this.targets.depthPre());
+		if (this.readsSolidDepth) this.convertDepth(sceneDepth, this.targets.depthPre());
 		this.run(this.deferred, Stage.DEFERRED);
 	}
 
 	/** Runs after all geometry: composite passes, then the final pass into the game's own target. */
 	void runFinal(GpuTextureView sceneDepth, GpuTextureView output) {
-		this.convertDepth(sceneDepth, this.targets.depthFull());
+		if (this.readsFullDepth) this.convertDepth(sceneDepth, this.targets.depthFull());
 		this.run(this.composite, Stage.COMPOSITE);
 
 		if (this.finalPass != null) this.prepareMipmaps(RenderSystem.getDevice().createCommandEncoder(), this.finalPass);

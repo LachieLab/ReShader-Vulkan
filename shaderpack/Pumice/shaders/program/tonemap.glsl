@@ -24,8 +24,9 @@ void main() {
     vec3 color = texture2D(colortex0, texCoord).rgb;
 
 #ifdef BLOOM
-    vec2 pixel = 1.0 / vec2(viewWidth, viewHeight);
-    vec2 uv = clamp(texCoord * 0.25, pixel * 0.5, vec2(0.25) - pixel * 0.5);
+    // The bloom sits in a quarter-size corner of colortex2 that ends on a whole pixel.
+    vec2 size = vec2(viewWidth, viewHeight);
+    vec2 uv = clamp(texCoord * 0.25, 0.5 / size, (floor(size * 0.25) - 0.5) / size);
     color += texture2D(colortex2, uv).rgb * 0.32 * BLOOM_STRENGTH;
 #endif
 

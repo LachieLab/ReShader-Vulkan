@@ -7,6 +7,10 @@ public interface ShadowRegion {
 	/** The region's list of shadow-casting sections. */
 	ChunkRenderList reshader$shadowList();
 
-	/** Forgets the draw commands built for the previous shadow pass. */
-	void reshader$clearShadowBatches();
+	/**
+	 * Tells the region which of its sections the shadow pass about to be drawn has listed, one bit each. The draw
+	 * commands built for the last shadow pass are kept if they were built from the same sections, and forgotten
+	 * otherwise. (The region forgets them itself whenever a mesh of its changes.)
+	 */
+	void reshader$setShadowSections(long[] sections);
 }

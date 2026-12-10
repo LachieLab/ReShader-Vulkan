@@ -18,6 +18,8 @@ import net.caffeinemc.mods.sodium.client.world.LevelRendererExtension;
 import net.minecraft.client.renderer.LevelRenderer;
 import net.minecraft.client.renderer.chunk.ChunkSectionLayerGroup;
 
+import java.util.Arrays;
+
 /**
  * Draws Sodium's chunk meshes into the shadow map. The sections are chosen here, for the
  * light's view; turning them into draws is left to Sodium's own renderer, which for the
@@ -32,6 +34,7 @@ public final class SodiumShadowTerrain implements ShadowTerrain {
 
 	private final ObjectArrayList<ChunkRenderList> lists = new ObjectArrayList<>();
 	private final SortedRenderLists sorted = SortedRenderListsInvoker.reshader$create(this.lists);
+	private final long[] listed = new long[RenderRegion.REGION_SIZE + 63 >> 6];
 	private boolean[] cameraDraw = new boolean[0];
 	private boolean[] shadowDraw = new boolean[0];
 	private int frame;
@@ -96,6 +99,8 @@ public final class SodiumShadowTerrain implements ShadowTerrain {
 			ShadowRegion shadowRegion = (ShadowRegion) region;
 			ChunkRenderList list = shadowRegion.reshader$shadowList();
 			list.reset(frame);
+			long[] listed = this.listed;
+			Arrays.fill(listed, 0L);
 			for (int index = 0; index < RenderRegion.REGION_SIZE; index++) {
 				if ((region.getSectionFlags(index) & 1) == 0) continue;
 				if (partly) {
@@ -106,11 +111,13 @@ public final class SodiumShadowTerrain implements ShadowTerrain {
 					if (!culler.test(x, y, z, x + 16.0f, y + 16.0f, z + 16.0f)) continue;
 				}
 				list.add(index);
+				listed[index >> 6] |= 1L << index;
 			}
 			if (list.getSectionsWithGeometryCount() == 0) continue;
 			sections += list.getSectionsWithGeometryCount();
 
-			shadowRegion.reshader$clearShadowBatches();
+			// Turning sections into draw commands is the costly part; it is only done again for regions whose list changed.
+			shadowRegion.reshader$setShadowSections(listed);
 			lists.add(list);
 		}
 		this.sectionCount = sections;
