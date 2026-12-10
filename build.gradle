@@ -54,11 +54,20 @@ dependencies {
 	testRuntimeOnly 'org.junit.platform:junit-platform-launcher'
 }
 
-// The companion shader pack, zipped: build/shaderpacks/Pumice.zip. It also travels inside the mod,
-// which puts it into the shaderpacks folder when the game starts.
+// The companion shader pack, zipped: build/shaderpacks/Pumice-<version>.zip. It has the mod's version
+// (the one in gradle.properties, without "+mc…"): in its file name, and in place of @version@ in the
+// first lines of its shaders.properties and language files. It also travels inside the mod, as
+// Pumice.zip, and the mod puts it into the shaderpacks folder under that name when the game starts.
+def pumiceVersion = providers.gradleProperty('version').get()
 def pumiceZip = tasks.register('pumiceZip', Zip) {
-	from 'shaderpack/Pumice'
-	archiveFileName = 'Pumice.zip'
+	inputs.property 'pumiceVersion', pumiceVersion
+	from('shaderpack/Pumice') {
+		filteringCharset = 'UTF-8'
+		filesMatching(['shaders/shaders.properties', 'shaders/lang/*.lang']) {
+			filter { String line -> line.replace('@version@', pumiceVersion) }
+		}
+	}
+	archiveFileName = "Pumice-${pumiceVersion}.zip"
 	destinationDirectory = layout.buildDirectory.dir('shaderpacks')
 	preserveFileTimestamps = false
 	reproducibleFileOrder = true
@@ -70,6 +79,7 @@ processResources {
 
 	from(pumiceZip) {
 		into 'reshader/packs'
+		rename { 'Pumice.zip' }
 	}
 
 	filesMatching("fabric.mod.json") {

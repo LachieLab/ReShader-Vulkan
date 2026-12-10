@@ -119,4 +119,4 @@ cd ReShader-Vulkan
 ./gradlew build
 ```
 
-The mod is written to `build/libs`, Pumice on its own to `build/shaderpacks/Pumice.zip`.
+The mod is written to `build/libs`, Pumice on its own to `build/shaderpacks/Pumice-<version>.zip`.

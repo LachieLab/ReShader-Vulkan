@@ -45,7 +45,9 @@ Controls. Packs can also be dropped onto the shader pack screen to install them.
 
 ReShader comes with its own light shader pack, Pumice (`shaderpack/Pumice` in this repository).
 It is installed as `shaderpacks/Pumice.zip` when the game starts and is selected on a new
-installation that has no other pack. To change it, copy it under another name first: the
+installation that has no other pack. Pumice has the same version as the ReShader it comes with:
+the first line of its `shaders/shaders.properties` says which, and so does the name of the pack
+where it is offered on its own (`Pumice-<version>.zip`). To change it, copy it under another name first: the
 bundled file is put back whenever it differs from the one inside the mod.
 
 Pumice draws soft, coloured shadows, a sky and fog built from the game's own colours (so
@@ -165,7 +167,7 @@ Requires JDK 25.
 ./gradlew build
 ```
 
-The mod is written to `build/libs`, the pack on its own to `build/shaderpacks/Pumice.zip`.
+The mod is written to `build/libs`, the pack on its own to `build/shaderpacks/Pumice-<version>.zip`.
 
 ## License
 
