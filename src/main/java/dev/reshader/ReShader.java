@@ -2,8 +2,10 @@ package dev.reshader;
 
 import com.mojang.blaze3d.systems.RenderSystem;
 import com.mojang.renderpearl.api.device.DeviceInfo;
+import dev.reshader.compat.SafeMode;
 import dev.reshader.config.ReShaderConfig;
 import dev.reshader.dev.DevHarness;
+import dev.reshader.diag.StallWatchdog;
 import dev.reshader.gui.Controls;
 import dev.reshader.gui.ShaderPackScreen;
 import dev.reshader.pack.PackSource;
@@ -13,6 +15,7 @@ import dev.reshader.render.KnownVariants;
 import dev.reshader.render.ShaderRenderer;
 import net.fabricmc.api.ClientModInitializer;
 import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientLifecycleEvents;
+import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents;
 import net.fabricmc.loader.api.FabricLoader;
 import net.minecraft.SharedConstants;
 import net.minecraft.client.Minecraft;
@@ -52,6 +55,18 @@ public final class ReShader implements ClientModInitializer {
 		config = new ReShaderConfig(FabricLoader.getInstance().getConfigDir().resolve("reshader.properties"));
 		boolean firstRun = config.load();
 
+		// A freeze is looked for whether or not anything else of ReShader runs.
+		ClientTickEvents.END_CLIENT_TICK.register(client -> StallWatchdog.beat());
+		ClientLifecycleEvents.CLIENT_STARTED.register(client -> {
+			logGraphics();
+			StallWatchdog.start(config.stallReportSeconds, FabricLoader.getInstance().getGameDir().resolve("logs"), ReShader::describe);
+		});
+		LOGGER.info("{}", describe());
+		if (SafeMode.ON) {
+			LOGGER.warn("Safe mode is on: ReShader changes nothing in the game and loads no shader pack. Set safeMode=false in config/reshader.properties to use it again.");
+			return;
+		}
+
 		try {
 			Files.createDirectories(shaderPacksDirectory());
 		} catch (Exception e) {
@@ -69,6 +84,31 @@ public final class ReShader implements ClientModInitializer {
 		ClientLifecycleEvents.CLIENT_STOPPING.register(client -> KnownVariants.save());
 		ClientLifecycleEvents.CLIENT_STARTED.register(client -> reloadPack());
 		DevHarness.init();
+	}
+
+	/** One line saying which ReShader this is and what it is set to do. */
+	public static String describe() {
+		FabricLoader loader = FabricLoader.getInstance();
+		String version = loader.getModContainer(MOD_ID).map(mod -> mod.getMetadata().getVersion().getFriendlyString()).orElse("?");
+		String sodium = loader.getModContainer("sodium").map(mod -> "Sodium " + mod.getMetadata().getVersion().getFriendlyString()).orElse("no Sodium");
+		String shaders = SafeMode.ON ? "safe mode (nothing applied)"
+			: config == null ? "not set up"
+			: !config.enabled ? "shaders off"
+			: config.shaderPack.isEmpty() ? "shaders on, no pack chosen"
+			: "shaders on, pack " + config.shaderPack;
+		return "ReShader " + version + ": " + shaders + "; " + sodium + ", " + loader.getAllMods().size() + " mods";
+	}
+
+	private static void logGraphics() {
+		try {
+			DeviceInfo info = RenderSystem.getDevice().getDeviceInfo();
+			LOGGER.info("Graphics: {} on {} ({}), driver {}", info.backendName(), info.name(), info.vendorName(), info.driverInfo());
+			if (!SafeMode.ON && !info.backendName().toLowerCase(Locale.ROOT).contains("vulkan")) {
+				LOGGER.warn("The game is not running on Vulkan. ReShader is made for the Vulkan backend: Options > Video Settings > Graphics API.");
+			}
+		} catch (RuntimeException e) {
+			LOGGER.warn("Could not read the graphics device", e);
+		}
 	}
 
 	/** Writes the bundled pack into the shaderpacks folder unless that exact file is there already. */
@@ -132,6 +172,7 @@ public final class ReShader implements ClientModInitializer {
 
 	/** (Re)loads the configured pack. Safe to call from any thread. */
 	public static void reloadPack() {
+		if (SafeMode.ON) return;
 		Minecraft mc = Minecraft.getInstance();
 		mc.execute(() -> {
 			ShaderPack pack = null;
@@ -143,9 +184,11 @@ public final class ReShader implements ClientModInitializer {
 				try {
 					pack = openPack(path);
 					LOGGER.info("Using shader pack {}", pack.name());
-				} catch (Exception e) {
-					LOGGER.error("Could not open shader pack {}", path, e);
+				} catch (Exception | LinkageError e) {
+					LOGGER.error("Could not open shader pack {}; shaders are off", path, e);
 				}
+			} else {
+				LOGGER.info("Shaders are off");
 			}
 			ShaderRenderer.setPack(pack);
 		});

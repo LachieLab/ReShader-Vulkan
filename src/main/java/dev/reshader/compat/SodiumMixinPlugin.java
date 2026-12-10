@@ -24,7 +24,7 @@ public final class SodiumMixinPlugin implements IMixinConfigPlugin {
 
 	@Override
 	public boolean shouldApplyMixin(String targetClassName, String mixinClassName) {
-		return this.present;
+		return this.present && !SafeMode.ON;
 	}
 
 	@Override

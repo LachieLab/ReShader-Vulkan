@@ -13,7 +13,7 @@ body:
     id: version
     attributes:
       label: ReShader and Minecraft version
-      placeholder: ReShader 0.1.0-alpha.1, Minecraft 26.3
+      placeholder: ReShader 0.1.0-alpha.2, Minecraft 26.3
     validations:
       required: true
   - type: input
@@ -39,6 +39,6 @@ body:
     id: log
     attributes:
       label: Log
-      description: Attach logs/latest.log (drag the file in here). For a shader pack that does not compile, the files in logs/reshader help as well.
+      description: Attach logs/latest.log (drag the file in here). After a freeze, attach logs/reshader-stall-<time>.txt too. For a shader pack that does not compile, the files in logs/reshader help as well.
     validations:
       required: true

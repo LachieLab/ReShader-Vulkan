@@ -43,6 +43,11 @@ public final class IrisApiImpl implements IrisApi {
 	}
 
 	@Override
+	public boolean supportsMultiBackend() {
+		return true;
+	}
+
+	@Override
 	public boolean isShaderPackInUse() {
 		return ShaderRenderer.isEnabled();
 	}

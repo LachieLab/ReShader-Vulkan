@@ -78,6 +78,12 @@ Vulkan (step 4). ReShader has been run with the
 ## When something is wrong
 
 - **The game does not start and names Iris:** remove Iris from `mods`.
+- **The window freezes:** leave it frozen for half a minute before closing it. ReShader writes
+  where the game is stuck to `logs/reshader-stall-<time>.txt`; attach that file and
+  `logs/latest.log` to your report.
+- **To find out whether ReShader is involved at all:** set `safeMode=true` in
+  `config/reshader.properties` and start the game. ReShader then changes nothing and loads no
+  pack. Set it back to `false` afterwards.
 - **No shaders, plain game:** press `K` (shaders may be off) and check with `O` that a pack is
   selected. A pack shown as unavailable needs something the game's Vulkan renderer does not
   have (compute shaders, images, storage buffers); the screen says what.
@@ -89,7 +95,7 @@ Vulkan (step 4). ReShader has been run with the
   mod's pipelines was given.
 
 When you [open an issue](https://github.com/LachieLab/ReShader-Vulkan/issues), please attach
-`logs/latest.log`, name the shader pack and its version, your GPU and driver, and the other
+`logs/latest.log` (and any `logs/reshader-stall-….txt`), name the shader pack and its version, your GPU and driver, and the other
 mods installed.
 
 ## Building it yourself

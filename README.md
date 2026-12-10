@@ -3,12 +3,12 @@
 A shader pack loader for Minecraft Java 26.3+ that runs on the game's Vulkan backend.
 
 ReShader loads Iris/OptiFine-format shader packs and drives them through Mojang's
-RenderPearl rendering API, so it works on the Vulkan backend (where Iris cannot run)
-and alongside Sodium.
+RenderPearl rendering API, so it works on the Vulkan backend and alongside Sodium. (Iris has
+run on Vulkan as well since its version 1.12.3; ReShader is an independent implementation.)
 
 Status: **alpha**. It runs the packs listed below and the modpack it was built for, but it has
-only been tested on a software Vulkan driver so far; frame rates on real hardware are not
-measured yet.
+only been run on a software Vulkan driver and one NVIDIA card so far. A freeze at startup on an
+AMD card is [open](docs/issues/0001-startup-freeze-amd-vulkan.md).
 
 **[Download](https://github.com/LachieLab/ReShader-Vulkan/releases)** ·
 **[Step-by-step install guide](docs/INSTALL.md)** ·

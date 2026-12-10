@@ -81,6 +81,14 @@ public final class DevHarness {
 			return;
 		}
 		ticksInWorld++;
+		// -Dreshader.dev.stall=<seconds> holds the thread up once, to see the stall watchdog at work.
+		if (ticksInWorld == 50 && Integer.getInteger("reshader.dev.stall", 0) > 0) {
+			try {
+				Thread.sleep(Integer.getInteger("reshader.dev.stall") * 1000L);
+			} catch (InterruptedException e) {
+				Thread.currentThread().interrupt();
+			}
+		}
 		// Nothing may pause the world during a run: not a lost focus, not a screen another mod opens.
 		client.options.pauseOnLostFocus = false;
 		if (client.gui.screen() != null && !guiView && !(client.gui.screen() instanceof LevelLoadingScreen)) {

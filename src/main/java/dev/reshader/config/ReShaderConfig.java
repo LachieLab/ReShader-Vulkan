@@ -21,6 +21,10 @@ public final class ReShaderConfig {
 	public boolean enabled = true;
 	/** File or folder name inside the shaderpacks directory; empty for none. */
 	public String shaderPack = "";
+	/** Seconds the render thread may stand still before its whereabouts are written down; 0 for never. */
+	public int stallReportSeconds = 20;
+	/** Leaves the game untouched at the next start, see {@link dev.reshader.compat.SafeMode}. */
+	public boolean safeMode;
 
 	public ReShaderConfig(Path file) {
 		this.file = file;
@@ -45,6 +49,14 @@ public final class ReShaderConfig {
 		}
 		this.enabled = !"false".equalsIgnoreCase(p.getProperty("enabled", "true").trim());
 		this.shaderPack = p.getProperty("shaderPack", "").trim();
+		this.safeMode = "true".equalsIgnoreCase(p.getProperty("safeMode", "false").trim());
+		try {
+			this.stallReportSeconds = Math.max(0, Integer.parseInt(p.getProperty("stallReportSeconds", "20").trim()));
+		} catch (NumberFormatException e) {
+			this.stallReportSeconds = 20;
+		}
+		// Settings that came with a newer version are written out, so that they can be found.
+		if (p.getProperty("safeMode") == null || p.getProperty("stallReportSeconds") == null) this.save();
 		return false;
 	}
 
@@ -94,10 +106,12 @@ public final class ReShaderConfig {
 		Properties p = new Properties();
 		p.setProperty("enabled", Boolean.toString(this.enabled));
 		p.setProperty("shaderPack", this.shaderPack);
+		p.setProperty("stallReportSeconds", Integer.toString(this.stallReportSeconds));
+		p.setProperty("safeMode", Boolean.toString(this.safeMode));
 		try {
 			Files.createDirectories(this.file.getParent());
 			try (Writer writer = Files.newBufferedWriter(this.file, StandardCharsets.UTF_8)) {
-				p.store(writer, "ReShader settings");
+				p.store(writer, "ReShader settings. safeMode=true leaves the game untouched at the next start; stallReportSeconds=0 turns freeze reports off");
 			}
 		} catch (IOException e) {
 			ReShader.LOGGER.warn("Could not write {}", this.file, e);

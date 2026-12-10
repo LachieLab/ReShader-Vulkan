@@ -18,6 +18,9 @@ public interface IrisApi {
 
 	int getMinorApiRevision();
 
+	/** Whether shader packs run on graphics backends other than OpenGL. */
+	boolean supportsMultiBackend();
+
 	/** Whether world rendering currently goes through a shader pack. */
 	boolean isShaderPackInUse();
 
