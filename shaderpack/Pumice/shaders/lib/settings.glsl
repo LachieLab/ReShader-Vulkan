@@ -24,6 +24,8 @@ const bool  shadowHardwareFiltering = false;
 #define HANDHELD_LIGHT
 #define BLOCKLIGHT_WARMTH 1.0 // [0.0 0.5 1.0 1.5]
 #define EMISSIVE_STRENGTH 1.0 // [0.0 0.5 0.75 1.0 1.25 1.5 2.0]
+//#define ORE_GLOW
+#define ORE_GLOW_LEVEL 3 // [1 2 3 4 5]
 #define MIN_LIGHT 1.0 // [0.0 0.5 1.0 1.5 2.0 3.0]
 //#define SSAO
 
@@ -49,14 +51,16 @@ const float ambientOcclusionLevel = 1.0; // [0.0 0.25 0.5 0.75 1.0]
 #define WAVING_PLANTS
 #define WAVING_LEAVES
 #define WAVING_SPEED 1.0 // [0.5 0.75 1.0 1.25 1.5 2.0]
+#define LEAF_TRANSPARENCY 0 // [0 25 50 75]
 
 // ---------------------------------------------------------------- Image
 
 #define BLOOM
-#define BLOOM_STRENGTH 1.0 // [0.5 0.75 1.0 1.25 1.5 2.0]
-#define FXAA
-#define FXAA_STEPS 6
-#define FXAA_SPECKLE 0.5
+#define BLOOM_LEVEL 3 // [1 2 3 4 5]
+#define GLOW_THRESHOLD 1.6 // [0.6 0.8 1.0 1.3 1.6 2.0 2.5 3.0 4.0]
+#define ANTI_ALIASING 2 // [0 1 2 3 4]
+#define AA_SENSITIVITY 2 // [1 2 3]
+#define AA_TEXTURE_SMOOTHING 2 // [0 1 2 3]
 #define SHARPENING 1 // [0 1 2 3 4]
 #define EXPOSURE 1.0 // [0.7 0.8 0.9 1.0 1.1 1.2 1.3 1.5]
 #define SATURATION 1.05 // [0.8 0.9 1.0 1.05 1.1 1.2 1.3]
@@ -97,3 +101,56 @@ const bool shadowtex1Nearest = true;
 #define ID_LAVA       10011
 #define ID_EMISSIVE   10020
 #define ID_FIRE       10021
+#define ID_ORE        10030
+#define ID_NETHER_ORE 10031
+
+// ---------------------------------------------------------------- Values worked out from the options
+
+// How much of the bloom is added to the image, by level.
+#if BLOOM_LEVEL == 1
+    #define BLOOM_AMOUNT 0.4
+#elif BLOOM_LEVEL == 2
+    #define BLOOM_AMOUNT 0.7
+#elif BLOOM_LEVEL == 3
+    #define BLOOM_AMOUNT 1.0
+#elif BLOOM_LEVEL == 4
+    #define BLOOM_AMOUNT 1.5
+#else
+    #define BLOOM_AMOUNT 2.2
+#endif
+
+// How much light an ore gives off by itself, by level.
+#if ORE_GLOW_LEVEL == 1
+    #define ORE_GLOW_AMOUNT 0.25
+#elif ORE_GLOW_LEVEL == 2
+    #define ORE_GLOW_AMOUNT 0.6
+#elif ORE_GLOW_LEVEL == 3
+    #define ORE_GLOW_AMOUNT 1.1
+#elif ORE_GLOW_LEVEL == 4
+    #define ORE_GLOW_AMOUNT 1.8
+#else
+    #define ORE_GLOW_AMOUNT 2.8
+#endif
+
+// How far the edge smoothing follows an edge: more steps find the ends of longer, shallower stairs.
+#if ANTI_ALIASING == 1
+    #define AA_STEPS 3
+#elif ANTI_ALIASING == 2
+    #define AA_STEPS 6
+#elif ANTI_ALIASING == 3
+    #define AA_STEPS 10
+#else
+    #define AA_STEPS 16
+#endif
+
+// The contrast a pixel needs before it counts as lying on an edge.
+#if AA_SENSITIVITY == 1
+    #define AA_EDGE_MIN 0.0833
+    #define AA_EDGE_RELATIVE 0.25
+#elif AA_SENSITIVITY == 2
+    #define AA_EDGE_MIN 0.0625
+    #define AA_EDGE_RELATIVE 0.166
+#else
+    #define AA_EDGE_MIN 0.0312
+    #define AA_EDGE_RELATIVE 0.1
+#endif

@@ -37,7 +37,7 @@ void main() {
                  + texture2D(colortex0, uv + pixel * vec2( 1.0,  1.0)).rgb;
         sum = min(sum * 0.25, vec3(24.0));
         float brightness = luma(sum);
-        result = sum * clamp((brightness - 1.6) / max(brightness, 1.0e-4), 0.0, 1.0);
+        result = sum * clamp((brightness - GLOW_THRESHOLD) / max(brightness, 1.0e-4), 0.0, 1.0);
 #else
         // A wide bell curve from seven taps; each off-centre tap reads two texels at once.
     #ifdef BLOOM_BLUR_X

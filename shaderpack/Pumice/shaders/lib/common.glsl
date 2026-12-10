@@ -31,6 +31,13 @@ vec3 decodeNormal(vec2 e) {
 }
 
 // Interleaved gradient noise: a well spread value per pixel.
+// An even 4 by 4 pattern of sixteen steps from 0 to just under 1, for thinning a surface out pixel by pixel.
+float orderedPattern(vec2 p) {
+    vec2 a = floor(p);
+    vec2 b = floor(p * 0.5);
+    return fract(a.x * 0.5 + a.y * a.y * 0.75) * 0.25 + fract(b.x * 0.5 + b.y * b.y * 0.75);
+}
+
 float pixelNoise(vec2 p) {
     return fract(52.9829189 * fract(dot(p, vec2(0.06711056, 0.00583715))));
 }

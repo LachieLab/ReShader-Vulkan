@@ -24,7 +24,7 @@ float lumaAt(vec2 uv) {
 void main() {
     vec3 color = texture2D(colortex0, texCoord).rgb;
 
-#if defined FXAA || SHARPENING > 0
+#if ANTI_ALIASING > 0 || SHARPENING > 0
     vec2 pixel = 1.0 / vec2(viewWidth, viewHeight);
     vec3 north = texture2D(colortex0, texCoord + vec2(0.0, pixel.y)).rgb;
     vec3 south = texture2D(colortex0, texCoord - vec2(0.0, pixel.y)).rgb;
@@ -34,7 +34,7 @@ void main() {
     float smoothed = 0.0;
 #endif
 
-#ifdef FXAA
+#if ANTI_ALIASING > 0
     float lumaM = luma(color);
     float lumaN = luma(north);
     float lumaS = luma(south);
@@ -44,7 +44,7 @@ void main() {
     float lumaMax = max(lumaM, max(max(lumaN, lumaS), max(lumaE, lumaW)));
     float range = lumaMax - lumaMin;
 
-    if (range > max(0.0625, lumaMax * 0.166)) {
+    if (range > max(AA_EDGE_MIN, lumaMax * AA_EDGE_RELATIVE)) {
         float lumaNE = lumaAt(texCoord + pixel);
         float lumaSW = lumaAt(texCoord - pixel);
         float lumaNW = lumaAt(texCoord + vec2(-pixel.x, pixel.y));
@@ -74,8 +74,8 @@ void main() {
         float frontLuma = 0.0;
         bool backDone = false;
         bool frontDone = false;
-        for (int i = 0; i < FXAA_STEPS; i++) {
-            float stride = i < 2 ? 1.0 : (i < 4 ? 2.0 : 4.0);
+        for (int i = 0; i < AA_STEPS; i++) {
+            float stride = i < 2 ? 1.0 : (i < 4 ? 2.0 : (i < 10 ? 4.0 : 8.0));
             if (!backDone) {
                 backDistance += stride;
                 backLuma = lumaAt(start - along * backDistance) - lumaEdge;
@@ -99,7 +99,7 @@ void main() {
         float around = (2.0 * (lumaN + lumaS + lumaE + lumaW) + lumaNE + lumaNW + lumaSE + lumaSW) / 12.0;
         float lone = clamp(abs(around - lumaM) / range, 0.0, 1.0);
         lone = lone * lone * (3.0 - 2.0 * lone);
-        blend = max(blend, lone * lone * FXAA_SPECKLE);
+        blend = max(blend, lone * lone * 0.25 * float(AA_TEXTURE_SMOOTHING));
 
         color = texture2D(colortex0, texCoord + (level ? vec2(0.0, across * blend) : vec2(across * blend, 0.0))).rgb;
         smoothed = clamp(blend * 4.0, 0.0, 1.0);

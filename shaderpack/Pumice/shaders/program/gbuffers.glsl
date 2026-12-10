@@ -250,6 +250,10 @@ void main() {
         color.rgb = mix(color.rgb, entityColor.rgb, entityColor.a);
     #endif
     if (color.a < alphaTestRef) discard;
+    #if defined GB_TERRAIN && LEAF_TRANSPARENCY > 0
+        // Leaves are thinned out pixel by pixel, which needs no sorting and still writes depth.
+        if (abs(blockId - float(ID_LEAVES)) < 0.5 && orderedPattern(gl_FragCoord.xy) < float(LEAF_TRANSPARENCY) * 0.01) discard;
+    #endif
 
     vec3 albedo = toLinear(color.rgb);
     vec2 levels = lightLevels();
@@ -303,6 +307,18 @@ void main() {
             float glow = blockId < float(ID_EMISSIVE) - 0.5 || blockId > float(ID_EMISSIVE) + 0.5 ? 1.0 : smoothstep(0.35, 0.8, luma(color.rgb));
             lit = mix(lit, albedo * (1.0 + 2.2 * EMISSIVE_STRENGTH), glow * min(EMISSIVE_STRENGTH * 4.0, 1.0));
         }
+        #ifdef ORE_GLOW
+            if (blockId > float(ID_ORE) - 0.5 && blockId < float(ID_NETHER_ORE) + 0.5) {
+                // Only the mineral glows, not the rock around it: in stone and deepslate it is what
+                // has colour, in netherrack it is what is bright.
+                float brightest = max(color.r, max(color.g, color.b));
+                float dullest = min(color.r, min(color.g, color.b));
+                float mineral = blockId < float(ID_ORE) + 0.5
+                    ? smoothstep(0.16, 0.34, (brightest - dullest) / max(brightest, 1.0e-4)) * smoothstep(0.08, 0.25, brightest)
+                    : smoothstep(0.42, 0.66, luma(color.rgb));
+                lit += albedo * mineral * ORE_GLOW_AMOUNT;
+            }
+        #endif
     #endif
 
     #ifdef GB_WATER
