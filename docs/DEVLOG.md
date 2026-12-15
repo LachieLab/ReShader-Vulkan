@@ -11,7 +11,7 @@ those, read `git log` and the release notes.
 - **What and why.** The owner chose a middle brightness of 64 for the torch room of the cave scene
   (it was 71 before the falloff change, 52 after it, and BSL has 44). `blockLightColor` now falls
   off between the two: at a light it is about a sixth brighter than the original, at light level 9
-  about three quarters of it, at level 6 a little under half.
+  about three quarters of it, at level 6 about half.
 - **Checked.** Lavapipe, Sodium 0.9.2. Cave scene, 5th / 50th / 95th percentile of 255: torches
   23 / 64 / 115, lanterns 32 / 67 / 109, glowstone 30 / 64 / 110, coloured 26 / 71 / 121. Daylight
   scene: under the roof the middle is 71 (76 originally), midnight 9 / 28 / 81. Validation on in the
