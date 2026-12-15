@@ -40,25 +40,30 @@ tree is; whether sunlit surfaces burn out; whether night is dark and still reada
 
 ## 2. Dark cave: stone lit by one kind of light at a time
 
-Four sealed rooms of stone, 7 by 5 by 10 inside, with no daylight: torches; lanterns (one standing,
-one hanging); glowstone (one on the floor, one in the ceiling); coloured lights (soul lantern, soul
-torch, redstone torch, copper torch, sea lantern).
+Eight sealed rooms of stone, 7 by 5 by 10 inside, with no daylight. First row: torches; lanterns
+(one standing, one hanging); glowstone (one on the floor, one in the ceiling); coloured lights mixed
+(soul lantern, soul torch, redstone torch, copper torch, sea lantern). Second row, one colour each:
+soul fire; redstone torches; copper lantern and torch; sea lanterns.
 
 Commands:
 
 ```
-gamemode creative;time set 6000;weather clear;execute in minecraft:overworld run tp @s 234.5 120 182.5 0 5;fill 230 119 180 262 126 192 stone;fill 231 120 181 237 124 190 air;fill 239 120 181 245 124 190 air;fill 247 120 181 253 124 190 air;fill 255 120 181 261 124 190 air;setblock 233 120 188 torch;setblock 236 120 185 torch;setblock 242 120 188 lantern;setblock 243 124 185 lantern[hanging=true];setblock 250 120 188 glowstone;setblock 251 125 185 glowstone;setblock 256 120 188 soul_lantern;setblock 258 120 188 redstone_torch;setblock 260 120 188 sea_lantern;setblock 257 120 185 copper_torch;setblock 259 120 185 soul_torch;clear @s
+gamemode creative;time set 6000;weather clear;execute in minecraft:overworld run tp @s 234.5 120 182.5 0 5;fill 230 119 180 262 126 192 stone;fill 231 120 181 237 124 190 air;fill 239 120 181 245 124 190 air;fill 247 120 181 253 124 190 air;fill 255 120 181 261 124 190 air;setblock 233 120 188 torch;setblock 236 120 185 torch;setblock 242 120 188 lantern;setblock 243 124 185 lantern[hanging=true];setblock 250 120 188 glowstone;setblock 251 125 185 glowstone;setblock 256 120 188 soul_lantern;setblock 258 120 188 redstone_torch;setblock 260 120 188 sea_lantern;setblock 257 120 185 copper_torch;setblock 259 120 185 soul_torch;fill 230 119 193 262 126 205 stone;fill 231 120 194 237 124 203 air;fill 239 120 194 245 124 203 air;fill 247 120 194 253 124 203 air;fill 255 120 194 261 124 203 air;setblock 234 120 201 soul_lantern;setblock 232 120 198 soul_torch;setblock 242 120 201 redstone_torch;setblock 244 120 198 redstone_torch;setblock 250 120 201 copper_lantern;setblock 248 120 198 copper_torch;setblock 258 120 201 sea_lantern;setblock 259 125 198 sea_lantern;clear @s
 ```
 
-Views (torches; lanterns; glowstone; coloured), with `-Prs.dev.viewTicks=40` so the light has settled:
+Views (the rooms in the order above), with `-Prs.dev.viewTicks=40` so the light has settled:
 
 ```
-final;/tp @s 242.5 120 182.5 0 5;final;/tp @s 250.5 120 182.5 0 5;final;/tp @s 258.5 120 182.5 0 5;final
+final;/tp @s 242.5 120 182.5 0 5;final;/tp @s 250.5 120 182.5 0 5;final;/tp @s 258.5 120 182.5 0 5;final;/tp @s 234.5 120 195.5 0 5;final;/tp @s 242.5 120 195.5 0 5;final;/tp @s 250.5 120 195.5 0 5;final;/tp @s 258.5 120 195.5 0 5;final
 ```
 
 Look at: whether each light makes a pool that falls away into darker corners, or lights the room
 evenly; how warm the light is; whether the light source itself looks lit; whether a coloured light
-colours what is around it.
+colours what is around it, without an edge where the colour stops, and whether the warm rooms have
+stayed warm.
+
+The player's arm takes up a twentieth of the picture and its skin changes from run to run; it can
+move the 95th percentile by ten or more.
 
 ## Also worth a shot
 
@@ -69,4 +74,4 @@ leaves the player there; the scenes above start by going back to the overworld f
 ## Not covered yet
 
 Water and reflections, under water, a natural cave with ores and lava, large distances and fog,
-entities, held lights.
+entities, held lights, and coloured light while the camera turns and a light leaves the view.

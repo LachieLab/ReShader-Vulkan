@@ -37,6 +37,10 @@ option.sunPathRotation.comment=Tilts the path of the sun and moon, so shadows fa
 
 option.HANDHELD_LIGHT=Handheld Light
 option.HANDHELD_LIGHT.comment=A light source in your hand lights up your surroundings.
+option.COLORED_LIGHT=Coloured Light
+option.COLORED_LIGHT.comment=Lights that are not warm - soul fire, redstone, copper, sea lanterns - light their surroundings in their own colour. Works from the lights you can see: one that is out of view lights in the usual warm colour.
+option.COLORED_LIGHT_STRENGTH=Coloured Light Strength
+option.COLORED_LIGHT_STRENGTH.comment=How far a coloured light replaces the warm colour.
 option.BLOCKLIGHT_WARMTH=Torch Light Warmth
 option.BLOCKLIGHT_WARMTH.comment=How orange the light of torches and other blocks is.
 option.EMISSIVE_STRENGTH=Glow Strength

@@ -22,6 +22,8 @@ const bool  shadowHardwareFiltering = false;
 // ---------------------------------------------------------------- Lighting
 
 #define HANDHELD_LIGHT
+#define COLORED_LIGHT
+#define COLORED_LIGHT_STRENGTH 1.0 // [0.5 0.75 1.0]
 #define BLOCKLIGHT_WARMTH 1.0 // [0.0 0.5 1.0 1.5]
 #define EMISSIVE_STRENGTH 1.0 // [0.0 0.5 0.75 1.0 1.25 1.5 2.0]
 //#define ORE_GLOW
@@ -72,15 +74,18 @@ const float ambientOcclusionLevel = 1.0; // [0.0 0.25 0.5 0.75 1.0]
     colortex0  scene colour, linear and unclamped until the last composite program
     colortex1  rg: normal, b: material, a: sky light
     colortex2  bloom work area
+    colortex4  coloured light work area; its smallest corner is kept for the next frame
 
 const int colortex0Format = RGBA16F;
 const int colortex1Format = RGBA8;
 const int colortex2Format = R11F_G11F_B10F;
+const int colortex4Format = RGBA16F;
 const int shadowcolor0Format = RGBA8;
 
 const vec4 colortex0ClearColor = vec4(0.0, 0.0, 0.0, 1.0);
 const vec4 colortex1ClearColor = vec4(0.0, 0.0, 0.0, 0.0);
 const bool colortex2Clear = false;
+const bool colortex4Clear = false;
 const bool shadowcolor0Nearest = false;
 const bool shadowtex0Nearest = true;
 const bool shadowtex1Nearest = true;
@@ -89,6 +94,7 @@ const bool shadowtex1Nearest = true;
 // Materials written to colortex1.b
 #define MAT_NONE   0.0
 #define MAT_SOLID  0.2
+#define MAT_LIGHT  0.4
 #define MAT_WATER  0.6
 #define MAT_HAND   0.8
 
@@ -105,6 +111,14 @@ const bool shadowtex1Nearest = true;
 #define ID_NETHER_ORE 10031
 
 // ---------------------------------------------------------------- Values worked out from the options
+
+// Coloured light: the share of the screen its smallest picture takes, the distance in its
+// texels at which a light counts half, and what the colours are multiplied by to keep small amounts exact.
+#define LIGHT_TILE 0.0625
+#define LIGHT_REACH 4.0
+#define LIGHT_SCALE 256.0
+// How much of a light has to be in view before its colour counts fully.
+#define LIGHT_SEEN 0.02
 
 // How much of the bloom is added to the image, by level.
 #if BLOOM_LEVEL == 1

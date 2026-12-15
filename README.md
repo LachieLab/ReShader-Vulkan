@@ -54,12 +54,18 @@ the mod.
 
 Pumice draws soft, coloured shadows, a sky and fog built from the game's own colours (so
 biomes, weather and other mods' changes carry through), reflective waving water, waving plants,
-warm block light with a held-light effect, glowing light sources, new chunks that come out of
+warm block light with a held-light effect, coloured light around lights that are not warm (soul
+fire, redstone, copper, sea lanterns), glowing light sources, new chunks that come out of
 the fog rather than appear at once, bloom, tone mapping, edge smoothing and sharpening.
 Reflections of the world in water, shafts of light and ambient occlusion are optional. Almost
 all of the work is done while the world is drawn; with the default settings only the sky,
 bloom and the final image need passes of their own. The Nether and the End have their own
 lighting, and the Nether needs no shadow pass at all.
+
+Coloured light is worked out from the lights in view, at a 256th of the screen's size: a spot takes
+the colour of the lights nearest to it on the screen. A coloured light that is out of view lights in
+the usual warm colour until it comes into view, and two lights of different colours that are close
+together on the screen share their colours. It can be turned off under *Lighting*.
 
 Pumice is an ordinary pack in the Iris/OptiFine format and holds no code from other packs.
 

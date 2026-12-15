@@ -143,8 +143,26 @@ vec2 lightLevels() {
     return clamp((lmCoord - 1.0 / 32.0) * (32.0 / 30.0), 0.0, 1.0);
 }
 
+#if defined COLORED_LIGHT && (defined LIT_FULL || defined LIT_SIMPLE)
+    uniform sampler2D colortex4;
+    #define LIGHT_LOOKUP
+#endif
+
 vec3 blockLightColor(float level) {
     vec3 tint = mix(vec3(1.0, 0.86, 0.72), vec3(1.0, 0.55, 0.26), clamp(BLOCKLIGHT_WARMTH * 0.6, 0.0, 1.0));
+#ifdef LIGHT_LOOKUP
+    // The colour of the lights that were in view around this spot in the last frame.
+    vec2 size = vec2(viewWidth, viewHeight);
+    vec2 uv = min(gl_FragCoord.xy * LIGHT_TILE, floor(size * LIGHT_TILE) - 0.5) / size;
+    vec3 seen = texture2D(colortex4, uv).rgb;
+    float amount = max(seen.r, max(seen.g, seen.b));
+    vec3 hue = seen / max(amount, 1.0e-6);
+    // A light that is warm anyway leaves the warm colour as it is; one of another colour replaces it,
+    // at about the same brightness.
+    float other = smoothstep(0.25, 0.6, distance(hue, tint));
+    hue *= luma(tint) / max(luma(hue), 0.3);
+    tint = mix(tint, hue, other * COLORED_LIGHT_STRENGTH * amount / (amount + LIGHT_SEEN));
+#endif
     // Bright close to a light and falling away quickly, so a light makes a pool rather than an evenly lit room.
     float square = level * level;
     return tint * (square * square * 2.65 + square * 0.32 + level * 0.05);
@@ -308,6 +326,9 @@ void main() {
             // Light sources glow by themselves, their brightest texels the most.
             float glow = blockId < float(ID_EMISSIVE) - 0.5 || blockId > float(ID_EMISSIVE) + 0.5 ? 1.0 : smoothstep(0.35, 0.8, luma(color.rgb));
             lit = mix(lit, albedo * (1.0 + 2.2 * EMISSIVE_STRENGTH), glow * min(EMISSIVE_STRENGTH * 4.0, 1.0));
+            // Coloured light takes its colours from these texels.
+            // A red or blue flame is bright in one channel only.
+            if (max(glow, smoothstep(0.55, 0.85, max(color.r, max(color.g, color.b)))) > 0.5) material = MAT_LIGHT;
         }
         #ifdef ORE_GLOW
             if (blockId > float(ID_ORE) - 0.5 && blockId < float(ID_NETHER_ORE) + 0.5) {

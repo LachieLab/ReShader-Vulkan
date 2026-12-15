@@ -5,6 +5,36 @@ rule are in [`CLAUDE.md`](../CLAUDE.md). Releases have their own notes in `docs/
 state of things now is in [`HANDOVER.md`](HANDOVER.md). Entries before 2026-12-10 were not kept; for
 those, read `git log` and the release notes.
 
+## 2026-12-15: Pumice: coloured block light
+*Where: cloud session. Commit: this one.*
+
+- **What and why.** The owner asked for coloured block light in Pumice. The game gives a pack only
+  how much block light reaches a spot, not from what; a pack that wants the colour has to find the
+  lights itself. Pumice does it on the screen, which costs little: glowing texels of light blocks are
+  marked while the world is drawn (`MAT_LIGHT` in colortex1), four small programs (`deferred1` to
+  `deferred4`, source `shaders/program/light.glsl`) reduce them to a picture a 256th of the screen's
+  size and spread every light over all of it, and the geometry programs of the next frame read the
+  colour for their spot from it (`blockLightColor` in `gbuffers.glsl`). A warm light leaves the usual
+  warm colour alone; another colour replaces it at about the same brightness. New options under
+  *Lighting*: Coloured Light (on in Medium and High, off in Low) and Coloured Light Strength. One new
+  buffer, colortex4.
+- **Checked.** Lavapipe, Sodium 0.9.2, validation on, no messages from Pumice. The cave scene, which
+  now has four more rooms of one colour each: soul fire lights its room blue-green, redstone red,
+  copper green, sea lanterns pale blue; torches, lanterns and glowstone look as before (middle
+  brightness 62, 66, 62 against 64, 67, 64). The daylight scene looks as before. `./gradlew build`:
+  71 tests, 0 failed.
+- **Found on the way.** The first version spread a light 24 texels and left a visible edge there; it
+  now spreads over the whole small picture. Red and blue flames were not picked up because they are
+  bright in one channel only; they are now.
+- **Known limits.** A coloured light out of view lights warm until it is in view. Lights of
+  different colours close together on the screen share their colours: in the copper room the orange
+  body of the lantern counts as a light too and keeps the left half warm. Held lights and glowing
+  entities have no colour. The colour is a frame late.
+- **Not checked.** A real card; the cost in frame time; turning the camera, or a light entering and
+  leaving the view; the option switched off in the game (its programs and lookup are compiled out);
+  the Low profile; the Nether and the End with it on; with other mods' light blocks, which are not
+  in `block.properties` and so have no colour.
+
 ## 2026-12-15: Pumice's block light eased to a torch-room middle of 64
 *Where: cloud session. Commit: this one.*
 
