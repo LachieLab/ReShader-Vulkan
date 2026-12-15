@@ -146,8 +146,8 @@ vec2 lightLevels() {
 vec3 blockLightColor(float level) {
     vec3 tint = mix(vec3(1.0, 0.86, 0.72), vec3(1.0, 0.55, 0.26), clamp(BLOCKLIGHT_WARMTH * 0.6, 0.0, 1.0));
     // Bright close to a light and falling away quickly, so a light makes a pool rather than an evenly lit room.
-    float cube = level * level * level;
-    return tint * (cube * cube * 3.2 + cube * 0.5 + level * 0.05);
+    float square = level * level;
+    return tint * (square * square * 2.65 + square * 0.32 + level * 0.05);
 }
 
 // The game shades the faces of a block by direction; with a pack that is left to the shaders.

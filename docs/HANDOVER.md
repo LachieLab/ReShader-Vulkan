@@ -38,7 +38,8 @@ working first, then fast.
   - Pumice has the mod's version: `Pumice-<version>.zip`, in the jar and in the shaderpacks folder.
     The mod removes the copy an earlier version installed and hands its settings and selection on.
   - Pumice's tone curve is gentler: softer texture contrast, lighter shadows (2026-12-15).
-  - Pumice's block light falls off faster, so a torch makes a pool of light (2026-12-15).
+  - Pumice's block light falls off somewhat faster, towards a pool of light around a torch; the
+    owner set the amount (torch room of the cave scene at a middle brightness of 64) (2026-12-15).
   - Issue 1 write-up: the problem came with Vulkan, with or without ReShader.
   A jar built from `main` now is still named `…alpha.7…` although it differs from the released one.
 - Published releases, all pre-releases: alpha.1, alpha.3, alpha.4, alpha.5, alpha.7. alpha.2 and
