@@ -15,9 +15,15 @@ uniform sampler2D colortex2;
 uniform float viewWidth;
 uniform float viewHeight;
 
-// A filmic curve: near-linear in the mid tones, rolling off smoothly towards white.
-vec3 filmic(vec3 x) {
-    return clamp((x * (2.51 * x + 0.03)) / (x * (2.43 * x + 0.59) + 0.14), 0.0, 1.0);
+// A gentle curve: dark tones are lifted and mid tones kept apart less than a filmic curve does,
+// so the texels of a texture stand out less from one another. The very darkest tones are held
+// down (TOE), so that night stays night; brightness of WHITE and above is white.
+const float WHITE = 3.2;
+const float TOE = 0.01;
+
+vec3 gentle(vec3 x) {
+    x = x * x / (x + TOE);
+    return clamp(x * (1.0 + x / (WHITE * WHITE)) / (1.0 + x), 0.0, 1.0);
 }
 
 void main() {
@@ -30,7 +36,7 @@ void main() {
     color += texture2D(colortex2, uv).rgb * 0.32 * BLOOM_AMOUNT;
 #endif
 
-    color = filmic(color * 0.5 * EXPOSURE);
+    color = gentle(color * EXPOSURE);
     color = pow(color, vec3(1.0 / 2.2));
 
     color = mix(vec3(luma(color)), color, SATURATION);

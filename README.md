@@ -154,6 +154,10 @@ Sodium is supported (terrain is drawn by Sodium, shaded by the pack).
 
 ## Development
 
+Start with [`CLAUDE.md`](CLAUDE.md): every change is written up in [`docs/DEVLOG.md`](docs/DEVLOG.md) and
+keeps [`docs/HANDOVER.md`](docs/HANDOVER.md) true, in the same commit, so the next person or session can
+carry on from the repository alone.
+
 `-Dreshader.debug.pipelines=true` logs which pack program every pipeline is routed to, which is
 the first thing to look at when another mod's geometry is not shaded as expected.
 
