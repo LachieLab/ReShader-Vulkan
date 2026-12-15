@@ -21,6 +21,7 @@ A change is not finished until the documents are. They go in the **same commit**
 | Anything at all | A new entry at the top of `docs/DEVLOG.md` (form below). |
 | Something `docs/HANDOVER.md` says: state, open questions, what is untested, how to run things, house rules | Correct that page. It describes the present; it has no history. |
 | What a player sees or does: features, options, pack compatibility, limits | `README.md`, and `docs/INSTALL.md` if installing or troubleshooting changed. |
+| How the picture looks: a pack's lighting, colours or tone curve, or the uniforms and matrices packs read | Run the scenes in `docs/VISUAL-TESTS.md` before and after, and put what was seen in the DEVLOG entry. A new kind of scene goes into that file. |
 | A Pumice option | `shaderpack/Pumice/shaders/lang/en_US.lang` and the Pumice section of `README.md`. |
 | A new version | `docs/RELEASING.md`, every step; the notes go in `docs/releases/vX.md`. |
 | A bug that takes more than one sitting | A file of its own, `docs/issues/NNNN-short-name.md`: what was reported, what was tried, what was found, what is still unknown. DEVLOG points to it. |

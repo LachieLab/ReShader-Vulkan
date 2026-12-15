@@ -29,6 +29,7 @@ working first, then fast.
 | `…/compat`, `…/config`, `…/gui`, `…/terrain` | safe mode and Iris API, `config/reshader.properties`, the pack screen, Sodium terrain |
 | `shaderpack/Pumice` | the bundled pack; built into the jar at `reshader/packs/Pumice-<version>.zip` |
 | `docs/INSTALL.md`, `docs/RELEASING.md`, `docs/releases/`, `docs/issues/` | install guide, release steps, notes per version, the one long investigation |
+| `docs/VISUAL-TESTS.md`, `docs/DEVLOG.md` | scenes for judging a pack's look; what was done and when |
 
 ## State
 
@@ -37,6 +38,7 @@ working first, then fast.
   - Pumice has the mod's version: `Pumice-<version>.zip`, in the jar and in the shaderpacks folder.
     The mod removes the copy an earlier version installed and hands its settings and selection on.
   - Pumice's tone curve is gentler: softer texture contrast, lighter shadows (2026-12-15).
+  - Pumice's block light falls off faster, so a torch makes a pool of light (2026-12-15).
   - Issue 1 write-up: the problem came with Vulkan, with or without ReShader.
   A jar built from `main` now is still named `…alpha.7…` although it differs from the released one.
 - Published releases, all pre-releases: alpha.1, alpha.3, alpha.4, alpha.5, alpha.7. alpha.2 and
@@ -117,8 +119,9 @@ The game is run from Gradle. The dev harness loads a world, runs commands, takes
   the repository; make a creative world and name it in `rs.dev.world`.
 - A pack given with `-PreshaderDev` stays selected for the whole run; `pack:<file>.zip` views do
   nothing then. To compare two packs, do two runs.
-- For a look comparison, build a small scene with `fill` commands in `rs.dev.commands` and shoot it
-  at fixed times (`/time set 6000`, `11500`, `18000`), once per pack.
+- For judging how a pack looks there are fixed scenes, with the commands to build them, in
+  [`VISUAL-TESTS.md`](VISUAL-TESTS.md): daylight with common blocks, and dark stone rooms lit by
+  torches, lanterns, glowstone and coloured lights.
 
 ## What has never been tested
 
@@ -130,7 +133,8 @@ RTX 5090 reaching the title screen (2026-12-11), and the owner's own play on tha
 - The hurt tilt and the nausea warp, which go through the same matrix as view bobbing.
 - `driverExclusiveFullscreen=false` on a driver that has `VK_EXT_full_screen_exclusive`. Lavapipe
   does not, so the code that chains the request into swapchain creation has never executed.
-- Pumice's gentler tone curve on a real display, in caves, and under water.
+- Pumice's gentler tone curve and faster block-light falloff on a real display, in a natural cave,
+  in the Nether after the falloff change, and under water.
 - The instance packs (`.mrpack`): never imported into a launcher after being repacked.
 - Anything on AMD beyond one reporter's logs.
 

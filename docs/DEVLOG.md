@@ -5,6 +5,36 @@ rule are in [`CLAUDE.md`](../CLAUDE.md). Releases have their own notes in `docs/
 state of things now is in [`HANDOVER.md`](HANDOVER.md). Entries before 2026-12-10 were not kept; for
 those, read `git log` and the release notes.
 
+## 2026-12-15: Cave lighting added to the visual tests; Pumice's block light falls off faster
+*Where: cloud session. Commit: this one.*
+
+- **What and why.** The owner asked for dark stone caves lit by torches, lanterns, glowstone and
+  coloured lights to be part of visual testing. `docs/VISUAL-TESTS.md` is new and holds that scene
+  and the daylight scene of the entry below, as commands anyone can run. The first run of the cave
+  scene showed Pumice lighting a room evenly from wall to wall where BSL makes a pool of light around
+  each source, so Pumice's block light (`blockLightColor` in `shaders/program/gbuffers.glsl`) now
+  falls away faster: about a third brighter right at a light, less than half as bright at light
+  level 9, a quarter at level 6. This was not asked for in so many words; it follows from the
+  owner's wish for BSL's look. It is one function, and easy to put back.
+- **Checked.** Lavapipe, Sodium 0.9.2, validation on, no messages from Pumice. Brightness of the
+  whole picture, 5th / 50th / 95th percentile of 255:
+
+  | Room | Pumice before | Pumice now | BSL |
+  |---|---|---|---|
+  | Torches | 32 / 71 / 117 | 16 / 52 / 110 | 21 / 44 / 110 |
+  | Lanterns | 39 / 74 / 114 | 22 / 54 / 101 | 25 / 43 / 99 |
+  | Glowstone | 38 / 72 / 114 | 21 / 51 / 103 | 24 / 41 / 105 |
+  | Coloured | 36 / 77 / 122 | 18 / 59 / 118 | 23 / 47 / 125 |
+
+  The daylight scene again: noon and late afternoon as before within a few steps; under the roof the
+  middle went from 76 to 65; at midnight the torch's reach is shorter (95th percentile 87 to 52).
+  `./gradlew build`: 71 tests, 0 failed, 1 skipped.
+- **Seen and left.** In both packs a coloured light does not colour the stone around it: soul,
+  redstone and copper light arrive as the same warm light. Pumice has no coloured block light. In
+  Pumice the flame of a torch and the face of glowstone look less lit than in BSL.
+- **Not checked.** A real card; a natural cave; long tunnels where light level drops below 6; lava;
+  held lights; the Nether, whose light this function also shapes, after this change.
+
 ## 2026-12-15: Pumice softer and a little lighter; documentation procedure
 *Where: cloud session. Commit: this one.*
 

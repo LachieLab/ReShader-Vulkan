@@ -1,0 +1,72 @@
+# Visual tests
+
+Scenes for judging how a pack looks, Pumice above all. They are built with commands, so they are the
+same on every machine and in every world; any creative world will do. Run them whenever a change can
+alter the picture (a pack's lighting, colours, tone curve, fog, or the uniforms and matrices packs
+read), once before the change and once after, and for a look that is meant to resemble another
+pack, once with that pack too. The reference for Pumice's look is BSL.
+
+Each scene is a list of commands for `rs.dev.commands` and a list of views for `rs.dev.views`
+(see "Running and testing" in [`HANDOVER.md`](HANDOVER.md)); every `final` in the views is one
+screenshot, in order. One run per pack: `-PreshaderDev=<pack>` keeps that pack for the whole run.
+
+```bash
+./gradlew runClient "--args=--graphicsBackend vulkan --width 1280 --height 720 --vulkanValidation" -PreshaderDev=<pack> -Prs.dev.world=<world> "-Prs.dev.commands=<commands>" "-Prs.dev.views=<views>" -Prs.dev.exit=true
+```
+
+Put the shots of before, after and the reference side by side, and write into the DEVLOG entry what
+was seen, with the 5th / 50th / 95th percentile of brightness of each shot where the change is about
+light or dark. The player's skin differs from run to run; the arm is not part of the comparison.
+
+## 1. Daylight: common blocks, sun, shade and night
+
+Grass, a wall of stone, planks, bricks, cobblestone, spruce logs and deepslate bricks, a tree, sand,
+gravel, a furnace and a crafting table, and a roof on posts with a torch under it.
+
+Commands:
+
+```
+gamemode creative;time set 6000;weather clear;execute in minecraft:overworld run tp @s 200.5 121 192 0 8;fill 180 119 180 220 119 220 grass_block;fill 180 120 180 220 135 220 air;fill 185 120 215 215 126 215 stone;fill 185 120 214 190 125 214 oak_planks;fill 191 120 214 196 125 214 bricks;fill 197 120 214 202 125 214 cobblestone;fill 203 120 214 208 125 214 spruce_log;fill 209 120 214 215 125 214 deepslate_bricks;fill 190 120 200 192 120 202 dirt;fill 191 121 201 191 125 201 oak_log;fill 189 124 199 193 126 203 oak_leaves;fill 205 120 196 213 120 204 sand;fill 206 124 206 214 124 213 oak_planks;fill 206 120 206 206 123 206 oak_log;fill 214 120 206 214 123 206 oak_log;setblock 210 120 212 torch;fill 196 120 205 200 120 208 gravel;setblock 198 120 203 crafting_table;setblock 200 120 203 furnace;fill 194 120 196 196 120 198 short_grass;clear @s
+```
+
+Views (noon; under the roof; late afternoon; midnight):
+
+```
+final;/tp @s 210.5 120 203 0 5;final;/time set 11500;/tp @s 200.5 121 192 0 8;final;/time set 18000;final
+```
+
+Look at: how far the texels of one texture stand apart; how dark the shade under the roof and the
+tree is; whether sunlit surfaces burn out; whether night is dark and still readable.
+
+## 2. Dark cave: stone lit by one kind of light at a time
+
+Four sealed rooms of stone, 7 by 5 by 10 inside, with no daylight: torches; lanterns (one standing,
+one hanging); glowstone (one on the floor, one in the ceiling); coloured lights (soul lantern, soul
+torch, redstone torch, copper torch, sea lantern).
+
+Commands:
+
+```
+gamemode creative;time set 6000;weather clear;execute in minecraft:overworld run tp @s 234.5 120 182.5 0 5;fill 230 119 180 262 126 192 stone;fill 231 120 181 237 124 190 air;fill 239 120 181 245 124 190 air;fill 247 120 181 253 124 190 air;fill 255 120 181 261 124 190 air;setblock 233 120 188 torch;setblock 236 120 185 torch;setblock 242 120 188 lantern;setblock 243 124 185 lantern[hanging=true];setblock 250 120 188 glowstone;setblock 251 125 185 glowstone;setblock 256 120 188 soul_lantern;setblock 258 120 188 redstone_torch;setblock 260 120 188 sea_lantern;setblock 257 120 185 copper_torch;setblock 259 120 185 soul_torch;clear @s
+```
+
+Views (torches; lanterns; glowstone; coloured), with `-Prs.dev.viewTicks=40` so the light has settled:
+
+```
+final;/tp @s 242.5 120 182.5 0 5;final;/tp @s 250.5 120 182.5 0 5;final;/tp @s 258.5 120 182.5 0 5;final
+```
+
+Look at: whether each light makes a pool that falls away into darker corners, or lights the room
+evenly; how warm the light is; whether the light source itself looks lit; whether a coloured light
+colours what is around it.
+
+## Also worth a shot
+
+Rain (`/weather rain`), the Nether (`/execute in minecraft:the_nether run tp @s 0 80 0`) and the End
+(`/execute in minecraft:the_end run tp @s 20 70 0 90 10`). A run that visits another dimension
+leaves the player there; the scenes above start by going back to the overworld for that reason.
+
+## Not covered yet
+
+Water and reflections, under water, a natural cave with ores and lava, large distances and fog,
+entities, held lights.
