@@ -13,7 +13,7 @@ those, read `git log` and the release notes.
   and the daylight scene of the entry below, as commands anyone can run. The first run of the cave
   scene showed Pumice lighting a room evenly from wall to wall where BSL makes a pool of light around
   each source, so Pumice's block light (`blockLightColor` in `shaders/program/gbuffers.glsl`) now
-  falls away faster: about a third brighter right at a light, less than half as bright at light
+  falls away faster: a little under half as bright again right at a light, less than half as bright at light
   level 9, a quarter at level 6. This was not asked for in so many words; it follows from the
   owner's wish for BSL's look. It is one function, and easy to put back.
 - **Checked.** Lavapipe, Sodium 0.9.2, validation on, no messages from Pumice. Brightness of the
