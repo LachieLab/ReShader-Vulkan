@@ -5,6 +5,16 @@ rule are in [`CLAUDE.md`](../CLAUDE.md). Releases have their own notes in `docs/
 state of things now is in [`HANDOVER.md`](HANDOVER.md). Entries before 2026-12-10 were not kept; for
 those, read `git log` and the release notes.
 
+## 2026-12-16: Owner keeps coloured light on by default
+*Where: cloud session. Commit: this one. No code changed.*
+
+- **What and why.** Asked whether Pumice's Coloured Light should stay on by default at the measured
+  cost (10 to 14% on lavapipe, entry below), the owner said yes. It stays on in the Medium and High
+  profiles and off in Low, as committed in `6f3aa0c`. The owner also repeated that all changes go to
+  `main` on the remote, which is already a house rule in `HANDOVER.md`.
+- **Not checked.** The cost on a real graphics card is still unmeasured; if it turns out high there,
+  this decision may be worth asking again.
+
 ## 2026-12-16: Pumice's coloured light remembers lights that are out of view
 *Where: cloud session. Commit: this one.*
 
