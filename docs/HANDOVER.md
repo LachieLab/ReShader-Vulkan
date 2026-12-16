@@ -47,6 +47,12 @@ working first, then fast.
   - On any backend but Vulkan, shaders stay off (the pack is not loaded), with a message on `K` and
     on the pack screen. Before, the pack failed to link on OpenGL and the world lost its terrain,
     even after `K` turned shaders off (2026-12-16).
+  - Switching shaders on or off in a world (`K`, the pack screen) keeps the terrain. Before, the
+    world lost all its terrain until it was reloaded (2026-12-16).
+  - Pack programs read block and entity textures nearest-filtered, so close-up textures stay
+    pixelated, as on OpenGL. The game's Vulkan renderer binds them linear and picks the texel in
+    its own shaders (2026-12-16).
+  - The "Shader Packs..." button in Video Settings no longer doubles when the GUI scale changes.
   A jar built from `main` now is still named `…alpha.7…` although it differs from the released one.
 - Published releases, all pre-releases: alpha.1, alpha.3, alpha.4, alpha.5, alpha.7. alpha.2 and
   alpha.6 were never published; alpha.7 contains all of alpha.6.
@@ -112,6 +118,12 @@ The game is run from Gradle. The dev harness loads a world, runs commands, takes
 ./gradlew runClient "--args=--graphicsBackend vulkan --width 1280 --height 720 --vulkanValidation" -PreshaderDev=<path to a pack, or leave the switch out for Pumice> -Prs.dev.world=<world folder name> "-Prs.dev.commands=time set noon;tp @s 0 80 0" "-Prs.dev.views=final;walk:on;final;final;walk:off" -Prs.dev.exit=true
 ```
 
+- With no network to Fabric's and Mojang's servers (a cloud session), the game still runs offline
+  from a Gradle home and JDK 25 copied from a machine that has built it: `GRADLE_USER_HOME=<copy>`,
+  `JAVA_HOME=<jdk>`, `--offline`, with the Modrinth repository in `build.gradle` pointed at a local
+  file maven holding the Sodium and Mod Menu jars (that edit is never committed). Lavapipe:
+  `VK_ICD_FILENAMES=/opt/lavapipe/lvp_icd.json`, under `xvfb-run`. Done this way on 2026-12-16 with
+  the owner's archlachie Gradle home and a copy of a world.
 - `-PreshaderRunDir=<dir>` uses another game directory (one holding a modpack, say); the default is
   `run/`. Run directories are ignored by git; mods and packs go into them, never into the repository.
 - `-Prs.<key>=<value>` becomes `-Dreshader.<key>=<value>`. Used so far: `rs.dev.world`,
@@ -119,7 +131,7 @@ The game is run from Gradle. The dev harness loads a world, runs commands, takes
   `rs.dev.profile`, `rs.safeMode`, `rs.debug.pipelines`.
 - Views: `final`; `<program>:<target>` (stop after a pack program and show one of its colour
   targets); `off` / `on`; `pack:<file>.zip`; `/<command>`; `walk:on` / `walk:off` (holds the forward
-  key); `stall:<seconds>`; `gui:…`; `cull:on|off`. `DevHarness.java` is the reference.
+  key); `stall:<seconds>`; `gui:…` (`gui:scale:<n>` changes the GUI scale with the open screen kept); `cull:on|off`. `DevHarness.java` is the reference.
 - `--vulkanValidation` needs the Vulkan SDK's validation layers. Look for `Validation Error` in the
   log. One message is known and harmless: `VUID-vkDestroyDevice-device-05137` at exit.
 - The world the harness opens has to exist in the run directory's `saves/`. Test worlds are not in
@@ -144,7 +156,7 @@ RTX 5090 reaching the title screen (2026-12-11), and the owner's own play on tha
   walking and turning, placing and breaking lights, the option off, the Nether and the End.
 - Pumice's gentler tone curve and faster block-light falloff on a real display, in a natural cave,
   in the Nether after the falloff change, and under water.
-- The OpenGL guard (2026-12-16) in a running game: built and unit-tested only. Whether `K` off and on keeps terrain on Vulkan without Sodium is not recorded either.
+- The OpenGL guard (2026-12-16) in a running game: built and unit-tested only.
 - The instance packs (`.mrpack`): never imported into a launcher after being repacked.
 - Anything on AMD beyond one reporter's logs.
 

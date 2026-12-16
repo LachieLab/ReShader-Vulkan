@@ -8,10 +8,13 @@ import net.fabricmc.fabric.api.client.screen.v1.ScreenEvents;
 import net.fabricmc.fabric.api.client.screen.v1.Screens;
 import net.minecraft.client.KeyMapping;
 import net.minecraft.client.Minecraft;
+import net.minecraft.client.gui.components.AbstractWidget;
 import net.minecraft.client.gui.components.Button;
 import net.minecraft.client.gui.screens.options.VideoSettingsScreen;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.Identifier;
+
+import java.util.List;
 
 /** Key bindings and the entry in the game's own video settings. */
 public final class Controls {
@@ -33,10 +36,16 @@ public final class Controls {
 
 		// Without Sodium the game shows its own video settings; put the way in there. (Sodium's
 		// screen gets a page of its own through SodiumConfigEntry.)
+		// A change of GUI scale can leave the screen's earlier widgets in place; the button is
+		// added only once and follows the screen's width, or each change left another behind.
 		ScreenEvents.AFTER_INIT.register((client, screen, width, height) -> {
 			if (!(screen instanceof VideoSettingsScreen)) return;
-			Screens.getWidgets(screen).add(Button.builder(Component.translatable("options.reshader.shaderPackSelection"),
-				button -> client.gui.setScreen(new ShaderPackScreen(screen))).bounds(width - 128, 6, 120, 20).build());
+			Component label = Component.translatable("options.reshader.shaderPackSelection");
+			List<AbstractWidget> widgets = Screens.getWidgets(screen);
+			widgets.removeIf(widget -> widget instanceof Button && label.equals(widget.getMessage()));
+			Button entry = Button.builder(label, button -> client.gui.setScreen(new ShaderPackScreen(screen))).bounds(width - 128, 6, 120, 20).build();
+			widgets.add(entry);
+			ScreenEvents.beforeTick(screen).register(s -> entry.setX(s.width - 128));
 		});
 	}
 

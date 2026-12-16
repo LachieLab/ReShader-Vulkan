@@ -6,6 +6,11 @@ import com.mojang.renderpearl.frontend.FrontendRenderPass;
 import dev.reshader.render.PassContext;
 import dev.reshader.render.PassExt;
 import dev.reshader.render.ShaderRenderer;
+import com.llamalad7.mixinextras.sugar.Local;
+import com.mojang.blaze3d.systems.RenderSystem;
+import com.mojang.renderpearl.api.textures.FilterMode;
+import com.mojang.renderpearl.api.textures.GpuSampler;
+import java.util.OptionalDouble;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.Unique;
 import org.spongepowered.asm.mixin.injection.At;
@@ -42,6 +47,24 @@ public class FrontendRenderPassMixin implements PassExt {
 		CompiledRenderPipeline swapped = context == null ? ShaderRenderer.swapUnmanaged(pipeline) : ShaderRenderer.swapPipeline(context, (RenderPass) (Object) this, pipeline);
 		this.reshader$bound = swapped;
 		return swapped;
+	}
+
+	/**
+	 * The game binds its block and entity textures with linear filtering and picks the nearest texel
+	 * in its own shaders (the Texture Filtering option). Pack programs read them with plain
+	 * {@code texture()}, as on OpenGL where the texture itself was nearest-filtered, so in a pack's
+	 * pass the albedo texture gets a nearest-filtered sampler, mipmaps kept: otherwise close-up
+	 * textures are smeared rather than pixelated.
+	 */
+	@ModifyVariable(
+		method = "setUniform(Ljava/lang/String;Lcom/mojang/renderpearl/api/textures/GpuTextureView;Lcom/mojang/renderpearl/api/textures/GpuSampler;)V",
+		at = @At("HEAD"), argsOnly = true
+	)
+	private GpuSampler reshader$nearestAlbedo(GpuSampler sampler, @Local(argsOnly = true) String name) {
+		if (this.reshader$context == null || sampler == null || !"Sampler0".equals(name) || sampler.getMagFilter() == FilterMode.NEAREST) return sampler;
+		OptionalDouble maxLod = sampler.getMaxLod();
+		boolean mipmaps = maxLod.isEmpty() || maxLod.getAsDouble() > 0.0;
+		return RenderSystem.getSamplerCache().getSampler(sampler.getAddressModeU(), sampler.getAddressModeV(), FilterMode.NEAREST, FilterMode.NEAREST, mipmaps);
 	}
 
 	/**

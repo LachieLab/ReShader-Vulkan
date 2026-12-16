@@ -19,6 +19,7 @@
 		"ItemStackRenderStateAccessor",
 		"LayerRenderStateAccessor",
 		"LevelExtractorMixin",
+		"LevelRendererAccessor",
 		"LevelRendererMixin",
 		"MinecraftMixin",
 		"PreparedFrameMixin",

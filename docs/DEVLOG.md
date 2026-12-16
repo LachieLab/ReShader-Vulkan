@@ -5,6 +5,35 @@ rule are in [`CLAUDE.md`](../CLAUDE.md). Releases have their own notes in `docs/
 state of things now is in [`HANDOVER.md`](HANDOVER.md). Entries before 2026-12-10 were not kept; for
 those, read `git log` and the release notes.
 
+## 2026-12-16: Terrain kept when shaders are switched in a world; sharp close-up textures; one pack button
+*Where: cloud session (game run on lavapipe, offline, from the owner's Gradle home). Commit: this one.*
+
+- **What and why.** The owner, now on Vulkan (RTX 5090, no Sodium), found the terrain still vanished
+  after `K` off, and stayed gone after `K` on. Reproduced in the cloud with the harness's `off`/`on`
+  views on a copy of the owner's world. Cause: the vertex format switch called
+  `LevelRenderer.resetLevelRenderData()`, which also empties the occlusion graph's set of loaded
+  chunks; that set only refills as chunks load, so within a world no section was ever visible again,
+  and none was rebuilt (dispatcher stats: 0 pending, 0 visible). Now only the view area and the section
+  dispatcher (which owns the per-format buffers) are dropped, through a new `LevelRendererAccessor`,
+  and `allChanged()` rebuilds them. It only ever worked when the switch fell on a world load.
+  Two more from the owner: close-up leaves were smooth blobs. The game's Vulkan renderer binds block
+  and entity textures with a linear sampler and picks the nearest texel in its own shader
+  (`sampleNearest`, the Texture Filtering option); pack programs use plain `texture()`. In a pack's
+  pass `Sampler0` now gets a nearest sampler with the same address modes and mipmaps
+  (`FrontendRenderPassMixin`). And Video Settings showed a second "Shader Packs..." button after the
+  GUI scale changed: the old one stayed in place; the button is now removed before it is added and
+  follows the screen's width. The harness gained `gui:scale:<n>`.
+- **Checked.** Lavapipe, no Sodium, Pumice, the owner's world: `final;off;final;final;on;final;final;final`
+  before the fix: no terrain after `off`, fog only after `on`; after: terrain plain after `off`,
+  with Pumice after `on`. Close-up leaves before/after the sampler change: blobs before, square
+  texels after; the far view looks the same. Video Settings at GUI scales 2, 4, 3 in turn: one
+  button, top right, each time (before: a second one left from the earlier scale). Build: 71 tests,
+  1 skipped, 0 failed.
+- **Not checked.** On the RTX. With Sodium (its toggle path does not go through this code, and its
+  sampler is its own; not touched). Several toggles in a row. Entities and the hand with the nearest
+  sampler beyond this one view. Anisotropic or RGSS filtering options with a pack: packs now get plain
+  nearest whatever that option says.
+
 ## 2026-12-16: Shaders stay off when the game is not on Vulkan
 *Where: cloud session. Commit: this one.*
 

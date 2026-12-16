@@ -140,7 +140,7 @@ public final class DevHarness {
 			return;
 		}
 		if (view.startsWith("gui:")) {
-			// A screen to look at: "gui:packs", "gui:options[:<page>]", "gui:video" or "gui:sodium[:<GUI scale>]".
+			// A screen to look at: "gui:packs", "gui:options[:<page>]", "gui:video", "gui:sodium[:<GUI scale>]" or "gui:scale:<n>" (the open one at another GUI scale).
 			if (phase == 0) {
 				guiView = true;
 				openScreen(client, view.substring(4));
@@ -210,6 +210,10 @@ public final class DevHarness {
 				PackOptions options = PackOptions.load(pack, "en_us");
 				String page = what.contains(":") ? what.substring(what.indexOf(':') + 1) : null;
 				client.gui.setScreen(new PackOptionsScreen(null, options, page, null));
+			} else if (what.startsWith("scale:")) {
+				// "gui:scale:<n>" changes the GUI scale with whatever screen is open left open, as the video settings do.
+				client.options.guiScale().set(Integer.parseInt(what.substring(6)));
+				client.resizeGui();
 			} else if (what.equals("video")) {
 				client.gui.setScreen(new VideoSettingsScreen(null, client, client.options));
 			} else if (what.startsWith("sodium")) {

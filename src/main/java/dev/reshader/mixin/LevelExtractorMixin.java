@@ -26,6 +26,7 @@ import net.minecraft.client.multiplayer.ClientLevel;
 import net.minecraft.client.renderer.LevelRenderer;
 import net.minecraft.client.renderer.chunk.CompiledSectionMesh;
 import net.minecraft.client.renderer.chunk.RenderRegionCache;
+import net.minecraft.client.renderer.ViewArea;
 import net.minecraft.client.renderer.chunk.SectionRenderDispatcher;
 import net.minecraft.client.renderer.extract.LevelExtractor;
 import net.minecraft.client.renderer.state.level.LevelRenderState;
@@ -78,13 +79,27 @@ public abstract class LevelExtractorMixin {
 	@Unique
 	private final IntOpenHashSet reshader$inView = new IntOpenHashSet();
 
-	/** A change of the chunk vertex format invalidates every mesh and the buffers holding them. */
+	/**
+	 * A change of the chunk vertex format invalidates every mesh and the buffers holding them, whose
+	 * slots are sized for one format. The section dispatcher owns those buffers, so it is dropped
+	 * along with the view area, and {@code allChanged} has both rebuilt in the new format.
+	 * <p>
+	 * Not {@code LevelRenderer.resetLevelRenderData()}: that also empties the occlusion graph's
+	 * record of loaded chunks, which only refills as chunks load. Within a world nothing loads
+	 * again, so after it no section was visible and none was rebuilt: the terrain vanished when
+	 * shaders were switched on or off in a world (2026-12-16).
+	 */
 	@Inject(method = "extract", at = @At("HEAD"))
 	private void reshader$applyTerrainFormat(CallbackInfo ci) {
-		if (TerrainFormat.applyRequest()) {
-			this.levelRenderer.resetLevelRenderData();
-			this.allChanged();
-		}
+		if (!TerrainFormat.applyRequest()) return;
+		LevelRendererAccessor renderer = (LevelRendererAccessor) this.levelRenderer;
+		ViewArea viewArea = renderer.reshader$viewArea();
+		if (viewArea != null) viewArea.releaseAllBuffers();
+		SectionRenderDispatcher dispatcher = this.levelRenderer.sectionRenderDispatcher();
+		if (dispatcher != null) dispatcher.dispose();
+		renderer.reshader$setViewArea(null);
+		renderer.reshader$setSectionRenderDispatcher(null);
+		this.allChanged();
 	}
 
 	/**

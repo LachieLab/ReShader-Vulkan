@@ -73,6 +73,13 @@ Rain (`/weather rain`), the Nether (`/execute in minecraft:the_nether run tp @s 
 (`/execute in minecraft:the_end run tp @s 20 70 0 90 10`). A run that visits another dimension
 leaves the player there; the scenes above start by going back to the overworld for that reason.
 
+## Switching and close-ups
+
+Any change to how terrain is built or drawn: views `final;off;final;on;final` (the `off` and `on`
+views do what `K` does). Both `final` views after a switch must show the terrain, plain and with the
+pack. Stand at a tree top looking down for the first view: leaves a block or two away must show
+square texels, not smooth blobs.
+
 ## Speed
 
 To see what a change costs, run the same views twice with `-Prs.dev.profile=true` and
