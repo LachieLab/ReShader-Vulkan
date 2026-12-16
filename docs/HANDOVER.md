@@ -44,6 +44,9 @@ working first, then fast.
   - Pumice has coloured block light: lights once seen are remembered in a grid around the player
     and colour their surroundings from out of view too (2026-12-16). On lavapipe it costs about a
     tenth of the frame rate; on a graphics card that is not measured.
+  - On any backend but Vulkan, shaders stay off (the pack is not loaded), with a message on `K` and
+    on the pack screen. Before, the pack failed to link on OpenGL and the world lost its terrain,
+    even after `K` turned shaders off (2026-12-16).
   A jar built from `main` now is still named `…alpha.7…` although it differs from the released one.
 - Published releases, all pre-releases: alpha.1, alpha.3, alpha.4, alpha.5, alpha.7. alpha.2 and
   alpha.6 were never published; alpha.7 contains all of alpha.6.
@@ -141,6 +144,7 @@ RTX 5090 reaching the title screen (2026-12-11), and the owner's own play on tha
   walking and turning, placing and breaking lights, the option off, the Nether and the End.
 - Pumice's gentler tone curve and faster block-light falloff on a real display, in a natural cave,
   in the Nether after the falloff change, and under water.
+- The OpenGL guard (2026-12-16) in a running game: built and unit-tested only. Whether `K` off and on keeps terrain on Vulkan without Sodium is not recorded either.
 - The instance packs (`.mrpack`): never imported into a launcher after being repacked.
 - Anything on AMD beyond one reporter's logs.
 

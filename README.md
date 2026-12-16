@@ -19,6 +19,7 @@ on a software Vulkan driver and one NVIDIA card, and started on one AMD card. A 
 1. Minecraft 26.3 with Fabric Loader and Fabric API; no Iris.
 2. Put the ReShader jar into `mods`.
 3. Set *Options → Video Settings → Graphics API* to *Prefer Vulkan (Experimental)* and restart.
+   On OpenGL, ReShader keeps shaders off.
 4. Press `O` in a world to choose a shader pack. The bundled pack, Pumice, is selected to
    begin with.
 

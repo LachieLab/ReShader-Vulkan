@@ -7,6 +7,7 @@
 	"reshader.message.reloaded": "Shaders reloaded",
 	"reshader.message.enabled": "Shaders on",
 	"reshader.message.disabled": "Shaders off",
+	"reshader.message.notVulkan": "Shaders need Vulkan: Video Settings > Graphics API",
 
 	"options.reshader.shaderPackSelection": "Shader Packs...",
 	"options.reshader.shaderPackSelection.title": "Shader Packs",
@@ -18,6 +19,7 @@
 	"options.reshader.status.pending": "Press Apply or Done to use this choice",
 	"options.reshader.status.off": "Shaders are off",
 	"options.reshader.status.active": "In use: %s",
+	"options.reshader.status.notVulkan": "Shaders need the Vulkan graphics API: Video Settings > Graphics API",
 	"options.reshader.status.failed": "The pack was switched off: %s",
 	"options.reshader.status.missing": "%s could not be opened; see the log",
 	"options.reshader.status.unreadable": "The settings of %s could not be read; see the log",

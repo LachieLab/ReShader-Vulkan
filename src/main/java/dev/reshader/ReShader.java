@@ -105,13 +105,25 @@ public final class ReShader implements ClientModInitializer {
 			DeviceInfo info = RenderSystem.getDevice().getDeviceInfo();
 			LOGGER.info("Graphics: {} on {} ({}), driver {}", info.backendName(), info.name(), info.vendorName(), info.driverInfo());
 			if (SafeMode.ON) return;
-			if (!info.backendName().toLowerCase(Locale.ROOT).contains("vulkan")) {
-				LOGGER.warn("The game is not running on Vulkan. ReShader is made for the Vulkan backend: Options > Video Settings > Graphics API.");
+			if (!onVulkan()) {
+				LOGGER.warn("The game is not running on Vulkan, so shaders stay off. ReShader is made for the Vulkan backend: Options > Video Settings > Graphics API.");
 			} else if (!DeviceFeatures.independentBlend()) {
 				LOGGER.warn("This graphics device does not blend each colour buffer in its own way, which shader packs rely on; they may draw wrongly or not at all.");
 			}
 		} catch (RuntimeException e) {
 			LOGGER.warn("Could not read the graphics device", e);
+		}
+	}
+
+	/**
+	 * Whether the game draws with Vulkan. On any other backend the translated programs do not link,
+	 * and a pack left on leaves the world without terrain, so shaders stay off there.
+	 */
+	public static boolean onVulkan() {
+		try {
+			return RenderSystem.getDevice().getDeviceInfo().backendName().toLowerCase(Locale.ROOT).contains("vulkan");
+		} catch (RuntimeException e) {
+			return false;
 		}
 	}
 
@@ -201,7 +213,9 @@ public final class ReShader implements ClientModInitializer {
 			String dev = System.getProperty("reshader.dev", "");
 			Path path = !dev.isEmpty() ? Path.of(dev) : config.enabled && !config.shaderPack.isEmpty() ? shaderPacksDirectory().resolve(config.shaderPack) : null;
 
-			if (path != null) {
+			if (path != null && !onVulkan()) {
+				LOGGER.warn("Shaders are off: the game is not running on Vulkan");
+			} else if (path != null) {
 				try {
 					pack = openPack(path);
 					LOGGER.info("Using shader pack {}", pack.name());

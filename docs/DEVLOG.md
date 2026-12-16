@@ -5,6 +5,23 @@ rule are in [`CLAUDE.md`](../CLAUDE.md). Releases have their own notes in `docs/
 state of things now is in [`HANDOVER.md`](HANDOVER.md). Entries before 2026-12-10 were not kept; for
 those, read `git log` and the release notes.
 
+## 2026-12-16: Shaders stay off when the game is not on Vulkan
+*Where: cloud session. Commit: this one.*
+
+- **What and why.** The owner reported that after `K` (off, then on) the world lost its terrain,
+  with shaders off as well, in the archlachie "ReShader play test" instance (RTX 5090, no Sodium).
+  Its `latest.log` showed the game was on **OpenGL** (`preferredGraphicsBackend:"default"` in
+  `options.txt` picked OpenGL there): every Pumice program failed to link ("struct fields mismatch
+  between shaders for uniform"), and the terrain went with them. ReShader only warned. Now
+  `ReShader.onVulkan()` is checked when a pack is loaded: on any other backend no pack is loaded,
+  `K` says "Shaders need Vulkan: Video Settings > Graphics API", and the pack screen says the same.
+  The instance itself was set to Vulkan outside the repository.
+- **Checked.** Built on the owner's computer (archlachie, offline, JDK 25): 71 tests, 1 skipped,
+  0 failed. Game not started.
+- **Not checked.** The guard on OpenGL in a game. Why terrain stayed gone on OpenGL after shaders
+  were turned off (the chunk format switch back on that backend); the guard keeps the format from
+  switching there at all. `K` off and on under Vulkan without Sodium.
+
 ## 2026-12-16: Owner keeps coloured light on by default
 *Where: cloud session. Commit: this one. No code changed.*
 

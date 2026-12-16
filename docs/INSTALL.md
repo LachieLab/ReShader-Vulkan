@@ -96,7 +96,8 @@ Vulkan (step 4). ReShader has been run with the
   `config/reshader.properties` and start the game. ReShader then changes nothing and loads no
   pack. Set it back to `false` afterwards.
 - **No shaders, plain game:** press `K` (shaders may be off) and check with `O` that a pack is
-  selected. A pack shown as unavailable needs something the game's Vulkan renderer does not
+  selected. If `K` says "Shaders need Vulkan", the game is running on OpenGL: do step 4 again.
+  ReShader keeps shaders off on OpenGL, where packs cannot work and would leave the world empty. A pack shown as unavailable needs something the game's Vulkan renderer does not
   have (compute shaders, images, storage buffers); the screen says what.
 - **Parts of the world look like the plain game:** a program of the pack did not compile and
   the game's own shader was used in its place. `logs/latest.log` has a line starting with
