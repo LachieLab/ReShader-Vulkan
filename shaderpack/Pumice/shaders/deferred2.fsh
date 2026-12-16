@@ -1,7 +1,7 @@
 #version 130
 
-#define LIGHT_SHRINK
+#define LIGHT_GRID
 
 #include "/program/light.glsl"
 
-/* DRAWBUFFERS:4 */
+/* DRAWBUFFERS:5 */

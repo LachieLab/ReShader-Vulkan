@@ -5,6 +5,56 @@ rule are in [`CLAUDE.md`](../CLAUDE.md). Releases have their own notes in `docs/
 state of things now is in [`HANDOVER.md`](HANDOVER.md). Entries before 2026-12-10 were not kept; for
 those, read `git log` and the release notes.
 
+## 2026-12-16: Pumice's coloured light remembers lights that are out of view
+*Where: cloud session. Commit: this one.*
+
+- **What and why.** The first version took colours from the lights on the screen, so a light out of
+  view lit warm; the owner asked for a way round that, and for its cost against no coloured light at
+  all. The screen-wide spread is replaced by a grid of one cell a block, 64 by 32 by 64 around the
+  player, kept from frame to frame in a buffer of its own (colortex5, 512 by 256). Two small programs
+  do the work (`shaders/program/light.glsl`): `deferred1` notes where light blocks are on the screen,
+  how far away, and what colour their glowing texels have; `deferred2` goes through the grid and, for
+  each cell whose block is in view, asks whether a light is seen in it. A cell with a light keeps it
+  while out of sight and loses it when the block is seen without one. A cell seen through is air, a
+  cell with a visible face is rock, and colour spreads from the lights through air only, a block a
+  frame. The lighting reads the colour for its spot from the grid (`blockLightColor` in
+  `gbuffers.glsl`).
+- **Checked.** Lavapipe, Sodium 0.9.2, validation on, no messages from Pumice. Cave scene, now with
+  three views of a wall with the room's lights behind the camera: the soul room's wall is blue-green,
+  the redstone room's red (mean colour of the picture 8/26/27 and 27/12/12 of 255); the copper room's
+  wall is warm, its lantern's orange body being the nearer light. Torch, lantern and glowstone rooms
+  are warm, with nothing coming through the walls from the coloured rooms next to them, and as bright
+  as before (middle 63, 66, 63). Daylight scene as before. `./gradlew build`: 71 tests, 0 failed.
+- **Cost.** Frames a second on lavapipe at 1280 by 720, coloured light off against on, same views,
+  two runs of each, first view left out:
+
+  | | Off | On | |
+  |---|---|---|---|
+  | Cave room, four views a run | 4.1 | 3.5 | 14% fewer |
+  | Daylight scene, two views a run | 4.05 | 3.6 | 10% fewer |
+
+  Single views differ by about a tenth between runs, so these are good to a few points. Lavapipe
+  draws on the processor, where every extra program costs in proportion to its pixels; a graphics
+  card is expected to mind the two small programs much less, and that has not been measured.
+  Three things were tried to bring it down and are in: cells out of view are skipped, cells hidden
+  well behind what is seen are skipped, and a quarter of the cells is looked at per frame. Together
+  they moved the figure from about 15% to about 12%, within the spread of the measurement.
+- **Found on the way.** A light was missed from some angles, because one glowing texel had to lie
+  under a sample point: now any part of a light block says where a light is, and the glow is looked
+  for close by. Bright texels of redstone are pale pink: colours other than warm are squared when
+  read. Without knowing rock from air, colour crossed walls: hence the air and rock marks. Marking
+  rock by "something is seen just before the middle of the block" failed at flat angles along a wall,
+  and marking it by a visible face does not.
+- **Known limits.** A light never yet seen lights warm; so does anything further than 32 blocks
+  away, or 16 up or down. Colour needs about a frame a block to arrive, and to leave after a light is
+  broken. Slabs, stairs and other part blocks are not recognised as rock. While chunks load, what is
+  seen through the gaps counts as seen. Held lights, glowing mobs and other mods' light blocks have
+  no colour.
+- **Not checked.** A real card, and the cost on one; walking and turning; placing and breaking
+  lights; crossing a chunk border or changing dimension; the option off in the game; the Low
+  profile; the Nether and the End with it on; a loader other than ReShader (the pack uses
+  `size.buffer`, `scale` and reading a buffer of the previous frame, all of which Iris has).
+
 ## 2026-12-15: Pumice: coloured block light
 *Where: cloud session. Commit: this one.*
 

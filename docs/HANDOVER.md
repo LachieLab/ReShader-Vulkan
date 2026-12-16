@@ -41,7 +41,9 @@ working first, then fast.
   - Pumice's block light falls off somewhat faster, towards a pool of light around a torch; the
     owner set the amount (torch room of the cave scene at a middle brightness of 64) (2026-12-15).
   - Issue 1 write-up: the problem came with Vulkan, with or without ReShader.
-  - Pumice has coloured block light, found on the screen from the lights in view (2026-12-15).
+  - Pumice has coloured block light: lights once seen are remembered in a grid around the player
+    and colour their surroundings from out of view too (2026-12-16). On lavapipe it costs about a
+    tenth of the frame rate; on a graphics card that is not measured.
   A jar built from `main` now is still named `…alpha.7…` although it differs from the released one.
 - Published releases, all pre-releases: alpha.1, alpha.3, alpha.4, alpha.5, alpha.7. alpha.2 and
   alpha.6 were never published; alpha.7 contains all of alpha.6.
@@ -135,8 +137,8 @@ RTX 5090 reaching the title screen (2026-12-11), and the owner's own play on tha
 - The hurt tilt and the nausea warp, which go through the same matrix as view bobbing.
 - `driverExclusiveFullscreen=false` on a driver that has `VK_EXT_full_screen_exclusive`. Lavapipe
   does not, so the code that chains the request into swapchain creation has never executed.
-- Pumice's coloured light anywhere but in still shots on lavapipe: its cost, a turning camera, a
-  light entering or leaving the view, the option off, the Nether and the End.
+- Pumice's coloured light anywhere but in still shots on lavapipe: its cost on a graphics card,
+  walking and turning, placing and breaking lights, the option off, the Nether and the End.
 - Pumice's gentler tone curve and faster block-light falloff on a real display, in a natural cave,
   in the Nether after the falloff change, and under water.
 - The instance packs (`.mrpack`): never imported into a launcher after being repacked.

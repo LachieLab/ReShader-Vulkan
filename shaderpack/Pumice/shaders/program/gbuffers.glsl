@@ -144,24 +144,41 @@ vec2 lightLevels() {
 }
 
 #if defined COLORED_LIGHT && (defined LIT_FULL || defined LIT_SIMPLE)
-    uniform sampler2D colortex4;
+    uniform sampler2D colortex5;
+    uniform vec3 cameraPositionFract;
+    uniform ivec3 cameraPositionInt;
+    uniform ivec3 previousCameraPositionInt;
     #define LIGHT_LOOKUP
+
+    vec3 gridAt(vec2 xz, float layer) {
+        return texture2D(colortex5, (xz + vec2(mod(layer, 8.0), floor(layer / 8.0)) * vec2(GRID_SIZE.xz)) / vec2(512.0, 256.0)).rgb;
+    }
 #endif
 
-vec3 blockLightColor(float level) {
+// The light of blocks at a spot half a block off the surface there.
+vec3 blockLightColor(float level, vec3 spot) {
     vec3 tint = mix(vec3(1.0, 0.86, 0.72), vec3(1.0, 0.55, 0.26), clamp(BLOCKLIGHT_WARMTH * 0.6, 0.0, 1.0));
 #ifdef LIGHT_LOOKUP
-    // The colour of the lights that were in view around this spot in the last frame.
-    vec2 size = vec2(viewWidth, viewHeight);
-    vec2 uv = min(gl_FragCoord.xy * LIGHT_TILE, floor(size * LIGHT_TILE) - 0.5) / size;
-    vec3 seen = texture2D(colortex4, uv).rgb;
-    float amount = max(seen.r, max(seen.g, seen.b));
-    vec3 hue = seen / max(amount, 1.0e-6);
-    // A light that is warm anyway leaves the warm colour as it is; one of another colour replaces it,
-    // at about the same brightness.
-    float other = smoothstep(0.25, 0.6, distance(hue, tint));
-    hue *= luma(tint) / max(luma(hue), 0.3);
-    tint = mix(tint, hue, other * COLORED_LIGHT_STRENGTH * amount / (amount + LIGHT_SEEN));
+    // The colour the remembered lights around this spot have: the grid of the last frame, which
+    // lies around where the camera was then.
+    vec3 size = vec3(GRID_SIZE);
+    vec3 at = spot + cameraPositionFract + vec3(cameraPositionInt - previousCameraPositionInt) + size * 0.5;
+    vec3 inside = min(at, size - at);
+    float edge = min(inside.x, min(inside.y, inside.z));
+    if (level > 0.0 && edge > 0.5) {
+        vec2 xz = clamp(at.xz, vec2(0.5), size.xz - 0.5);
+        float layer = clamp(at.y - 0.5, 0.0, size.y - 1.0);
+        vec3 seen = mix(gridAt(xz, floor(layer)), gridAt(xz, min(floor(layer) + 1.0, size.y - 1.0)), fract(layer));
+        float amount = max(seen.r, max(seen.g, seen.b));
+        vec3 hue = seen / max(amount, 1.0e-6);
+        // A warm light - more red than green, more green than blue - leaves the warm colour as it is.
+        // Any other replaces it, at about the same brightness; the brightest texels of a light are
+        // pale, and squared the colour is the one the light is known by.
+        float other = max(smoothstep(0.6, 0.95, hue.b / max(hue.g, 1.0e-3)), smoothstep(-0.12, 0.25, hue.g - hue.r));
+        hue *= hue;
+        hue *= luma(tint) / max(luma(hue), 0.2);
+        tint = mix(tint, hue, other * COLORED_LIGHT_STRENGTH * smoothstep(0.0, 0.12, amount) * smoothstep(0.5, 4.0, edge));
+    }
 #endif
     // Bright close to a light and falling away quickly, so a light makes a pool rather than an evenly lit room.
     float square = level * level;
@@ -253,7 +270,7 @@ void main() {
         vec2 levels = lightLevels();
     #endif
     float sky = skyAccess(levels.y);
-    vec3 light = skyLightColor(height) * sky + lightColor(height) * sky * 0.45 + blockLightColor(levels.x) + minimumLight();
+    vec3 light = skyLightColor(height) * sky + lightColor(height) * sky * 0.45 + blockLightColor(levels.x, playerPos) + minimumLight();
     #ifdef GB_WEATHER
         // Rain and snow take the colour of the light rather than the texture's strong blue.
         color.rgb = mix(vec3(luma(color.rgb)), color.rgb, 0.3);
@@ -317,7 +334,7 @@ void main() {
 
     vec3 sun = lightColor(height);
     vec3 shadow = shadowLight(playerPos, mat3(gbufferModelViewInverse) * normal, foliage ? 1.0 : ndl, levels.y, gl_FragCoord.xy);
-    vec3 ambient = skyLightColor(height) * skyAccess(levels.y) + blockLightColor(levels.x) + minimumLight();
+    vec3 ambient = skyLightColor(height) * skyAccess(levels.y) + blockLightColor(levels.x, playerPos + mat3(gbufferModelViewInverse) * normal * 0.5) + minimumLight();
     vec3 light = sun * shadow * direct + ambient * faceShade(worldNormal);
     vec3 lit = albedo * light;
 
@@ -326,9 +343,9 @@ void main() {
             // Light sources glow by themselves, their brightest texels the most.
             float glow = blockId < float(ID_EMISSIVE) - 0.5 || blockId > float(ID_EMISSIVE) + 0.5 ? 1.0 : smoothstep(0.35, 0.8, luma(color.rgb));
             lit = mix(lit, albedo * (1.0 + 2.2 * EMISSIVE_STRENGTH), glow * min(EMISSIVE_STRENGTH * 4.0, 1.0));
-            // Coloured light takes its colours from these texels.
-            // A red or blue flame is bright in one channel only.
-            if (max(glow, smoothstep(0.55, 0.85, max(color.r, max(color.g, color.b)))) > 0.5) material = MAT_LIGHT;
+            // Coloured light finds lights by these blocks, and takes their colour from the texels that
+            // glow; a red or blue flame is bright in one channel only.
+            material = max(glow, smoothstep(0.55, 0.85, max(color.r, max(color.g, color.b)))) > 0.5 ? MAT_LIGHT : MAT_LAMP;
         }
         #ifdef ORE_GLOW
             if (blockId > float(ID_ORE) - 0.5 && blockId < float(ID_NETHER_ORE) + 0.5) {

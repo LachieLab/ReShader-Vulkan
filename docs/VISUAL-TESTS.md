@@ -51,16 +51,18 @@ Commands:
 gamemode creative;time set 6000;weather clear;execute in minecraft:overworld run tp @s 234.5 120 182.5 0 5;fill 230 119 180 262 126 192 stone;fill 231 120 181 237 124 190 air;fill 239 120 181 245 124 190 air;fill 247 120 181 253 124 190 air;fill 255 120 181 261 124 190 air;setblock 233 120 188 torch;setblock 236 120 185 torch;setblock 242 120 188 lantern;setblock 243 124 185 lantern[hanging=true];setblock 250 120 188 glowstone;setblock 251 125 185 glowstone;setblock 256 120 188 soul_lantern;setblock 258 120 188 redstone_torch;setblock 260 120 188 sea_lantern;setblock 257 120 185 copper_torch;setblock 259 120 185 soul_torch;fill 230 119 193 262 126 205 stone;fill 231 120 194 237 124 203 air;fill 239 120 194 245 124 203 air;fill 247 120 194 253 124 203 air;fill 255 120 194 261 124 203 air;setblock 234 120 201 soul_lantern;setblock 232 120 198 soul_torch;setblock 242 120 201 redstone_torch;setblock 244 120 198 redstone_torch;setblock 250 120 201 copper_lantern;setblock 248 120 198 copper_torch;setblock 258 120 201 sea_lantern;setblock 259 125 198 sea_lantern;clear @s
 ```
 
-Views (the rooms in the order above), with `-Prs.dev.viewTicks=40` so the light has settled:
+Views (the rooms in the order above; then, in the soul, copper and redstone rooms, a wall from close
+by with the room's lights behind the camera), with `-Prs.dev.viewTicks=120` so the light has settled:
 
 ```
-final;/tp @s 242.5 120 182.5 0 5;final;/tp @s 250.5 120 182.5 0 5;final;/tp @s 258.5 120 182.5 0 5;final;/tp @s 234.5 120 195.5 0 5;final;/tp @s 242.5 120 195.5 0 5;final;/tp @s 250.5 120 195.5 0 5;final;/tp @s 258.5 120 195.5 0 5;final
+final;/tp @s 242.5 120 182.5 0 5;final;/tp @s 250.5 120 182.5 0 5;final;/tp @s 258.5 120 182.5 0 5;final;/tp @s 234.5 120 195.5 0 5;final;/tp @s 242.5 120 195.5 0 5;final;/tp @s 250.5 120 195.5 0 5;final;/tp @s 258.5 120 195.5 0 5;final;/tp @s 236.5 120 200.5 -90 5;final;/tp @s 252.5 120 200.5 -90 5;final;/tp @s 244.5 120 200.5 -90 5;final
 ```
 
 Look at: whether each light makes a pool that falls away into darker corners, or lights the room
 evenly; how warm the light is; whether the light source itself looks lit; whether a coloured light
-colours what is around it, without an edge where the colour stops, and whether the warm rooms have
-stayed warm.
+colours what is around it, without an edge where the colour stops; whether the warm rooms have
+stayed warm, with no colour coming through a wall from the room next door; and whether the three
+walls at the end keep the colour of the lights that are out of view.
 
 The player's arm takes up a twentieth of the picture and its skin changes from run to run; it can
 move the 95th percentile by ten or more.
@@ -71,7 +73,15 @@ Rain (`/weather rain`), the Nether (`/execute in minecraft:the_nether run tp @s 
 (`/execute in minecraft:the_end run tp @s 20 70 0 90 10`). A run that visits another dimension
 leaves the player there; the scenes above start by going back to the overworld for that reason.
 
+## Speed
+
+To see what a change costs, run the same views twice with `-Prs.dev.profile=true` and
+`-Prs.dev.viewTicks=100`, once with and once without the change (for a pack option: a copy of the pack
+with the option's `#define` commented out), and read the `Dev harness profile` lines of the log:
+frames and seconds per view. Leave the first view out, it includes loading. On lavapipe single views
+differ by a tenth from run to run, so do each side at least twice and compare the means.
+
 ## Not covered yet
 
 Water and reflections, under water, a natural cave with ores and lava, large distances and fog,
-entities, held lights, and coloured light while the camera turns and a light leaves the view.
+entities, held lights, and coloured light while the player walks, turns, or places and breaks lights.

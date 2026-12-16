@@ -62,10 +62,12 @@ all of the work is done while the world is drawn; with the default settings only
 bloom and the final image need passes of their own. The Nether and the End have their own
 lighting, and the Nether needs no shadow pass at all.
 
-Coloured light is worked out from the lights in view, at a 256th of the screen's size: a spot takes
-the colour of the lights nearest to it on the screen. A coloured light that is out of view lights in
-the usual warm colour until it comes into view, and two lights of different colours that are close
-together on the screen share their colours. It can be turned off under *Lighting*.
+Coloured light: the game tells a pack how much block light reaches a spot, not what colour it has,
+so Pumice remembers the lights it has seen, in a grid of 64 by 32 by 64 blocks around the player.
+A light has to have been in view once; from then on it colours its surroundings from out of view
+too, until the block is seen without it. Colour spreads through the space the player has looked
+into and not through walls, a block a frame. Held lights, glowing mobs and other mods' light blocks
+have no colour. It can be turned off under *Lighting*, and the Low profile has it off.
 
 Pumice is an ordinary pack in the Iris/OptiFine format and holds no code from other packs.
 
