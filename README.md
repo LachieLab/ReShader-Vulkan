@@ -160,7 +160,9 @@ own programs for distant terrain (`dh_terrain` and the like) are not used.
   between something on screen and the light are drawn into the shadow map; in most directions
   that is less than half of what the shadow map covers. Packs can steer this with
   `shadow.culling` as in Iris; a pack that records the blocks around the player while drawing
-  the shadow map keeps every caster in range.
+  the shadow map keeps every caster in range. A pack that gives no sunlight to
+  places without sky light can also have caves left out, with
+  `reshader.shadowSunlessTerrain=false` in its `shaders.properties`, as Pumice does.
 - **Pipelines are compiled on background threads.** A pack's fullscreen programs are compiled
   side by side when it loads. The pack's version of each of the game's pipelines is built when
   the pipeline first draws something; ReShader remembers which ones those were

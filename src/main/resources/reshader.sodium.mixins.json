@@ -5,6 +5,7 @@
 	"plugin": "dev.reshader.compat.SodiumMixinPlugin",
 	"client": [
 		"BlockRendererMixin",
+		"ChunkBuilderMeshingTaskMixin",
 		"ChunkMeshFormatsMixin",
 		"DefaultChunkRendererMixin",
 		"DefaultFluidRendererMixin",

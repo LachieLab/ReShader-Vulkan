@@ -13,6 +13,7 @@ import dev.reshader.render.ShadowCasters;
 import dev.reshader.render.ShadowCuller;
 import dev.reshader.render.ShadowScene;
 import dev.reshader.render.ShadowTerrain;
+import dev.reshader.terrain.SunlessMesh;
 import dev.reshader.terrain.TerrainFormat;
 import it.unimi.dsi.fastutil.objects.ObjectArrayList;
 import net.minecraft.client.renderer.GameRenderer;
@@ -22,6 +23,7 @@ import net.minecraft.client.renderer.SubmitNodeStorage;
 import net.minecraft.client.renderer.ViewArea;
 import net.minecraft.client.renderer.chunk.ChunkSectionLayerGroup;
 import net.minecraft.client.renderer.chunk.ChunkSectionsToRender;
+import net.minecraft.client.renderer.chunk.SectionMesh;
 import net.minecraft.client.renderer.chunk.SectionRenderDispatcher;
 import net.minecraft.client.renderer.culling.Frustum;
 import net.minecraft.client.renderer.entity.EntityRenderDispatcher;
@@ -95,6 +97,12 @@ public abstract class LevelRendererMixin implements ShadowScene {
 	private final ObjectArrayList<SectionRenderDispatcher.RenderSection> reshader$savedSections = new ObjectArrayList<>();
 
 	@Unique
+	private final ObjectArrayList<SectionRenderDispatcher.RenderSection> reshader$drawnShadowSections = new ObjectArrayList<>();
+
+	@Unique
+	private int reshader$drawnShadowSectionCount;
+
+	@Unique
 	private ViewArea reshader$shadowViewArea;
 
 	@Unique
@@ -155,9 +163,10 @@ public abstract class LevelRendererMixin implements ShadowScene {
 	}
 
 	@Override
-	public void reshader$prepareShadowTerrain(Frustum frustum, ShadowCuller culler, Matrix4fc cameraModelView) {
+	public void reshader$prepareShadowTerrain(Frustum frustum, ShadowCuller culler, Matrix4fc cameraModelView, boolean sunless) {
 		ObjectArrayList<SectionRenderDispatcher.RenderSection> sections = this.reshader$shadowSections;
 		sections.clear();
+		this.reshader$drawnShadowSectionCount = 0;
 		this.reshader$shadowTerrain = null;
 		this.reshader$externalTerrain = null;
 		this.reshader$shadowViewArea = this.viewArea;
@@ -167,7 +176,7 @@ public abstract class LevelRendererMixin implements ShadowScene {
 		if (Compat.replacesTerrain()) {
 			ShadowTerrain external = Compat.shadowTerrain();
 			Vec3 camera = this.levelRenderState.cameraRenderState.pos;
-			if (external != null && external.prepare((LevelRenderer) (Object) this, culler, camera.x, camera.y, camera.z)) {
+			if (external != null && external.prepare((LevelRenderer) (Object) this, culler, sunless, camera.x, camera.y, camera.z)) {
 				this.reshader$externalTerrain = external;
 			}
 			return;
@@ -190,13 +199,25 @@ public abstract class LevelRendererMixin implements ShadowScene {
 		}, frustum, 0);
 		if (sections.isEmpty()) return;
 
+		// What is not drawn stays in the list: that is what keeps its mesh up to date, and with it what is known of its light.
+		ObjectArrayList<SectionRenderDispatcher.RenderSection> drawn = this.reshader$drawnShadowSections;
+		drawn.clear();
+		for (int i = 0, n = sections.size(); i < n; i++) {
+			SectionRenderDispatcher.RenderSection section = sections.get(i);
+			SectionMesh mesh = section.getSectionMesh();
+			if (!mesh.hasRenderableLayers() || !sunless && mesh instanceof SunlessMesh light && light.reshader$sunless()) continue;
+			drawn.add(section);
+		}
+		this.reshader$drawnShadowSectionCount = drawn.size();
+		if (drawn.isEmpty()) return;
+
 		// The game turns its list of visible sections into draws; it does the same for the shadow casters here.
 		ObjectArrayList<SectionRenderDispatcher.RenderSection> visible = this.visibleSections;
 		ObjectArrayList<SectionRenderDispatcher.RenderSection> saved = this.reshader$savedSections;
 		saved.clear();
 		saved.addAll(visible);
 		visible.clear();
-		visible.addAll(sections);
+		visible.addAll(drawn);
 		try {
 			this.reshader$shadowTerrain = this.usingMultiDrawIndirectForTerrain
 				? this.prepareChunkRendersIndirect(cameraModelView, false)
@@ -205,6 +226,7 @@ public abstract class LevelRendererMixin implements ShadowScene {
 			visible.clear();
 			visible.addAll(saved);
 			saved.clear();
+			drawn.clear();
 		}
 	}
 
@@ -237,7 +259,7 @@ public abstract class LevelRendererMixin implements ShadowScene {
 	@Override
 	public int reshader$shadowSectionCount() {
 		ShadowTerrain external = this.reshader$externalTerrain;
-		return external != null ? external.sectionCount() : this.reshader$shadowSections.size();
+		return external != null ? external.sectionCount() : this.reshader$drawnShadowSectionCount;
 	}
 
 	@Override

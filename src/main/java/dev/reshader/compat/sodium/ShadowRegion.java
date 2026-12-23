@@ -13,4 +13,9 @@ public interface ShadowRegion {
 	 * otherwise. (The region forgets them itself whenever a mesh of its changes.)
 	 */
 	void reshader$setShadowSections(long[] sections);
+
+	/** Notes whether light from the sky falls on anything of a section's mesh; called by the threads that build meshes. */
+	void reshader$setSunless(int section, boolean sunless);
+
+	boolean reshader$isSunless(int section);
 }

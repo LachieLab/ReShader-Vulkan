@@ -14,9 +14,10 @@ public interface ShadowTerrain {
 	 * Called while no render pass is open.
 	 *
 	 * @param culler tells which boxes, in camera-relative coordinates, are worth drawing
+	 * @param sunless whether sections no light from the sky falls on are drawn as well
 	 * @return whether there is anything to draw
 	 */
-	boolean prepare(LevelRenderer levelRenderer, ShadowCuller culler, double cameraX, double cameraY, double cameraZ);
+	boolean prepare(LevelRenderer levelRenderer, ShadowCuller culler, boolean sunless, double cameraX, double cameraY, double cameraZ);
 
 	/** How many chunk sections the last {@link #prepare} selected. */
 	int sectionCount();

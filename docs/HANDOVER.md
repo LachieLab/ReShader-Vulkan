@@ -50,6 +50,10 @@ working first, then fast.
   - Pumice works out the light of a frame once, in its `shaders.properties` (`pumice*`), and its finished image
     passes from the last composite program to `final` in `colortex3` (branch `perf/pumice`, on top of
     `feat/scoria-terrain`, 2026-12-23). The picture is meant to be the same.
+  - Chunk sections no light from the sky falls on stay out of the shadow map, for packs that ask for it with
+    `reshader.shadowSunlessTerrain=false`; Pumice does (branch `perf/shadow-map`, on top of `perf/pumice`, 2026-12-23).
+    The mesher finds out which they are (`TerrainContext.seesSky`), with and without Sodium. `-Prs.shadow.sunless=true`
+    draws them all the same, to compare.
   - Packs light the distant terrain of Scoria, land and water, on both backends (branch
     `feat/scoria-terrain`, on top of `feat/opengl-support`, 2026-12-23). It takes a Scoria with
     `dev.scoria.api.DistantTerrain` (Scoria's branch `feat/shader-pack-hook`); an older one is drawn as it
@@ -168,7 +172,7 @@ RTX 5090 reaching the title screen (2026-12-11), and the owner's own play on tha
   walking and turning, placing and breaking lights, the option off, the Nether and the End.
 - Pumice's gentler tone curve and faster block-light falloff on a real display, in a natural cave,
   in the Nether after the falloff change, and under water.
-- The speed of Pumice since its passes of 2026-12-23 on a real graphics card, and that version with Sodium.
+- The speed of Pumice since the passes of 2026-12-23 (`perf/pumice`, `perf/shadow-map`) on a real graphics card.
 - OpenGL on a real graphics card, on a real old driver, with any pack but Pumice, in the Nether and
   the End, and its speed.
 - Distant terrain of Scoria with any pack but Pumice, on a real graphics card, on a server, in the Nether and the End,

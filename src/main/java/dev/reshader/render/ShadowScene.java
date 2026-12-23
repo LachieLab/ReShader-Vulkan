@@ -19,8 +19,9 @@ public interface ShadowScene {
 	 * @param frustum the volume the shadow map covers
 	 * @param culler tells which boxes, in camera-relative coordinates, are worth drawing
 	 * @param cameraModelView the camera's view rotation, as used for the main terrain pass
+	 * @param sunless whether sections no light from the sky falls on are drawn as well
 	 */
-	void reshader$prepareShadowTerrain(Frustum frustum, ShadowCuller culler, Matrix4fc cameraModelView);
+	void reshader$prepareShadowTerrain(Frustum frustum, ShadowCuller culler, Matrix4fc cameraModelView, boolean sunless);
 
 	void reshader$drawShadowTerrain(RenderPass pass, boolean translucent);
 

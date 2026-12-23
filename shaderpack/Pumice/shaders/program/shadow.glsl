@@ -54,8 +54,16 @@ in vec4 glColor;
 flat in float blockId;
 
 uniform sampler2D gtexture;
+uniform int renderStage;
 
 void main() {
+    // Solid blocks let nothing through, and where nothing gets through no tint is asked for: depth is all they
+    // leave. A loader that knows the stage beforehand has no texture to read and nothing to discard here.
+    if (renderStage == MC_RENDER_STAGE_TERRAIN_SOLID) {
+        gl_FragData[0] = vec4(1.0);
+        return;
+    }
+
     vec4 color = texture2D(gtexture, texCoord) * glColor;
     if (color.a < 0.1) discard;
 

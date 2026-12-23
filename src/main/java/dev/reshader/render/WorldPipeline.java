@@ -45,6 +45,7 @@ import dev.reshader.terrain.TerrainFormat;
 import dev.reshader.uniform.BuiltinUniforms;
 import dev.reshader.uniform.CustomUniforms;
 import net.minecraft.client.Minecraft;
+import net.minecraft.client.multiplayer.ClientLevel;
 import net.minecraft.client.renderer.GameRenderer;
 import net.minecraft.client.renderer.texture.AbstractTexture;
 import net.minecraft.client.renderer.ShaderDefines;
@@ -1863,7 +1864,7 @@ public final class WorldPipeline implements AutoCloseable {
 		boolean translucent = this.directives.flag("shadowTranslucent", true);
 		boolean entities = this.shadowEntityMode() != ShadowCasters.NONE;
 		if (terrain) {
-			scene.reshader$prepareShadowTerrain(frustum, culler, this.uniforms.viewRotation);
+			scene.reshader$prepareShadowTerrain(frustum, culler, this.uniforms.viewRotation, this.drawsSunlessTerrain());
 			this.shadowSectionCount = scene.reshader$shadowSectionCount();
 		} else {
 			this.shadowSectionCount = 0;
@@ -2000,6 +2001,20 @@ public final class WorldPipeline implements AutoCloseable {
 			}
 		}
 		return CULL_VIEW;
+	}
+
+	/** Diagnostics: draw everything into the shadow map, whatever the pack allows to be left out. */
+	private static final boolean SUNLESS = Boolean.getBoolean("reshader.shadow.sunless");
+
+	/**
+	 * Whether terrain goes into the shadow map that no light from the sky falls on. Only a pack that says it takes
+	 * the sun from such places itself does without ({@code reshader.shadowSunlessTerrain=false}), only where there
+	 * is a sky, and not when it looks at the blocks around the player in the shadow pass.
+	 */
+	private boolean drawsSunlessTerrain() {
+		if (SUNLESS || this.shadowCulling != CULL_VIEW || this.directives.flag("reshader.shadowSunlessTerrain", true)) return true;
+		ClientLevel level = Minecraft.getInstance().level;
+		return level == null || !level.dimensionType().hasSkyLight();
 	}
 
 	/** How far from the camera entities are still drawn into the shadow map. */

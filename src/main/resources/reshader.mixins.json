@@ -6,6 +6,7 @@
 	"client": [
 		"BufferBuilderMixin",
 		"ClientLevelMixin",
+		"CompiledSectionMeshMixin",
 		"ChunkSectionLayerMixin",
 		"FeatureRenderDispatcherAccessor",
 		"FeatureRenderDispatcherMixin",
@@ -25,6 +26,7 @@
 		"PreparedFrameMixin",
 		"RenderPipelineInvoker",
 		"SectionCompilerMixin",
+		"SectionCompilerResultsMixin",
 		"SectionRenderDispatcherMixin",
 		"VulkanCommandEncoderAccessor",
 		"VulkanFeatureSetsMixin",

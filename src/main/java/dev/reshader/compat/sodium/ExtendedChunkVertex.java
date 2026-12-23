@@ -91,6 +91,7 @@ public final class ExtendedChunkVertex implements ChunkVertexType {
 			for (int i = 0; i < 4; i++) {
 				ChunkVertexEncoder.Vertex vertex = vertices[i];
 				long extra = ptr + (long) i * stride + baseStride;
+				if ((vertex.light >>> 16) != 0) context.seesSky = true;
 				MemoryUtil.memPutInt(extra, normal);
 				MemoryUtil.memPutInt(extra + 4, tangent);
 				MemoryUtil.memPutInt(extra + 8, mid);

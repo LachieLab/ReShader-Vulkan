@@ -31,6 +31,7 @@ public final class TerrainFormat {
 
 	private static final int STRIDE = EXTENDED.getVertexSize();
 	private static final int UV = EXTENDED.getElement("UV0").offset();
+	private static final int SKY_LIGHT = EXTENDED.getElement("UV2").offset() + 2;
 	private static final int NORMAL = EXTENDED.getElement("Normal").offset();
 	private static final int MID_TEX = EXTENDED.getElement(MID_TEX_COORD).offset();
 	private static final int TANGENT_OFFSET = EXTENDED.getElement(TANGENT).offset();
@@ -202,6 +203,7 @@ public final class TerrainFormat {
 			MemoryUtil.memPutFloat(v + MID_TEX + 4, midV);
 			MemoryUtil.memPutInt(v + TANGENT_OFFSET, tangent);
 			MemoryUtil.memPutInt(v + ENTITY_OFFSET, entity);
+			if (MemoryUtil.memGetShort(v + SKY_LIGHT) > 0) context.seesSky = true;
 			MemoryUtil.memPutInt(v + MID_BLOCK_OFFSET, packMidBlock(context, MemoryUtil.memGetFloat(v), MemoryUtil.memGetFloat(v + 4), MemoryUtil.memGetFloat(v + 8)));
 		}
 	}

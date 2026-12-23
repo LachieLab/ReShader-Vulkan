@@ -17,6 +17,7 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 
 import java.util.Arrays;
 import java.util.Map;
+import java.util.concurrent.atomic.AtomicLongArray;
 
 /**
  * A region caches the draw commands of the sections the camera sees. The shadow pass draws a
@@ -45,6 +46,21 @@ public class RenderRegionMixin implements ShadowRegion {
 		if (Arrays.equals(sections, this.reshader$shadowSections)) return;
 		System.arraycopy(sections, 0, this.reshader$shadowSections, 0, this.reshader$shadowSections.length);
 		this.reshader$clearShadowBatches();
+	}
+
+	/** The sections no light from the sky falls on, one bit each. */
+	@Unique
+	private final AtomicLongArray reshader$sunless = new AtomicLongArray(RenderRegion.REGION_SIZE + 63 >> 6);
+
+	@Override
+	public void reshader$setSunless(int section, boolean sunless) {
+		long bit = 1L << section;
+		this.reshader$sunless.updateAndGet(section >> 6, sunless ? bits -> bits | bit : bits -> bits & ~bit);
+	}
+
+	@Override
+	public boolean reshader$isSunless(int section) {
+		return (this.reshader$sunless.get(section >> 6) & 1L << section) != 0L;
 	}
 
 	@Unique

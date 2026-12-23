@@ -14,6 +14,8 @@ public final class TerrainContext {
 	public float centerX;
 	public float centerY;
 	public float centerZ;
+	/** Whether light from the sky falls on anything of the mesh being built, or there is water at it. */
+	public boolean seesSky;
 
 	public static TerrainContext current() {
 		return CURRENT.get();

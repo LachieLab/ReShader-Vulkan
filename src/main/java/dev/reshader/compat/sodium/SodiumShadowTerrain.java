@@ -53,11 +53,11 @@ public final class SodiumShadowTerrain implements ShadowTerrain {
 	}
 
 	@Override
-	public boolean prepare(LevelRenderer levelRenderer, ShadowCuller culler, double cameraX, double cameraY, double cameraZ) {
+	public boolean prepare(LevelRenderer levelRenderer, ShadowCuller culler, boolean sunless, double cameraX, double cameraY, double cameraZ) {
 		this.renderer = null;
 		this.sectionCount = 0;
 		try {
-			return this.prepareLists(levelRenderer, culler, cameraX, cameraY, cameraZ);
+			return this.prepareLists(levelRenderer, culler, sunless, cameraX, cameraY, cameraZ);
 		} catch (RuntimeException | LinkageError e) {
 			active = false;
 			Compat.disableShadowTerrain(e);
@@ -70,7 +70,7 @@ public final class SodiumShadowTerrain implements ShadowTerrain {
 		return this.sectionCount;
 	}
 
-	private boolean prepareLists(LevelRenderer levelRenderer, ShadowCuller culler, double cameraX, double cameraY, double cameraZ) {
+	private boolean prepareLists(LevelRenderer levelRenderer, ShadowCuller culler, boolean sunless, double cameraX, double cameraY, double cameraZ) {
 		LevelRendererExtension extension = (LevelRendererExtension) levelRenderer;
 		SodiumWorldRenderer renderer = extension.sodium$getWorldRenderer();
 		ChunkRenderMatrices matrices = extension.sodium$getMatrices();
@@ -103,6 +103,7 @@ public final class SodiumShadowTerrain implements ShadowTerrain {
 			Arrays.fill(listed, 0L);
 			for (int index = 0; index < RenderRegion.REGION_SIZE; index++) {
 				if ((region.getSectionFlags(index) & 1) == 0) continue;
+				if (!sunless && shadowRegion.reshader$isSunless(index)) continue;
 				if (partly) {
 					// Sections are laid out in their region as x, z, y from the most significant bits down.
 					float x = minX + (index >> 5 & 7) * 16.0f;

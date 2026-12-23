@@ -5,6 +5,32 @@ rule are in [`CLAUDE.md`](../CLAUDE.md). Releases have their own notes in `docs/
 state of things now is in [`HANDOVER.md`](HANDOVER.md). Entries before 2026-12-10 were not kept; for
 those, read `git log` and the release notes.
 
+## 2026-12-23: Caves stay out of the shadow map
+*Where: cloud session. Commit: this one, on `perf/shadow-map` (on top of `perf/pumice`).*
+
+- **What and why.** More optimisation asked for by the owner. At a small window size, shadows were nearly half of a
+  frame here, and much of what went into the shadow map was caves. The sun does not reach them, and Pumice gives no
+  sunlight to a place without sky light anyway. While a section is meshed, `TerrainContext.seesSky` notes whether any corner
+  of its quads has sky light, or water touches it (the bed of deep water is dark, and yet it is what keeps the sun
+  from caves below). Sections without either are left out of the shadow map, for the game's own terrain and for Sodium's.
+  They stay in the list of sections to keep up to date, so one that is dug open is drawn again. Only a pack that
+  says `reshader.shadowSunlessTerrain=false` gets this, only in a dimension with sky light, and not a pack that records the
+  blocks around the player. Pumice's `shadow.glsl` no longer reads the texture for solid blocks.
+- **Checked.** `./gradlew build`: 76 tests, 1 skipped, 0 failed; two are new (what counts as sky light). In the game, software drivers, render distance 4.
+  - With against without the caves (`-Prs.shadow.sunless=true`), OpenGL without Sodium and Vulkan with Sodium 0.9.2: a hill, a cave, a shaft
+    dug from it to the sky, a room under 20 blocks of water. Sections in the shadow map there: 69 to 54, 104 to 58, 19 to 15, 59 to
+    38 without Sodium; 48 to 48, 54 to 17, 89 to 45, 154 to 72 with it. No difference by eye; in the shaft 0.00 % of pixels differ by more than 16 of 255.
+  - This and `perf/pumice` together against the pack and mod of `5f80f23`, shaders on. Vulkan: scene 1 of `VISUAL-TESTS.md`, also at
+    dusk and in rain, light through stained glass, Nether, End. OpenGL 4.5: the torch room and the room of mixed lights of scene 2, dusk over water,
+    under water. No difference by eye once the coloured light had settled; clouds, waves, particles and where grass had turned to
+    dirt differ from run to run. Brightness percentiles were not taken.
+  - Speed, 1280 by 720, two runs a side, against `perf/pumice`, mean frames a second in three views (hill, river, cave): Vulkan 7.6 to 8.5, 9.3
+    to 10.0, 5.9 to 7.0; OpenGL 8.4 to 9.1, 9.8 to 10.2, 6.0 to 7.4. The game got faster from run to run, by up to a sixth.
+  - ReShader's own work on the render thread was recorded (Java Flight Recorder, OpenGL): spread over many small steps, none worth a change.
+- **Not checked.** A real graphics card. Vulkan without Sodium in the shaft and under water. Shafts of light (`VOLUMETRIC_LIGHT`, off by default) in a
+  cave more than 15 blocks under an overhang, where the sun could now come in from a side it should not.
+  In the Vulkan run with Sodium the software driver stood still once for 23 seconds, with two games running at once; not seen again, not looked into.
+
 ## 2026-12-23: Pumice does less work for the same picture
 *Where: cloud session. Commit: this one, on `perf/pumice` (on top of `feat/scoria-terrain`).*
 
