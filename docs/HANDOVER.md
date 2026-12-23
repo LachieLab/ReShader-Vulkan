@@ -161,7 +161,8 @@ The game is run from Gradle. The dev harness loads a world, runs commands, takes
 ## What has never been tested
 
 Every cloud run was on lavapipe in a virtual display. On real hardware only this is recorded: an
-RTX 5090 reaching the title screen (2026-12-11), and the owner's own play on that card up to alpha.3.
+RTX 5090 reaching the title screen (2026-12-11), the owner's own play on that card up to alpha.3, and hidden
+speed runs of Pumice on it, on Vulkan and OpenGL, with and without Scoria (2026-12-23, see the DEVLOG).
 
 - The alpha.7 bobbing fix on a real card, and in the Visually Cinematic pack. In the cloud it was
   checked with Complementary Reimagined, BSL and Pumice, with and without Sodium.
@@ -172,11 +173,10 @@ RTX 5090 reaching the title screen (2026-12-11), and the owner's own play on tha
   walking and turning, placing and breaking lights, the option off, the Nether and the End.
 - Pumice's gentler tone curve and faster block-light falloff on a real display, in a natural cave,
   in the Nether after the falloff change, and under water.
-- The speed of Pumice since the passes of 2026-12-23 (`perf/pumice`, `perf/shadow-map`) on a real graphics card.
-- OpenGL on a real graphics card, on a real old driver, with any pack but Pumice, in the Nether and
-  the End, and its speed.
-- Distant terrain of Scoria with any pack but Pumice, on a real graphics card, on a server, in the Nether and the End,
-  and what it costs.
+- The speed of Pumice on a real graphics card with Sodium, on AMD or Intel, or while moving.
+- OpenGL on a real card other than that RTX 5090, on a real old driver, with any pack but Pumice, in the Nether and
+  the End.
+- Distant terrain of Scoria with any pack but Pumice, on a server, in the Nether and the End.
 - The instance packs (`.mrpack`): never imported into a launcher after being repacked.
 - Anything on AMD beyond one reporter's logs.
 

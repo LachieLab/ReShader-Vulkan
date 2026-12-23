@@ -5,6 +5,32 @@ rule are in [`CLAUDE.md`](../CLAUDE.md). Releases have their own notes in `docs/
 state of things now is in [`HANDOVER.md`](HANDOVER.md). Entries before 2026-12-10 were not kept; for
 those, read `git log` and the release notes.
 
+## 2026-12-23: Speed on a real graphics card, on Vulkan and OpenGL
+*Where: owner's computer (hidden runs) and cloud session. Commit: this one, on `perf/shadow-map`. Documents only.*
+
+- **What and why.** The passes on Pumice and the shadow map had only been timed on software drivers.
+- **Checked.** RTX 5090, 3840 by 2160, render distance 8, no Sodium, headless gamescope, nothing else on the card. `5f80f23`
+  (before the passes) against `e7c6cbd`, two runs a side, 16 runs, no error or warning of ReShader or Scoria. Mean frames a second:
+
+  | | View | Vulkan | OpenGL |
+  |---|---|---|---|
+  | ReShader alone | ground | 1482 to 1623 (+10 %) | 1344 to 1374 (+2 %) |
+  | | high up | 2193 to 2245 (+2 %) | 1579 to 1572 (0 %) |
+  | | valley | 1056 to 1165 (+10 %) | 966 to 1056 (+9 %) |
+  | | valley, shaders off | 3284 to 3286 | 2553 to 2616 |
+  | With Scoria | ground | 849 to 917 (+8 %) | 596 to 640 (+7 %) |
+  | | high up | 577 to 617 (+7 %) | 458 to 485 (+6 %) |
+  | | valley | 499 to 547 (+10 %) | 417 to 448 (+7 %) |
+  | | valley, shaders off | 1156 to 1156 | 784 to 789 |
+
+  With shaders off nothing had changed, and it moved by up to 2.5 %: less than about 3 % is noise. Old and new
+  pictures look the same at normal size; one shadow edge on Vulkan lies a pixel or two elsewhere.
+- **Found.** After shaders were switched off in a world, the nearest of Scoria's distant terrain stayed too bright on its sides. It takes
+  the shade of a side from `ClientLevel.cardinalLighting`, which `ClientLevelMixin` answers without shade while a pack is on,
+  and it is not built again on a switch. Put right in Scoria (`0a6341c` on its `feat/shader-pack-hook`); nothing changed here. In the
+  cloud, on both backends, distant terrain after a switch now looks as it does when no pack was ever on.
+- **Not checked.** Sodium, AMD or Intel, other sizes and render distances, a moving camera, other packs.
+
 ## 2026-12-23: Caves stay out of the shadow map
 *Where: cloud session. Commit: this one, on `perf/shadow-map` (on top of `perf/pumice`).*
 

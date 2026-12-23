@@ -1,7 +1,7 @@
 # Installing ReShader
 
 ReShader is an alpha. It has been tested on Minecraft Java 26.3 with the game's Vulkan
-backend, with and without Sodium, and since recently on OpenGL, there only on a software driver: expect rough
+backend, with and without Sodium, and since recently on OpenGL, there on a software driver and one NVIDIA card: expect rough
 edges on real hardware, and please report what you find.
 
 ## What you need
