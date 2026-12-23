@@ -22,10 +22,7 @@ uniform mat4 gbufferModelViewInverse;
 uniform mat4 shadowModelView;
 uniform mat4 shadowProjection;
 uniform vec3 sunPosition;
-uniform vec3 upPosition;
 uniform vec3 shadowLightPosition;
-uniform vec3 skyColor;
-uniform vec3 fogColor;
 uniform ivec2 eyeBrightnessSmooth;
 uniform float rainStrength;
 uniform int isEyeInWater;
@@ -71,7 +68,6 @@ void main() {
     vec3 color = texture2D(colortex0, texCoord).rgb;
     float depth = texture2D(depthtex0, texCoord).r;
     vec3 position = viewPosition(texCoord, depth);
-    float height = sunHeight();
 
 #ifdef WATER_SSR
     vec4 data = texture2D(colortex1, texCoord);
@@ -87,7 +83,7 @@ void main() {
             // The water was drawn mirroring the sky; swap that for what the ray found.
             vec3 worldReflected = mat3(gbufferModelViewInverse) * reflected;
             worldReflected.y = abs(worldReflected.y);
-            vec3 mirror = skyGradient(worldReflected, height) * smoothstep(0.15, 0.85, data.a);
+            vec3 mirror = skyGradient(worldReflected) * smoothstep(0.15, 0.85, data.a);
             color += (texture2D(colortex0, hit).rgb - mirror) * fresnel * found;
             color = max(color, vec3(0.0));
         }
@@ -115,7 +111,7 @@ void main() {
         float towards = max(dot(normalize(position), normalize(shadowLightPosition)), 0.0);
         float phase = 0.25 + 0.75 * towards * towards * towards;
         float outdoors = float(eyeBrightnessSmooth.y) / 240.0;
-        color += lightColor(height) * lit * phase * (reach / 96.0) * 0.05 * (1.0 - rainStrength) * (0.3 + 0.7 * outdoors);
+        color += lightColor() * lit * phase * (reach / 96.0) * 0.05 * (1.0 - rainStrength) * (0.3 + 0.7 * outdoors);
     }
 #endif
 

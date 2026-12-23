@@ -17,10 +17,6 @@ uniform mat4 gbufferProjection;
 uniform mat4 gbufferProjectionInverse;
 uniform mat4 gbufferModelViewInverse;
 uniform vec3 sunPosition;
-uniform vec3 upPosition;
-uniform vec3 skyColor;
-uniform vec3 fogColor;
-uniform float rainStrength;
 uniform float aspectRatio;
 uniform float far;
 uniform float fogStart;
@@ -66,15 +62,14 @@ void main() {
     if (depth >= 1.0) {
         vec3 position = viewPosition(texCoord, 1.0);
         vec3 direction = normalize(mat3(gbufferModelViewInverse) * position);
-        float height = sunHeight();
 
         // The game drew the sun, moon and stars on black; the sky goes behind them.
         #ifdef END
-            vec3 sky = skyGradient(direction, height) + color;
+            vec3 sky = skyGradient(direction) + color;
         #else
-            vec3 sky = skyGradient(direction, height) + color * smoothstep(-0.03, 0.1, direction.y);
+            vec3 sky = skyGradient(direction) + color * smoothstep(-0.03, 0.1, direction.y);
         #endif
-        if (isEyeInWater != 0) sky = toLinear(fogColor) * (isEyeInWater == 2 ? 2.0 : 1.0);
+        if (isEyeInWater != 0) sky = pumiceFog * (isEyeInWater == 2 ? 2.0 : 1.0);
         color = sky * (1.0 - max(blindness, darknessFactor));
     }
 #ifdef SSAO

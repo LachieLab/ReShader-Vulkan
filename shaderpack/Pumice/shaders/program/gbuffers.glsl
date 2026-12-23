@@ -101,11 +101,8 @@ uniform mat4 gbufferProjectionInverse;
 uniform mat4 shadowModelView;
 uniform mat4 shadowProjection;
 uniform vec3 sunPosition;
-uniform vec3 upPosition;
 uniform vec3 shadowLightPosition;
 uniform vec3 cameraPosition;
-uniform vec3 skyColor;
-uniform vec3 fogColor;
 uniform vec4 entityColor;
 uniform float rainStrength;
 uniform float far;
@@ -220,7 +217,6 @@ float viewDepth(float depth) {
 
 void main() {
     vec3 playerPos = (gbufferModelViewInverse * vec4(viewPos, 1.0)).xyz;
-    float height = sunHeight();
 
 // ----------------------------------------------------------------- sky
 #if defined GB_SKYBASIC
@@ -270,7 +266,7 @@ void main() {
         vec2 levels = lightLevels();
     #endif
     float sky = skyAccess(levels.y);
-    vec3 light = skyLightColor(height) * sky + lightColor(height) * sky * 0.45 + blockLightColor(levels.x, playerPos) + minimumLight();
+    vec3 light = skyLightColor() * sky + lightColor() * sky * 0.45 + blockLightColor(levels.x, playerPos) + minimumLight();
     #ifdef GB_WEATHER
         // Rain and snow take the colour of the light rather than the texture's strong blue.
         color.rgb = mix(vec3(luma(color.rgb)), color.rgb, 0.3);
@@ -278,7 +274,7 @@ void main() {
         color.a *= 0.55;
     #endif
     color.rgb = toLinear(color.rgb) * light;
-    color.rgb = applyFog(color.rgb, playerPos, height);
+    color.rgb = applyFog(color.rgb, playerPos);
 
 // ----------------------------------------------------------------- lit with shadows
 #elif defined LIT_FULL
@@ -286,7 +282,9 @@ void main() {
     #ifdef GB_ENTITIES
         color.rgb = mix(color.rgb, entityColor.rgb, entityColor.a);
     #endif
-    if (color.a < alphaTestRef) discard;
+    // For solid blocks the reference is nought and there is nothing to discard. Said like this, a loader that
+    // knows it beforehand leaves the discard out, and the graphics card can drop what is hidden unshaded.
+    if (alphaTestRef > 0.0 && color.a < alphaTestRef) discard;
     #if defined GB_TERRAIN && LEAF_TRANSPARENCY > 0
         // Leaves are thinned out pixel by pixel, which needs no sorting and still writes depth.
         if (abs(blockId - float(ID_LEAVES)) < 0.5 && orderedPattern(gl_FragCoord.xy) < float(LEAF_TRANSPARENCY) * 0.01) discard;
@@ -332,9 +330,11 @@ void main() {
     // Light passes through plants and leaves.
     float direct = foliage ? 0.72 : ndl;
 
-    vec3 sun = lightColor(height);
-    vec3 shadow = shadowLight(playerPos, mat3(gbufferModelViewInverse) * normal, foliage ? 1.0 : ndl, levels.y, gl_FragCoord.xy);
-    vec3 ambient = skyLightColor(height) * skyAccess(levels.y) + blockLightColor(levels.x, playerPos + mat3(gbufferModelViewInverse) * normal * 0.5) + minimumLight();
+    vec3 sun = lightColor();
+    // Where the sun does not shine on a side there is no shadow to look for: turned away from it, or it is not up.
+    vec3 shadow = vec3(0.0);
+    if ((direct > 0.0 || water) && sun.r > 0.0) shadow = shadowLight(playerPos, mat3(gbufferModelViewInverse) * normal, foliage ? 1.0 : ndl, levels.y, gl_FragCoord.xy);
+    vec3 ambient = skyLightColor() * skyAccess(levels.y) + blockLightColor(levels.x, playerPos + mat3(gbufferModelViewInverse) * normal * 0.5) + minimumLight();
     vec3 light = sun * shadow * direct + ambient * faceShade(worldNormal);
     vec3 lit = albedo * light;
 
@@ -381,7 +381,7 @@ void main() {
             #ifdef WATER_REFLECTIONS
                 vec3 reflected = reflect(viewDir, worldNormal);
                 reflected.y = abs(reflected.y);
-                vec3 mirror = skyGradient(reflected, height) * smoothstep(0.15, 0.85, levels.y);
+                vec3 mirror = skyGradient(reflected) * smoothstep(0.15, 0.85, levels.y);
                 result = mix(body, mirror, fresnel);
                 // The sun or moon glittering on the waves.
                 vec3 sunDir = mat3(gbufferModelViewInverse) * lightDir;
@@ -396,9 +396,9 @@ void main() {
     #ifdef FADES_IN
         // A chunk that has just been built comes out of the fog; right by the player it is simply there.
         float shown = mix(1.0, chunkFade, smoothstep(12.0, 40.0, dist));
-        if (shown < 1.0) lit = mix(fogColorAt(playerPos, height), lit, shown);
+        if (shown < 1.0) lit = mix(fogColorAt(playerPos), lit, shown);
     #endif
-    color.rgb = applyFog(lit, playerPos, height);
+    color.rgb = applyFog(lit, playerPos);
     #ifdef GB_HAND
         color.rgb = lit;
         material = MAT_HAND;

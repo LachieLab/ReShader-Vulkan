@@ -71,15 +71,17 @@ const float ambientOcclusionLevel = 1.0; // [0.0 0.25 0.5 0.75 1.0]
 
 // ---------------------------------------------------------------- Buffers
 /*
-    colortex0  scene colour, linear and unclamped until the last composite program
+    colortex0  scene colour, linear and unclamped
     colortex1  rg: normal, b: material, a: sky light
     colortex2  bloom work area
+    colortex3  the image as the display shows it, from the last composite program to the final one
     colortex4  coloured light: the lights in view, in its lower left corner
     colortex5  coloured light: the grid of remembered lights, 512 by 256, kept from frame to frame
 
 const int colortex0Format = RGBA16F;
 const int colortex1Format = RGBA8;
 const int colortex2Format = R11F_G11F_B10F;
+const int colortex3Format = RGB10_A2;
 const int colortex4Format = RGBA16F;
 const int colortex5Format = RGBA16F;
 const int shadowcolor0Format = RGBA8;
@@ -87,6 +89,7 @@ const int shadowcolor0Format = RGBA8;
 const vec4 colortex0ClearColor = vec4(0.0, 0.0, 0.0, 1.0);
 const vec4 colortex1ClearColor = vec4(0.0, 0.0, 0.0, 0.0);
 const bool colortex2Clear = false;
+const bool colortex3Clear = false;
 const bool colortex5Clear = false;
 const bool shadowcolor0Nearest = false;
 const bool shadowtex0Nearest = true;

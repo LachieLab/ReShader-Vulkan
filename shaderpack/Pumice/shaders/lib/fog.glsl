@@ -23,15 +23,17 @@ float fogAmount(vec3 playerPos) {
     return max(amount, border);
 }
 
-vec3 fogColorAt(vec3 playerPos, float height) {
-    if (isEyeInWater != 0) return toLinear(fogColor) * (isEyeInWater == 2 ? 2.0 : 1.0);
+vec3 fogColorAt(vec3 playerPos) {
+    if (isEyeInWater != 0) return pumiceFog * (isEyeInWater == 2 ? 2.0 : 1.0);
     vec3 dir = normalize(playerPos);
     // Distant terrain meets the sky behind it; keep the lookup near the horizon.
-    return skyGradient(normalize(vec3(dir.x, max(dir.y, 0.0) * 0.35, dir.z)), height);
+    return skyGradient(normalize(vec3(dir.x, max(dir.y, 0.0) * 0.35, dir.z)));
 }
 
-vec3 applyFog(vec3 color, vec3 playerPos, float height) {
-    color = mix(color, fogColorAt(playerPos, height), fogAmount(playerPos));
+vec3 applyFog(vec3 color, vec3 playerPos) {
+    // On a clear day most of what is in view lies before the fog.
+    float amount = fogAmount(playerPos);
+    if (amount > 0.0) color = mix(color, fogColorAt(playerPos), amount);
     float dark = max(blindness, darknessFactor);
     if (dark > 0.0) color *= mix(1.0, exp(-length(playerPos) * 0.35), dark);
     return color;

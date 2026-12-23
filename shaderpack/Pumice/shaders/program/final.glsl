@@ -13,23 +13,23 @@
 
 in vec2 texCoord;
 
-uniform sampler2D colortex0;
+uniform sampler2D colortex3;
 uniform float viewWidth;
 uniform float viewHeight;
 
 float lumaAt(vec2 uv) {
-    return luma(texture2D(colortex0, uv).rgb);
+    return luma(texture2D(colortex3, uv).rgb);
 }
 
 void main() {
-    vec3 color = texture2D(colortex0, texCoord).rgb;
+    vec3 color = texture2D(colortex3, texCoord).rgb;
 
 #if ANTI_ALIASING > 0 || SHARPENING > 0
     vec2 pixel = 1.0 / vec2(viewWidth, viewHeight);
-    vec3 north = texture2D(colortex0, texCoord + vec2(0.0, pixel.y)).rgb;
-    vec3 south = texture2D(colortex0, texCoord - vec2(0.0, pixel.y)).rgb;
-    vec3 east = texture2D(colortex0, texCoord + vec2(pixel.x, 0.0)).rgb;
-    vec3 west = texture2D(colortex0, texCoord - vec2(pixel.x, 0.0)).rgb;
+    vec3 north = texture2D(colortex3, texCoord + vec2(0.0, pixel.y)).rgb;
+    vec3 south = texture2D(colortex3, texCoord - vec2(0.0, pixel.y)).rgb;
+    vec3 east = texture2D(colortex3, texCoord + vec2(pixel.x, 0.0)).rgb;
+    vec3 west = texture2D(colortex3, texCoord - vec2(pixel.x, 0.0)).rgb;
     vec3 centre = color;
     float smoothed = 0.0;
 #endif
@@ -101,7 +101,7 @@ void main() {
         lone = lone * lone * (3.0 - 2.0 * lone);
         blend = max(blend, lone * lone * 0.25 * float(AA_TEXTURE_SMOOTHING));
 
-        color = texture2D(colortex0, texCoord + (level ? vec2(0.0, across * blend) : vec2(across * blend, 0.0))).rgb;
+        color = texture2D(colortex3, texCoord + (level ? vec2(0.0, across * blend) : vec2(across * blend, 0.0))).rgb;
         smoothed = clamp(blend * 4.0, 0.0, 1.0);
     }
 #endif
