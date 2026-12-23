@@ -57,7 +57,7 @@ public final class Controls {
 		while (toggleKey.consumeClick()) {
 			boolean enable = !ReShader.config().enabled;
 			ReShader.setShadersEnabled(enable);
-			message(client, Component.translatable(!enable ? "reshader.message.disabled" : ReShader.onVulkan() ? "reshader.message.enabled" : "reshader.message.notVulkan"));
+			message(client, Component.translatable(enable ? "reshader.message.enabled" : "reshader.message.disabled"));
 		}
 		while (screenKey.consumeClick()) {
 			if (client.gui.screen() == null) client.gui.setScreen(new ShaderPackScreen(null));

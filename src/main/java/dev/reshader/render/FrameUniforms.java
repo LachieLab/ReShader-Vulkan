@@ -3,6 +3,7 @@ package dev.reshader.render;
 import com.mojang.blaze3d.systems.RenderSystem;
 import com.mojang.renderpearl.api.buffers.GpuBuffer;
 import dev.reshader.terrain.BlockIds;
+import dev.reshader.glsl.ClipSpace;
 import dev.reshader.uniform.BuiltinUniforms;
 import dev.reshader.uniform.UniformBlock;
 import net.irisshaders.iris.api.v0.item.IrisItemLightProvider;
@@ -42,9 +43,6 @@ import java.nio.ByteBuffer;
 public final class FrameUniforms implements AutoCloseable {
 	/** UNIFORM | COPY_DST */
 	private static final int BUFFER_USAGE = 136;
-
-	/** Converts the game's reverse-Z, zero-to-one clip space into the OpenGL convention. */
-	private static final Matrix4f TO_GL_CLIP = new Matrix4f().m22(-2.0f).m32(1.0f);
 
 	private static final UniformBlock BLOCK = BuiltinUniforms.BLOCK;
 
@@ -197,7 +195,7 @@ public final class FrameUniforms implements AutoCloseable {
 		this.viewRotation.set(camera.viewRotationMatrix);
 		boolean bobbing = viewBob(camera.projectionMatrix, gameProjection, this.bob);
 		this.bob.mul(this.viewRotation, this.modelView);
-		TO_GL_CLIP.mul(bobbing ? camera.projectionMatrix : gameProjection, this.projection);
+		ClipSpace.toGl().mul(bobbing ? camera.projectionMatrix : gameProjection, this.projection);
 		if (!this.hasPrevious) {
 			this.previousModelView.set(this.modelView);
 			this.previousProjection.set(this.projection);

@@ -1,7 +1,7 @@
 # Installing ReShader
 
 ReShader is an alpha. It has been tested on Minecraft Java 26.3 with the game's Vulkan
-backend, with and without Sodium, and so far only on a software Vulkan driver: expect rough
+backend, with and without Sodium, and since recently on OpenGL, there only on a software driver: expect rough
 edges on real hardware, and please report what you find.
 
 ## What you need
@@ -12,7 +12,7 @@ edges on real hardware, and please report what you find.
 | Mod loader | [Fabric Loader](https://fabricmc.net/use/installer/) 0.20.1 or newer |
 | Required mod | [Fabric API](https://modrinth.com/mod/fabric-api) for your game version |
 | Java | 25 (the official launcher brings its own) |
-| Graphics | a GPU and driver that run the game's Vulkan backend |
+| Graphics | a GPU and driver that run the game, on Vulkan or OpenGL |
 | Optional | [Sodium](https://modrinth.com/mod/sodium) 0.9.2 or newer, [Mod Menu](https://modrinth.com/mod/modmenu) |
 
 Iris must **not** be installed: ReShader takes its place and the game will refuse to start with
@@ -34,7 +34,7 @@ both.
    `mods` folder, together with Fabric API (and Sodium, if you want it). Remove Iris if it is
    there.
 
-4. **Switch the game to Vulkan.** Start the game, open *Options → Video Settings* and set
+4. **Switch the game to Vulkan** (recommended; OpenGL works too, but has been tried much less). Start the game, open *Options → Video Settings* and set
    **Graphics API** to **Prefer Vulkan (Experimental)**, then restart the game.
 
    If you cannot find the setting (Sodium and other mods replace the video settings screen),
@@ -71,7 +71,7 @@ ReShader takes over the pack that was selected in `config/iris.properties`.
 
 ## In a modpack
 
-Replace the Iris jar in the pack's `mods` folder with ReShader's and make sure the game runs on
+Replace the Iris jar in the pack's `mods` folder with ReShader's and preferably run the game on
 Vulkan (step 4). ReShader has been run with the
 [Visually Cinematic](https://github.com/CaptinBanana/Visually-Cinematic) modpack this way.
 
@@ -96,8 +96,7 @@ Vulkan (step 4). ReShader has been run with the
   `config/reshader.properties` and start the game. ReShader then changes nothing and loads no
   pack. Set it back to `false` afterwards.
 - **No shaders, plain game:** press `K` (shaders may be off) and check with `O` that a pack is
-  selected. If `K` says "Shaders need Vulkan", the game is running on OpenGL: do step 4 again.
-  ReShader keeps shaders off on OpenGL, where packs cannot work and would leave the world empty. A pack shown as unavailable needs something the game's Vulkan renderer does not
+  selected. A pack shown as unavailable needs something the game's renderer does not
   have (compute shaders, images, storage buffers); the screen says what.
 - **Parts of the world look like the plain game:** a program of the pack did not compile and
   the game's own shader was used in its place. `logs/latest.log` has a line starting with

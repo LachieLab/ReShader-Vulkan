@@ -126,8 +126,6 @@ public final class ShaderPackScreen extends Screen {
 			text = Component.translatable("options.reshader.status.pending").withStyle(ChatFormatting.YELLOW);
 		} else if (!this.enabled || this.selected.isEmpty()) {
 			text = Component.translatable("options.reshader.status.off").withStyle(ChatFormatting.GRAY);
-		} else if (!ReShader.onVulkan()) {
-			text = Component.translatable("options.reshader.status.notVulkan").withStyle(ChatFormatting.RED);
 		} else if (ShaderRenderer.failure() != null) {
 			text = Component.translatable("options.reshader.status.failed", ShaderRenderer.failure()).withStyle(ChatFormatting.RED);
 		} else if (ShaderRenderer.pack() == null) {

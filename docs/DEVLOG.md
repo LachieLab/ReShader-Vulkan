@@ -5,6 +5,26 @@ rule are in [`CLAUDE.md`](../CLAUDE.md). Releases have their own notes in `docs/
 state of things now is in [`HANDOVER.md`](HANDOVER.md). Entries before 2026-12-10 were not kept; for
 those, read `git log` and the release notes.
 
+## 2026-12-23: Shader packs run on OpenGL
+*Where: cloud session. Commit: this one, on `feat/opengl-support`.*
+
+- **What and why.** The owner asked for ReShader on OpenGL. Every pack program failed to link there
+  ("definitions of uniform block do not match"): the block of per-frame uniforms gave its members their
+  real names in the stage that declared them and private names in the other. Vulkan goes by the layout,
+  OpenGL compares the names too. Now the members always have their private names and a stage's own names
+  are defined to stand for them. The guard of 2026-12-16 that kept shaders off, and its messages, are gone.
+  OpenGL without `GL_ARB_clip_control` projects depth from 1 to -1 rather than 1 to 0; the steps to and
+  from the packs' convention, and the squeezing of the hand's depth, now go by which it is (`ClipSpace`).
+- **Checked.** 73 tests, 1 skipped, 0 failed; two are new (the block is the same in both stages; the
+  clip space with and without clip control). In the game, Pumice at its defaults, software drivers (Mesa
+  25.2.8), 960 by 540, render distance 4. OpenGL 4.5 against Vulkan in five views by day, dusk and night:
+  0.2 to 0.6 % of pixels differ by more than 16 of 255; in the first, by day, 3.3 %, not looked into, nothing
+  seen by eye. OpenGL with clip control hidden: 2.7 % in that same view. OpenGL with Sodium 0.9.2: 3.4 % in
+  it. Shaders off and on in a world on all three: terrain stays.
+- **Not checked.** A real graphics card, a real old driver, speed. Packs other than Pumice. The Nether and
+  the End, hands and entities by eye on OpenGL beyond the arm in one view, water close up.
+- **Left open.** Whether `main` gets this now or with the work on Scoria's distant terrain.
+
 ## 2026-12-16: Terrain kept when shaders are switched in a world; sharp close-up textures; one pack button
 *Where: cloud session (game run on lavapipe, offline, from the owner's Gradle home). Commit: this one.*
 

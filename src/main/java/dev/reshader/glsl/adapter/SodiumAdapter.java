@@ -85,7 +85,7 @@ public final class SodiumAdapter implements VertexAdapter {
 		// Per section: when it first appeared, in the time the push constants count in, or less than nought if it does not fade.
 		if (this.fades(used)) sb.append("uniform isamplerBuffer u_SectionTimeInfo;\n");
 
-		sb.append(HostAdapter.MATRIX_GLOBALS);
+		sb.append(HostAdapter.matrixGlobals());
 		sb.append(HostAdapter.VERTEX_GLOBALS);
 		this.appendConstants(sb);
 		if (!this.entityColorVarying) sb.append("vec4 rs_EntityColor = vec4(0.0);\n");
@@ -153,7 +153,7 @@ public final class SodiumAdapter implements VertexAdapter {
 	public String fragmentDecls(Set<String> used) {
 		StringBuilder sb = new StringBuilder(1024);
 		sb.append(this.globalsBlock);
-		sb.append(HostAdapter.MATRIX_GLOBALS);
+		sb.append(HostAdapter.matrixGlobals());
 		this.appendConstants(sb);
 		return sb.toString();
 	}

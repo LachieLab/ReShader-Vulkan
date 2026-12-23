@@ -5,16 +5,16 @@ in the cloud or on the owner's computer. It is kept current by the rule in [`CLA
 a change that makes anything on this page untrue corrects the page in the same commit. What was done
 and when is in [`DEVLOG.md`](DEVLOG.md), newest first.
 
-Last checked against the repository and GitHub: 2026-12-15.
+Last checked against the repository and GitHub: 2026-12-23.
 
 ## The project in one paragraph
 
 ReShader is a Fabric mod for Minecraft Java 26.3 (Java 25) that loads Iris/OptiFine shader packs on
-the game's Vulkan backend, in place of Iris. It ships a light pack of its own, Pumice, and Iris's
+the game's Vulkan and OpenGL backends, in place of Iris. It ships a light pack of its own, Pumice, and Iris's
 public API so mods that talk to Iris keep working. The target it is measured against is the
 [Visually Cinematic](https://github.com/CaptinBanana/Visually-Cinematic) modpack, where it has to
 replace Iris and Complementary, and it has to stay compatible with other mods in general. OpenGL
-support is an optional later goal and has not been started. The order of work the owner set is:
+support was asked for on 2026-12-23 and is on the branch `feat/opengl-support`. The order of work the owner set is:
 working first, then fast.
 
 | Where | What |
@@ -44,9 +44,9 @@ working first, then fast.
   - Pumice has coloured block light: lights once seen are remembered in a grid around the player
     and colour their surroundings from out of view too (2026-12-16). On lavapipe it costs about a
     tenth of the frame rate; on a graphics card that is not measured.
-  - On any backend but Vulkan, shaders stay off (the pack is not loaded), with a message on `K` and
-    on the pack screen. Before, the pack failed to link on OpenGL and the world lost its terrain,
-    even after `K` turned shaders off (2026-12-16).
+  - Packs run on OpenGL as well, with and without `GL_ARB_clip_control` (branch
+    `feat/opengl-support`, 2026-12-23). On `main`, shaders stay off on any backend but Vulkan, with
+    a message on `K` and on the pack screen.
   - Switching shaders on or off in a world (`K`, the pack screen) keeps the terrain. Before, the
     world lost all its terrain until it was reloaded (2026-12-16).
   - Pack programs read block and entity textures nearest-filtered, so close-up textures stay
@@ -56,7 +56,7 @@ working first, then fast.
   A jar built from `main` now is still named `…alpha.7…` although it differs from the released one.
 - Published releases, all pre-releases: alpha.1, alpha.3, alpha.4, alpha.5, alpha.7. alpha.2 and
   alpha.6 were never published; alpha.7 contains all of alpha.6.
-- Branches: `main` only. A `<alpha.N>-release-files` branch exists only between steps 6 and 8 of a
+- Branches: `main`, and since 2026-12-23 one named branch per feature or fix, at the owner's ask. A `<alpha.N>-release-files` branch exists only between steps 6 and 8 of a
   release.
 - Issues: none open. Issue 1 is closed; its record is `docs/issues/0001-startup-freeze-amd-vulkan.md`.
 - No GitHub Actions workflow.
@@ -118,6 +118,9 @@ The game is run from Gradle. The dev harness loads a world, runs commands, takes
 ./gradlew runClient "--args=--graphicsBackend vulkan --width 1280 --height 720 --vulkanValidation" -PreshaderDev=<path to a pack, or leave the switch out for Pumice> -Prs.dev.world=<world folder name> "-Prs.dev.commands=time set noon;tp @s 0 80 0" "-Prs.dev.views=final;walk:on;final;final;walk:off" -Prs.dev.exit=true
 ```
 
+- OpenGL in a cloud session: `--graphicsBackend opengl` with `SDL_VIDEO_FORCE_EGL=1`, or the game falls
+  back to Vulkan under Xvfb without a word; look for `Using graphics backend OpenGL` in the log.
+  `MESA_EXTENSION_OVERRIDE="-GL_ARB_clip_control"` stands in for an older driver.
 - With no network to Fabric's and Mojang's servers (a cloud session), the game still runs offline
   from a Gradle home and JDK 25 copied from a machine that has built it: `GRADLE_USER_HOME=<copy>`,
   `JAVA_HOME=<jdk>`, `--offline`, with the Modrinth repository in `build.gradle` pointed at a local
@@ -156,13 +159,15 @@ RTX 5090 reaching the title screen (2026-12-11), and the owner's own play on tha
   walking and turning, placing and breaking lights, the option off, the Nether and the End.
 - Pumice's gentler tone curve and faster block-light falloff on a real display, in a natural cave,
   in the Nether after the falloff change, and under water.
-- The OpenGL guard (2026-12-16) in a running game: built and unit-tested only.
+- OpenGL on a real graphics card, on a real old driver, with any pack but Pumice, in the Nether and
+  the End, and its speed.
 - The instance packs (`.mrpack`): never imported into a launcher after being repacked.
 - Anything on AMD beyond one reporter's logs.
 
 ## House rules the owner has set
 
-- No pull requests unless asked for. Work goes to `main`.
+- No pull requests unless asked for. Every feature or fix gets a branch of its own, named for what it
+  does (since 2026-12-17; before that, work went to `main`).
 - Third-party mods and shader packs are never committed. Instance packs refer to them by URL.
 - No code copied from Iris, Sodium, OptiFine, Complementary or any other mod or pack. The Punchy and
   Jacaranda mods' code is not to be read or reproduced at all.

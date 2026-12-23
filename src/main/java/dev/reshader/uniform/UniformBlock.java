@@ -9,9 +9,9 @@ import java.util.Set;
 /**
  * A std140 uniform block with a fixed member layout shared by every shader that declares it.
  *
- * <p>Shaders only see the members they declare themselves under their real names; all other
- * members are emitted under a private name so they cannot collide with pack identifiers. The
- * byte layout is the same either way.
+ * <p>Every member is emitted under a private name, so it cannot collide with pack identifiers. The members a
+ * shader declares itself are defined to stand for those. The block reads the same in both stages of a program
+ * that way, member names included, which OpenGL insists on when it links them (Vulkan goes by the layout alone).
  */
 public final class UniformBlock {
 	public record Entry(String name, String type, int offset) {
@@ -69,7 +69,7 @@ public final class UniformBlock {
 		return e.offset();
 	}
 
-	/** Name under which a member is visible in a shader that did not declare it. */
+	/** The name a member has in the block. */
 	public String hiddenName(String name) {
 		return this.hiddenPrefix + name;
 	}
@@ -77,17 +77,20 @@ public final class UniformBlock {
 	/**
 	 * Emits the GLSL declaration of the block.
 	 *
-	 * @param visible members that keep their real name in this shader
+	 * @param visible members this shader uses by their real name
 	 */
 	public String emit(Set<String> visible) {
 		StringBuilder sb = new StringBuilder(this.ordered.size() * 32);
 		sb.append("layout(std140) uniform ").append(this.blockName).append(" {\n");
 		for (Entry e : this.ordered) {
 			sb.append('\t').append(e.type()).append(' ');
-			sb.append(visible.contains(e.name()) ? e.name() : this.hiddenName(e.name()));
+			sb.append(this.hiddenName(e.name()));
 			sb.append(";\n");
 		}
 		sb.append("};\n");
+		for (Entry e : this.ordered) {
+			if (visible.contains(e.name())) sb.append("#define ").append(e.name()).append(' ').append(this.hiddenName(e.name())).append('\n');
+		}
 		return sb.toString();
 	}
 }

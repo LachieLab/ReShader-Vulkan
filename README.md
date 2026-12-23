@@ -1,13 +1,13 @@
 # ReShader
 
-A shader pack loader for Minecraft Java 26.3+ that runs on the game's Vulkan backend.
+A shader pack loader for Minecraft Java 26.3+ that runs on the game's Vulkan and OpenGL backends.
 
 ReShader loads Iris/OptiFine-format shader packs and drives them through Mojang's
-RenderPearl rendering API, so it works on the Vulkan backend and alongside Sodium. (Iris has
+RenderPearl rendering API, so it works on either backend and alongside Sodium. (Iris has
 run on Vulkan as well since its version 1.12.3; ReShader is an independent implementation.)
 
 Status: **alpha**. It runs the packs listed below and the modpack it was built for. It has been run
-on a software Vulkan driver and one NVIDIA card, and started on one AMD card. A [startup problem on that AMD card](docs/issues/0001-startup-freeze-amd-vulkan.md)
+on software Vulkan and OpenGL drivers and, on Vulkan, one NVIDIA card, and started on one AMD card. A [startup problem on that AMD card](docs/issues/0001-startup-freeze-amd-vulkan.md)
 (a freeze, later a flashing screen) went away when the driver's shader cache was reset in AMD's software.
 
 **[Download](https://github.com/LachieLab/ReShader-Vulkan/releases)** ·
@@ -18,8 +18,8 @@ on a software Vulkan driver and one NVIDIA card, and started on one AMD card. A 
 
 1. Minecraft 26.3 with Fabric Loader and Fabric API; no Iris.
 2. Put the ReShader jar into `mods`.
-3. Set *Options → Video Settings → Graphics API* to *Prefer Vulkan (Experimental)* and restart.
-   On OpenGL, ReShader keeps shaders off.
+3. Either setting of *Options → Video Settings → Graphics API* will do. ReShader was made for
+   Vulkan and has been run far more there; on OpenGL it is new and untried on a real card.
 4. Press `O` in a world to choose a shader pack. The bundled pack, Pumice, is selected to
    begin with.
 

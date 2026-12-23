@@ -1,5 +1,6 @@
 package dev.reshader.glsl.adapter;
 
+import dev.reshader.glsl.ClipSpace;
 import dev.reshader.glsl.VertexAdapter;
 
 import java.util.ArrayList;
@@ -112,7 +113,7 @@ public final class HostAdapter implements VertexAdapter {
 		sb.append("layout(std140) uniform Projection { mat4 ProjMat; };\n");
 	}
 
-	static final String MATRIX_GLOBALS = """
+	private static final String MATRIX_GLOBALS = """
 		mat4 rs_ModelViewMatrix;
 		mat4 rs_ModelViewMatrixInverse;
 		mat4 rs_ProjectionMatrix;
@@ -127,9 +128,12 @@ public final class HostAdapter implements VertexAdapter {
 		const int rs_BlockEntityId = 0;
 		const int rs_ItemId = 0;
 		const int rs_InstanceId = 0;
-		// Converts the game's reverse-Z zero-to-one projection to the OpenGL convention packs expect.
-		const mat4 RS_TO_GL_CLIP = mat4(1.0, 0.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 0.0, -2.0, 0.0, 0.0, 0.0, 1.0, 1.0);
 		""";
+
+	/** The matrices every geometry adapter assigns, and the step from the game's clip space to the one packs expect. */
+	static String matrixGlobals() {
+		return MATRIX_GLOBALS + "const mat4 RS_TO_GL_CLIP = " + ClipSpace.toGlGlsl() + ";\n";
+	}
 
 	/** The per-vertex inputs every geometry adapter assigns before the pack's main() runs. */
 	static final String VERTEX_GLOBALS = """
@@ -200,7 +204,7 @@ public final class HostAdapter implements VertexAdapter {
 		if (this.c.overlay && this.has("UV1")) sb.append("uniform sampler2D Sampler1;\n");
 
 		if (this.c.invariant) sb.append("invariant gl_Position;\n");
-		sb.append(MATRIX_GLOBALS);
+		sb.append(matrixGlobals());
 		sb.append(VERTEX_GLOBALS);
 		sb.append("const float rs_AlphaTestRef = ").append(this.c.alphaTestRef).append(";\n");
 		sb.append("const int rs_RenderStage = ").append(this.c.renderStage).append(";\n");
@@ -312,7 +316,7 @@ public final class HostAdapter implements VertexAdapter {
 	public String fragmentDecls(Set<String> used) {
 		StringBuilder sb = new StringBuilder(1024);
 		this.appendHostBlocks(sb, false, used);
-		sb.append(MATRIX_GLOBALS);
+		sb.append(matrixGlobals());
 		sb.append("const float rs_AlphaTestRef = ").append(this.c.alphaTestRef).append(";\n");
 		sb.append("const int rs_RenderStage = ").append(this.c.renderStage).append(";\n");
 		return sb.toString();

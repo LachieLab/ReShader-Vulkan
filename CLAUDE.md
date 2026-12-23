@@ -52,8 +52,8 @@ A subject that says what changed, then a body with what was run. The DEVLOG entr
 
 ## Rules the owner has set
 
-They are at the end of `docs/HANDOVER.md` and apply to every session. In short: work goes to `main`
-with no pull request unless asked; third-party mods and packs are never committed and their code is
+They are at the end of `docs/HANDOVER.md` and apply to every session. In short: every feature or fix
+gets its own named branch, with no pull request unless asked; third-party mods and packs are never committed and their code is
 never copied; anything posted where others read it is confirmed with the owner first. Whether a version may
 be cut unasked is an open question there; until it is answered, do not.
 

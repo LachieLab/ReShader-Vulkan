@@ -1804,11 +1804,9 @@ public final class ShaderTranslator {
 			for (String line : st.structCopies) sb.append('\t').append(line).append('\n');
 			sb.append(this.resolveFrameRefs(st, adapter.vertexPost(st.used)));
 			if (glDepth) {
-				// OpenGL clip space (z in [-w, w]) to zero-to-one clip space, keeping the near plane at zero.
-				sb.append("\tgl_Position.z = (gl_Position.z + gl_Position.w) * 0.5;\n");
+				sb.append('\t').append(ClipSpace.shadowFromGlGlsl()).append('\n');
 			} else {
-				// OpenGL clip space (z in [-w, w], near at -w) to the game's reverse-Z zero-to-one clip space.
-				sb.append("\tgl_Position.z = (gl_Position.w - gl_Position.z) * 0.5;\n");
+				sb.append('\t').append(ClipSpace.fromGlGlsl()).append('\n');
 			}
 		} else {
 			sb.append("\trs_init_globals();\n\trs_pack_main();\n");

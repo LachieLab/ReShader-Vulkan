@@ -10,6 +10,7 @@ import com.mojang.renderpearl.api.textures.GpuTextureView;
 import dev.reshader.ReShader;
 import dev.reshader.dev.DevHarness;
 import dev.reshader.dev.Profile;
+import dev.reshader.glsl.ClipSpace;
 import dev.reshader.mixin.ItemStackRenderStateAccessor;
 import dev.reshader.mixin.LayerRenderStateAccessor;
 import dev.reshader.pack.IdMap;
@@ -40,9 +41,6 @@ import java.util.Set;
  * world rendering into the active shader pack's pipeline.
  */
 public final class ShaderRenderer {
-	/** Scales the hand's depth range into [0.4375, 0.5625] so it never intersects the world (MC_HAND_DEPTH). */
-	private static final Matrix4f HAND_DEPTH = new Matrix4f().m22(0.125f).m32(0.4375f);
-
 	private static final int ALL_HANDS = 0, SOLID_HANDS = 1, TRANSLUCENT_HANDS = 2;
 
 	private static ShaderPack pack;
@@ -514,7 +512,8 @@ public final class ShaderRenderer {
 		DevHarness.afterWorld();
 	}
 
+	/** Scales the hand's depth range so that it never intersects the world (MC_HAND_DEPTH). */
 	public static Matrix4f handProjection(Matrix4f projection) {
-		return HAND_DEPTH.mul(projection, projection);
+		return ClipSpace.handDepth().mul(projection, projection);
 	}
 }

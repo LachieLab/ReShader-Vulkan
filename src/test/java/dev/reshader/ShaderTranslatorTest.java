@@ -1,10 +1,15 @@
 package dev.reshader;
 
+import dev.reshader.glsl.ClipSpace;
 import dev.reshader.glsl.ShaderTranslator;
 import dev.reshader.glsl.ShadercTool;
 import dev.reshader.glsl.adapter.FullscreenAdapter;
+import dev.reshader.uniform.BuiltinUniforms;
+import org.joml.Matrix4f;
+import org.joml.Vector3f;
 import org.junit.jupiter.api.Test;
 
+import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -439,5 +444,54 @@ class ShaderTranslatorTest {
 		// A full-screen pass does read the buffer.
 		ShaderTranslator.Result composite = translate("composite", FULLSCREEN_VERTEX, fragment);
 		assertTrue(composite.samplers.containsKey("colortex0"), composite.samplers.toString());
+	}
+
+	/** OpenGL links a program only when a uniform block has the same members, names included, in both stages. */
+	@Test
+	void theFrameBlockIsTheSameInBothStages() {
+		ShaderTranslator.Result result = translate("gbuffers_terrain", """
+			#version 330 compatibility
+			uniform float frameTimeCounter;
+			uniform vec3 cameraPosition;
+			out vec3 at;
+			void main() {
+				at = cameraPosition + frameTimeCounter;
+				gl_Position = ftransform();
+			}
+			""", """
+			#version 330 compatibility
+			uniform vec3 sunPosition;
+			uniform vec3 cameraPosition;
+			in vec3 at;
+			void main() {
+				gl_FragData[0] = vec4(at - cameraPosition + sunPosition, 1.0);
+			}
+			""");
+		assertEquals(frameBlock(result.vertex), frameBlock(result.fragment));
+	}
+
+	private static String frameBlock(String shader) {
+		int start = shader.indexOf("uniform " + BuiltinUniforms.BLOCK_NAME + " {");
+		assertTrue(start >= 0, shader);
+		return shader.substring(start, shader.indexOf("};", start));
+	}
+
+	/** Without clip control, OpenGL's own clip space is what the game projects into, the near plane at 1. */
+	@Test
+	void clipSpaceWithoutClipControl() {
+		for (boolean zeroToOne : new boolean[]{true, false}) {
+			ClipSpace.setZeroToOne(zeroToOne);
+			try {
+				Matrix4f game = new Matrix4f().setPerspective(1.2f, 1.5f, 1000.0f, 0.05f, zeroToOne);
+				Matrix4f gl = ClipSpace.toGl().mul(game, new Matrix4f());
+				assertEquals(-1.0f, gl.transformProject(new Vector3f(0.0f, 0.0f, -0.05f)).z, 1.0e-3f);
+				assertEquals(1.0f, gl.transformProject(new Vector3f(0.0f, 0.0f, -1000.0f)).z, 1.0e-3f);
+				// The hand's depth as it is stored.
+				float near = ClipSpace.handDepth().mul(game, new Matrix4f()).transformProject(new Vector3f(0.0f, 0.0f, -0.05f)).z;
+				assertEquals(0.5625f, zeroToOne ? near : near * 0.5f + 0.5f, 1.0e-3f);
+			} finally {
+				ClipSpace.setZeroToOne(true);
+			}
+		}
 	}
 }

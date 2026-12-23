@@ -6,6 +6,7 @@ import dev.reshader.compat.SafeMode;
 import dev.reshader.config.ReShaderConfig;
 import dev.reshader.dev.DevHarness;
 import dev.reshader.diag.StallWatchdog;
+import dev.reshader.glsl.ClipSpace;
 import dev.reshader.gui.Controls;
 import dev.reshader.gui.ShaderPackScreen;
 import dev.reshader.pack.BundledPack;
@@ -105,9 +106,7 @@ public final class ReShader implements ClientModInitializer {
 			DeviceInfo info = RenderSystem.getDevice().getDeviceInfo();
 			LOGGER.info("Graphics: {} on {} ({}), driver {}", info.backendName(), info.name(), info.vendorName(), info.driverInfo());
 			if (SafeMode.ON) return;
-			if (!onVulkan()) {
-				LOGGER.warn("The game is not running on Vulkan, so shaders stay off. ReShader is made for the Vulkan backend: Options > Video Settings > Graphics API.");
-			} else if (!DeviceFeatures.independentBlend()) {
+			if (onVulkan() && !DeviceFeatures.independentBlend()) {
 				LOGGER.warn("This graphics device does not blend each colour buffer in its own way, which shader packs rely on; they may draw wrongly or not at all.");
 			}
 		} catch (RuntimeException e) {
@@ -115,11 +114,8 @@ public final class ReShader implements ClientModInitializer {
 		}
 	}
 
-	/**
-	 * Whether the game draws with Vulkan. On any other backend the translated programs do not link,
-	 * and a pack left on leaves the world without terrain, so shaders stay off there.
-	 */
-	public static boolean onVulkan() {
+	/** Whether the game draws with Vulkan, rather than OpenGL. */
+	private static boolean onVulkan() {
 		try {
 			return RenderSystem.getDevice().getDeviceInfo().backendName().toLowerCase(Locale.ROOT).contains("vulkan");
 		} catch (RuntimeException e) {
@@ -213,9 +209,8 @@ public final class ReShader implements ClientModInitializer {
 			String dev = System.getProperty("reshader.dev", "");
 			Path path = !dev.isEmpty() ? Path.of(dev) : config.enabled && !config.shaderPack.isEmpty() ? shaderPacksDirectory().resolve(config.shaderPack) : null;
 
-			if (path != null && !onVulkan()) {
-				LOGGER.warn("Shaders are off: the game is not running on Vulkan");
-			} else if (path != null) {
+			if (path != null) {
+				ClipSpace.setZeroToOne(RenderSystem.getDevice().getDeviceInfo().isZZeroToOne());
 				try {
 					pack = openPack(path);
 					LOGGER.info("Using shader pack {}", pack.name());
