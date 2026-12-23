@@ -18,16 +18,15 @@ those, read `git log` and the release notes.
     products for the shadow position is one of 3 by 3.
   - The last composite program writes the finished image to `colortex3` (`RGB10_A2`, half the size of `colortex0`),
     and `final` reads it there.
-- **Checked.** `./gradlew build`: 74 tests, 1 skipped, 0 failed. In the game, old pack against new, side by side, software
-  drivers, 1280 by 720, render distance 4. Vulkan: scene 1 of `VISUAL-TESTS.md` (noon, under the roof, late
-  afternoon, midnight) and in rain, Nether, End. OpenGL 4.5: the room of mixed lights of scene 2, dusk over water,
-  under water at dusk and by day. No program failed and no difference was seen by eye. Pixels that differ by more than 16 of 255: 0.02 to 5 %;
-  clouds, waves, particles and lava move between two runs. Brightness percentiles were not taken.
+- **Checked.** `./gradlew build`: 74 tests, 1 skipped, 0 failed. In the game, old pack against new, software
+  drivers, 1280 by 720, render distance 4, Vulkan: far terrain at noon, dusk and night and in rain, no difference by eye.
+  (Corrected the same day: this entry first listed the scenes of `VISUAL-TESTS.md`, water, Nether and End as well.
+  Those pictures were taken with shaders off, since the view `off` lasts until `on`. They were taken again with
+  shaders on for the entry on the shadow map, on the branch `perf/shadow-map`, which holds this change too.)
   With Scoria, four views by day and dusk on Vulkan and OpenGL: land and water lit as before, no program failed.
   Speed, 1920 by 1080, no Scoria, two runs a side, mean frames a second of two settled shots in each of two views, old to new: Vulkan
   4.8 to 5.2 and 5.4 to 5.7, OpenGL 4.7 to 5.0 and 5.4 to 6.3. Single runs differ by up to a sixth.
-- **Not checked.** A real graphics card, where the shares will be others. The other seven rooms of scene 2. The new pack
-  with Sodium.
+- **Not checked.** A real graphics card, where the shares will be others. The new pack with Sodium.
 
 ## 2026-12-23: Packs light the distant terrain of Scoria
 *Where: cloud session. Commit: this one, on `feat/scoria-terrain` (on top of `feat/opengl-support`).*

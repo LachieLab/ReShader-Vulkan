@@ -8,7 +8,8 @@ pack, once with that pack too. The reference for Pumice's look is BSL.
 
 Each scene is a list of commands for `rs.dev.commands` and a list of views for `rs.dev.views`
 (see "Running and testing" in [`HANDOVER.md`](HANDOVER.md)); every `final` in the views is one
-screenshot, in order. One run per pack: `-PreshaderDev=<pack>` keeps that pack for the whole run.
+screenshot, in order. The view `off` switches shaders off until `on`: to let time pass, use `gbuffers:0`. Blocks can only
+be placed once their chunks are there, so in a fresh world put the `fill` commands among the views, after a few of those. One run per pack: `-PreshaderDev=<pack>` keeps that pack for the whole run.
 
 ```bash
 ./gradlew runClient "--args=--graphicsBackend vulkan --width 1280 --height 720 --vulkanValidation" -PreshaderDev=<pack> -Prs.dev.world=<world> "-Prs.dev.commands=<commands>" "-Prs.dev.views=<views>" -Prs.dev.exit=true
