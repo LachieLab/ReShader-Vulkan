@@ -148,6 +148,12 @@ detect it simply see that Iris is absent.
 
 Sodium is supported (terrain is drawn by Sodium, shaded by the pack).
 
+Distant terrain drawn by Scoria is lit by the pack too, with a Scoria that has the interface for it (newer than its
+0.1.0-beta.2). Its land goes through the pack's terrain programs and its water through the pack's water
+program, and packs are told a `far` that lies where the distant terrain ends. Not there yet: distant
+terrain does not cast shadows, ice and stained glass in the distance are treated as water, and a pack's
+own programs for distant terrain (`dh_terrain` and the like) are not used.
+
 ## Performance
 
 - **Shadow casters are culled by the camera's view.** Only chunk sections and entities that lie

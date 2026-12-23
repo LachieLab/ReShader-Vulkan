@@ -2,6 +2,7 @@ package dev.reshader.render;
 
 import com.mojang.blaze3d.systems.RenderSystem;
 import com.mojang.renderpearl.api.buffers.GpuBuffer;
+import dev.reshader.compat.ScoriaCompat;
 import dev.reshader.terrain.BlockIds;
 import dev.reshader.glsl.ClipSpace;
 import dev.reshader.uniform.BuiltinUniforms;
@@ -243,7 +244,7 @@ public final class FrameUniforms implements AutoCloseable {
 		this.put("pixelSizeX", 1.0f / width);
 		this.put("pixelSizeY", 1.0f / height);
 		this.put("near", 0.05f);
-		this.put("far", mc.options.getEffectiveRenderDistance() * 16.0f);
+		this.put("far", Math.max(mc.options.getEffectiveRenderDistance() * 16.0f, ScoriaCompat.reach()));
 		this.put("screenBrightness", mc.options.gamma().get().floatValue());
 		this.put("hideGUI", gameRenderer.gameRenderState().guiRenderState.isHudHidden);
 

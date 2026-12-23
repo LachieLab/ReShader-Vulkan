@@ -40,6 +40,21 @@ public interface VertexAdapter {
 	/** Global declarations for the fragment stage. */
 	String fragmentDecls(Set<String> used);
 
+	/** Functions of the vertex stage that write the adapter's varyings. */
+	default String vertexFunctions() {
+		return "";
+	}
+
+	/** Functions of the fragment stage that read the adapter's varyings and the samplers. */
+	default String fragmentFunctions() {
+		return "";
+	}
+
+	/** What takes the place of every read of the {@link #albedoSampler} in the pack's fragment stage, or null to leave them. */
+	default String albedoRead() {
+		return null;
+	}
+
 	/** Statements run before the pack's fragment main(). */
 	String fragmentInit(Set<String> used);
 

@@ -1731,6 +1731,7 @@ public final class ShaderTranslator {
 		// Varyings are emitted in location order so both stages agree.
 		for (Varying v : st.varyings.values()) emitVarying(sb, v, vertex);
 
+		sb.append(vertex ? adapter.vertexFunctions() : adapter.fragmentFunctions());
 		if (!vertex) this.emitOutputs(st, sb, result);
 
 		for (GlobalVar g : st.globals) {
@@ -1748,7 +1749,13 @@ public final class ShaderTranslator {
 		for (GlobalParser.Item item : st.items) {
 			if (item.removed) continue;
 			if (item.kind == GlobalParser.Kind.DECLARATION && item.decl != null && deferInitialisers(item, sb, deferred)) continue;
+			int itemAt = sb.length();
 			for (Tok t : item.toks) sb.append(t.text);
+			if (!vertex && adapter.albedoRead() != null) {
+				String text = sb.substring(itemAt);
+				sb.setLength(itemAt);
+				sb.append(replaceReads(text, adapter.albedoSampler(), adapter.albedoRead()));
+			}
 			if (item.structName != null) {
 				// what the pack declared as varyings of this type
 				for (Map.Entry<String, String> e : st.structVaryings.entrySet()) {
@@ -1824,6 +1831,24 @@ public final class ShaderTranslator {
 		}
 
 		return sb.toString();
+	}
+
+	/** Puts something else in the place of every filtered read of a sampler. */
+	static String replaceReads(String text, String sampler, String read) {
+		Matcher m = Pattern.compile("\\b(texture|textureLod|textureGrad)\\s*\\(\\s*" + sampler + "\\s*,").matcher(text);
+		StringBuilder out = new StringBuilder();
+		int from = 0;
+		while (m.find(from)) {
+			int depth = 1, at = m.end();
+			while (depth > 0) {
+				char c = text.charAt(at++);
+				if (c == '(') depth++;
+				if (c == ')') depth--;
+			}
+			out.append(text, from, m.start()).append(read);
+			from = at;
+		}
+		return out.append(text, from, text.length()).toString();
 	}
 
 	private static void emitVarying(StringBuilder sb, Varying v, boolean vertex) {

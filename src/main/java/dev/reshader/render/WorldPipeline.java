@@ -28,9 +28,11 @@ import com.mojang.renderpearl.api.vertex.VertexFormat;
 import com.mojang.renderpearl.api.vertex.VertexFormatElement;
 import dev.reshader.dev.Profile;
 import dev.reshader.ReShader;
+import dev.reshader.compat.ScoriaCompat;
 import dev.reshader.glsl.ShaderTranslator;
 import dev.reshader.glsl.adapter.FullscreenAdapter;
 import dev.reshader.glsl.adapter.HostAdapter;
+import dev.reshader.glsl.adapter.ScoriaAdapter;
 import dev.reshader.glsl.adapter.SodiumAdapter;
 import dev.reshader.mixin.RenderPipelineInvoker;
 import dev.reshader.pack.PackDirectives;
@@ -38,6 +40,7 @@ import dev.reshader.pack.TextureDirective;
 import dev.reshader.pack.ProgramSource;
 import dev.reshader.pack.PropertiesFile;
 import dev.reshader.pack.ShaderPack;
+import dev.reshader.terrain.BlockIds;
 import dev.reshader.terrain.TerrainFormat;
 import dev.reshader.uniform.BuiltinUniforms;
 import dev.reshader.uniform.CustomUniforms;
@@ -47,6 +50,7 @@ import net.minecraft.client.renderer.texture.AbstractTexture;
 import net.minecraft.client.renderer.ShaderDefines;
 import net.minecraft.client.renderer.culling.Frustum;
 import net.minecraft.resources.Identifier;
+import net.minecraft.world.level.block.Blocks;
 import org.joml.Matrix4f;
 import org.joml.Vector4f;
 import org.lwjgl.system.MemoryUtil;
@@ -1290,6 +1294,8 @@ public final class WorldPipeline implements AutoCloseable {
 			readSodiumGlobals(config, info, vertex, layout);
 		} else if (layout.contains("DynamicTransforms")) {
 			config.transform = HostAdapter.Transform.DYNAMIC;
+			config.scoria = ProgramMapping.isScoria(vertex);
+			if (config.scoria && info.source.getLocation().getPath().contains("translucent")) config.waterId = BlockIds.block(Blocks.WATER.defaultBlockState());
 		} else if (elements.contains("ChunkPosition")) {
 			config.transform = HostAdapter.Transform.TERRAIN_INSTANCED;
 		} else if (layout.contains("ChunkSection")) {
@@ -1403,7 +1409,9 @@ public final class WorldPipeline implements AutoCloseable {
 		ShaderTranslator.Options options = new ShaderTranslator.Options();
 		options.name = program.name;
 		boolean sodium = config.transform == HostAdapter.Transform.SODIUM;
-		options.adapter = sodium ? new SodiumAdapter(config) : new HostAdapter(config);
+		options.adapter = config.scoria
+			? new ScoriaAdapter(config, new ScoriaAdapter.Source(ScoriaCompat.varyings(), ScoriaCompat.vertexSource(), ScoriaCompat.fragmentSource()))
+			: sodium ? new SodiumAdapter(config) : new HostAdapter(config);
 		options.drawBuffers = drawBuffers(program);
 		options.attachmentLocation = i -> i >= 0 && i < slots.length ? slots[i] : -1;
 		options.shadowPass = shadow;

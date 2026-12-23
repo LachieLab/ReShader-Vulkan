@@ -6,6 +6,7 @@ import com.mojang.renderpearl.api.pipeline.RenderPipeline;
 import com.mojang.renderpearl.api.pipeline.ShaderType;
 import com.mojang.renderpearl.api.vertex.VertexFormat;
 import com.mojang.renderpearl.api.vertex.VertexFormatElement;
+import dev.reshader.compat.ScoriaCompat;
 import net.minecraft.resources.Identifier;
 
 import java.util.List;
@@ -42,6 +43,11 @@ public final class ProgramMapping {
 		VertexFormat format = bindings.get(0);
 		return isElement(format, "a_Position", GpuFormat.RG32_UINT) && isElement(format, "a_Color", GpuFormat.RGBA8_UNORM)
 			&& isElement(format, "a_TexCoord", GpuFormat.RG16_UINT) && isElement(format, "a_LightAndData", GpuFormat.RGBA8_UINT);
+	}
+
+	/** Distant terrain of Scoria, which its interface for shader packs lets the pack draw. */
+	static boolean isScoria(Identifier vertex) {
+		return ScoriaCompat.isActive() && vertex != null && vertex.getNamespace().equals("scoria") && vertex.getPath().equals("core/lod");
 	}
 
 	private static boolean isWorldText(RenderPipeline pipeline) {
@@ -127,6 +133,8 @@ public final class ProgramMapping {
 		} else if (isSodiumTerrain(pipeline, vertex)) {
 			// Sodium draws the same layers as the game's terrain pipelines, under the same names.
 			shader = "core/terrain";
+		} else if (isScoria(vertex) && phase != Phase.SHADOW) {
+			return location.contains("translucent") ? new Target(ProgramId.WATER, STAGE_TERRAIN_TRANSLUCENT) : new Target(ProgramId.TERRAIN_SOLID, STAGE_TERRAIN_SOLID);
 		} else {
 			return null;
 		}

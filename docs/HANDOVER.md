@@ -20,13 +20,13 @@ working first, then fast.
 | Where | What |
 |---|---|
 | `src/main/java/dev/reshader/pack` | reading a pack: `ShaderPack`, options, `Preprocessor` |
-| `…/glsl`, `…/glsl/adapter` | `ShaderTranslator` and the adapters (`HostAdapter` for the game's own shaders, `SodiumAdapter`, `FullscreenAdapter`) that turn pack GLSL into Vulkan GLSL |
+| `…/glsl`, `…/glsl/adapter` | `ShaderTranslator` and the adapters (`HostAdapter` for the game's own shaders, `SodiumAdapter`, `ScoriaAdapter`, `FullscreenAdapter`) that turn pack GLSL into Vulkan GLSL |
 | `…/render` | `ShaderRenderer` (driven from the mixins), `WorldPipeline`, `FrameUniforms`, `ProgramMapping`, `DeviceFeatures` |
 | `…/uniform` | `BuiltinUniforms`: every per-frame uniform a pack can read (`${frame:<name>}` in translated GLSL) |
 | `…/mixin` | all hooks into the game; `reshader.mixins.json` lists them; `ReShaderMixinPlugin` turns every one off in safe mode |
 | `…/diag` | freeze report and `SurfaceWatch` (the "Window surface" and "Display check" log lines) |
 | `…/dev` | `DevHarness`, the scripted test run described below |
-| `…/compat`, `…/config`, `…/gui`, `…/terrain` | safe mode and Iris API, `config/reshader.properties`, the pack screen, Sodium terrain |
+| `…/compat`, `…/config`, `…/gui`, `…/terrain` | safe mode, the Iris API and the way to Scoria (`ScoriaCompat`), `config/reshader.properties`, the pack screen, Sodium terrain |
 | `shaderpack/Pumice` | the bundled pack; built into the jar at `reshader/packs/Pumice-<version>.zip` |
 | `docs/INSTALL.md`, `docs/RELEASING.md`, `docs/releases/`, `docs/issues/` | install guide, release steps, notes per version, the one long investigation |
 | `docs/VISUAL-TESTS.md`, `docs/DEVLOG.md` | scenes for judging a pack's look; what was done and when |
@@ -47,6 +47,12 @@ working first, then fast.
   - Packs run on OpenGL as well, with and without `GL_ARB_clip_control` (branch
     `feat/opengl-support`, 2026-12-23). On `main`, shaders stay off on any backend but Vulkan, with
     a message on `K` and on the pack screen.
+  - Packs light the distant terrain of Scoria, land and water, on both backends (branch
+    `feat/scoria-terrain`, on top of `feat/opengl-support`, 2026-12-23). It takes a Scoria with
+    `dev.scoria.api.DistantTerrain` (Scoria's branch `feat/shader-pack-hook`); an older one is drawn as it
+    was before, with its own shaders. The shader code that unpacks Scoria's vertices is handed over by
+    Scoria at run time and is not in this repository, because Scoria's is private.
+    `-Dreshader.scoria.off=true` (`-Prs.scoria.off=true`) switches it off.
   - Switching shaders on or off in a world (`K`, the pack screen) keeps the terrain. Before, the
     world lost all its terrain until it was reloaded (2026-12-16).
   - Pack programs read block and entity textures nearest-filtered, so close-up textures stay
@@ -161,6 +167,8 @@ RTX 5090 reaching the title screen (2026-12-11), and the owner's own play on tha
   in the Nether after the falloff change, and under water.
 - OpenGL on a real graphics card, on a real old driver, with any pack but Pumice, in the Nether and
   the End, and its speed.
+- Distant terrain of Scoria with any pack but Pumice, on a real graphics card, on a server, in the Nether and the End,
+  and what it costs.
 - The instance packs (`.mrpack`): never imported into a launcher after being repacked.
 - Anything on AMD beyond one reporter's logs.
 

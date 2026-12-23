@@ -5,6 +5,29 @@ rule are in [`CLAUDE.md`](../CLAUDE.md). Releases have their own notes in `docs/
 state of things now is in [`HANDOVER.md`](HANDOVER.md). Entries before 2026-12-10 were not kept; for
 those, read `git log` and the release notes.
 
+## 2026-12-23: Packs light the distant terrain of Scoria
+*Where: cloud session. Commit: this one, on `feat/scoria-terrain` (on top of `feat/opengl-support`).*
+
+- **What and why.** The owner asked for Scoria and ReShader to work together. Before, Scoria's distant terrain was
+  drawn with its own shaders into the pack's first target: pale and without the pack's light, and lost in
+  fog. Now `ScoriaCompat` finds Scoria's interface (`dev.scoria.api.DistantTerrain`, by name) and
+  `ScoriaAdapter` builds the pack's `gbuffers_terrain` and `gbuffers_water` for Scoria's vertices. The code that
+  unpacks them comes from Scoria at run time. One side of distant terrain can cover many blocks, so every read of
+  the block texture in the pack's fragment stage is replaced by a call that repeats the texture
+  (`VertexAdapter.albedoRead`). Distant water is drawn after the deferred programs, ahead of the game's own.
+  `far` is where distant terrain ends, when that is farther than the render distance.
+- **Checked.** 74 tests, 1 skipped, 0 failed; one is new. In the game, Pumice at its defaults, software drivers,
+  960 by 540, render distance 4, badlands with rivers, Vulkan and OpenGL 4.5: land and water lit, by day and
+  dusk, no program failed. One view against the same place without Scoria at render distance 16: the same colours,
+  shade and water by eye. OpenGL without clip control, and Vulkan with Sodium 0.9.2: the same; shaders off
+  and on in the world there: terrain stays and is lit again. The scenes of `VISUAL-TESTS.md` were not run: without Scoria
+  nothing of the picture changes.
+- **Not checked.** A real graphics card, speed, packs other than Pumice, a server, the Nether and the End, an older
+  Scoria without the interface. Pictures differ between runs while distant terrain is still loading, so no
+  numbers between the backends.
+- **Left open.** Shadows cast by distant terrain (Pumice's shadows end at 128 blocks), the `dh_*` programs, ice
+  and glass, which are drawn as water.
+
 ## 2026-12-23: Shader packs run on OpenGL
 *Where: cloud session. Commit: this one, on `feat/opengl-support`.*
 
@@ -20,7 +43,8 @@ those, read `git log` and the release notes.
   25.2.8), 960 by 540, render distance 4. OpenGL 4.5 against Vulkan in five views by day, dusk and night:
   0.2 to 0.6 % of pixels differ by more than 16 of 255; in the first, by day, 3.3 %, not looked into, nothing
   seen by eye. OpenGL with clip control hidden: 2.7 % in that same view. OpenGL with Sodium 0.9.2: 3.4 % in
-  it. Shaders off and on in a world on all three: terrain stays.
+  it. Shaders off and on in a world: terrain stays without clip control and with Sodium; on OpenGL 4.5 this
+  was tried with an earlier build of the same change only.
 - **Not checked.** A real graphics card, a real old driver, speed. Packs other than Pumice. The Nether and
   the End, hands and entities by eye on OpenGL beyond the arm in one view, water close up.
 - **Left open.** Whether `main` gets this now or with the work on Scoria's distant terrain.

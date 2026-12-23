@@ -8,6 +8,7 @@ import com.mojang.renderpearl.api.pipeline.CompiledRenderPipeline;
 import com.mojang.renderpearl.api.textures.GpuTexture;
 import com.mojang.renderpearl.api.textures.GpuTextureView;
 import dev.reshader.ReShader;
+import dev.reshader.compat.ScoriaCompat;
 import dev.reshader.dev.DevHarness;
 import dev.reshader.dev.Profile;
 import dev.reshader.glsl.ClipSpace;
@@ -224,6 +225,7 @@ public final class ShaderRenderer {
 	private static Phase phaseFor(String label) {
 		return switch (label) {
 			case "Sky" -> Phase.SKY;
+			case "Scoria distant terrain", "Scoria distant terrain, second step" -> Phase.SOLID;
 			case "Main", "Solid" -> phase == Phase.TRANSLUCENT ? Phase.TRANSLUCENT : Phase.SOLID;
 			case "Item in hand" -> hands == TRANSLUCENT_HANDS ? Phase.HAND_TRANSLUCENT : Phase.HAND;
 			default -> Phase.OTHER;
@@ -426,6 +428,8 @@ public final class ShaderRenderer {
 			.createCommandEncoder()
 			.createRenderPass(() -> "Main", main.getColorTextureView(), Optional.empty(), main.getDepthTextureView(), OptionalDouble.empty());
 		RenderSystem.bindDefaultUniforms(pass);
+		// Distant water waits for this: the pack's programs that ran just now take what is solid, and water reads what they made.
+		if (ScoriaCompat.drawSeenThrough(pass)) RenderSystem.bindDefaultUniforms(pass);
 		return pass;
 	}
 

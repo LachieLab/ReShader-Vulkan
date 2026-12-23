@@ -4,10 +4,14 @@ import dev.reshader.glsl.ClipSpace;
 import dev.reshader.glsl.ShaderTranslator;
 import dev.reshader.glsl.ShadercTool;
 import dev.reshader.glsl.adapter.FullscreenAdapter;
+import dev.reshader.glsl.adapter.HostAdapter;
+import dev.reshader.glsl.adapter.ScoriaAdapter;
 import dev.reshader.uniform.BuiltinUniforms;
 import org.joml.Matrix4f;
 import org.joml.Vector3f;
 import org.junit.jupiter.api.Test;
+
+import java.util.List;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNull;
@@ -493,5 +497,76 @@ class ShaderTranslatorTest {
 				ClipSpace.setZeroToOne(true);
 			}
 		}
+	}
+
+	/** What stands in for Scoria's own shader code, which is not part of this repository: the same names, next to nothing in them. */
+	private static final ScoriaAdapter.Source DISTANT = new ScoriaAdapter.Source(
+		List.of("vec2 scoria_place", "flat uint scoria_flags"),
+		"""
+			layout(location = 0) in uvec4 Position;
+			layout(location = 1) in vec4 Color;
+			vec3 scoria_position;
+			ivec2 scoria_light;
+			bool scoria_vertex() {
+				scoria_place = vec2(Position.xy);
+				scoria_flags = Position.w;
+				scoria_position = vec3(Position.xyz) + ModelOffset;
+				scoria_light = ivec2(TextureMat[0].xy) + textureSize(Sampler0, 0) + textureSize(Sampler1, 0);
+				return Position.w != 0u;
+			}
+			vec3 scoria_normal() { return vec3(0.0, 1.0, 0.0); }
+			vec4 scoria_unshaded() { return Color; }
+			""",
+		"""
+			void scoria_leaveToTheGame() { if (scoria_flags == 1u) discard; }
+			vec4 scoria_texel() { return texture(Sampler0, scoria_place) * texelFetch(Sampler1, ivec2(0), 0); }
+			""");
+
+	@Test
+	void distantTerrainGivesThePackItsOwnTexture() {
+		HostAdapter.Config config = new HostAdapter.Config();
+		config.transform = HostAdapter.Transform.DYNAMIC;
+		config.albedoSampler = "Sampler0";
+		config.lightmapSampler = "Sampler2";
+		config.scoria = true;
+		config.waterId = 8;
+		ShaderTranslator.Options options = new ShaderTranslator.Options();
+		options.name = "gbuffers_water";
+		options.adapter = new ScoriaAdapter(config, DISTANT);
+		options.hasHostTextures = true;
+		options.attachmentLocation = buffer -> buffer;
+		ShaderTranslator.Result result = ShaderTranslator.translate("""
+			#version 120
+			attribute vec4 mc_Entity;
+			varying vec2 uv;
+			varying vec4 tint;
+			varying vec3 normal;
+			varying float id;
+			void main() {
+				gl_Position = ftransform();
+				uv = (gl_TextureMatrix[0] * gl_MultiTexCoord0).xy;
+				tint = gl_Color;
+				normal = gl_NormalMatrix * gl_Normal;
+				id = mc_Entity.x;
+			}
+			""", """
+			#version 120
+			uniform sampler2D texture;
+			uniform sampler2D lightmap;
+			uniform vec4 entityColor;
+			varying vec2 uv;
+			varying vec4 tint;
+			varying vec3 normal;
+			varying float id;
+			void main() {
+				vec4 colour = texture2D(texture, uv + vec2(max(0.0, (id))), 0.0) * tint;
+				gl_FragData[0] = colour * texture2D(lightmap, uv) + vec4(normal, 0.0) + entityColor;
+			}
+			""", options);
+		assertNull(ShadercTool.validate("distant.vsh", result.vertex, false), result.vertex);
+		assertNull(ShadercTool.validate("distant.fsh", result.fragment, true), result.fragment);
+		assertTrue(result.vertex.contains("rs_mc_Entity = vec4(8.0"), result.vertex);
+		assertTrue(result.fragment.contains("vec4 colour = scoria_texel() * tint"), result.fragment);
+		assertTrue(result.fragment.contains("scoria_leaveToTheGame();"), result.fragment);
 	}
 }

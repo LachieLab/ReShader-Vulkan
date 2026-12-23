@@ -64,6 +64,10 @@ public final class HostAdapter implements VertexAdapter {
 		public boolean invariant;
 		/** Sodium terrain: the declaration of its uniform block, when it could be read from Sodium's shaders. */
 		public String sodiumGlobals;
+		/** Distant terrain of Scoria. */
+		public boolean scoria;
+		/** Distant terrain: the pack's id of water where this is drawn as water, else -1. */
+		public int waterId = -1;
 		/** Sodium terrain: the camera's position within its block is subtracted in the shader (Sodium 0.9.4 and later). */
 		public boolean sodiumCameraOffset;
 		/** Sodium terrain: the time each section appeared can be read, as Sodium does to fade new ones in. */
