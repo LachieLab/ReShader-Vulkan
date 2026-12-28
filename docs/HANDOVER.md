@@ -33,7 +33,7 @@ working first, then fast.
 
 ## State
 
-- Version in `gradle.properties`: `0.1.2`, a test build. The last release is `0.1.0-alpha.7`.
+- Version in `gradle.properties`: `0.1.3`, a test build. The last release is `0.1.0-alpha.7`.
 - `main` is **ahead of alpha.7**; these are not in any release yet:
   - Pumice has the mod's version: `Pumice-<version>.zip`, in the jar and in the shaderpacks folder.
     The mod removes the copy an earlier version installed and hands its settings and selection on.
@@ -145,7 +145,7 @@ The game is run from Gradle. The dev harness loads a world, runs commands, takes
 - `-PreshaderRunDir=<dir>` uses another game directory (one holding a modpack, say); the default is
   `run/`. Run directories are ignored by git; mods and packs go into them, never into the repository.
 - `-Prs.<key>=<value>` becomes `-Dreshader.<key>=<value>`. Used so far: `rs.dev.world`,
-  `rs.dev.commands`, `rs.dev.views`, `rs.dev.exit`, `rs.dev.viewTicks`, `rs.dev.settle`,
+  `rs.dev.commands`, `rs.dev.views`, `rs.dev.exit`, `rs.dev.leave` (go to the title screen after the last view and take its picture), `rs.dev.viewTicks`, `rs.dev.settle`,
   `rs.dev.profile`, `rs.safeMode`, `rs.debug.pipelines`.
 - Views: `final`; `<program>:<target>` (stop after a pack program and show one of its colour
   targets); `off` / `on`; `pack:<file>.zip`; `/<command>`; `walk:on` / `walk:off` (holds the forward

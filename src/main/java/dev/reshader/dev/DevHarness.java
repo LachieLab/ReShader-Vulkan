@@ -13,6 +13,7 @@ import net.minecraft.client.gui.screens.LoadingOverlay;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.client.gui.screens.TitleScreen;
 import net.minecraft.client.gui.screens.options.VideoSettingsScreen;
+import net.minecraft.network.chat.Component;
 import net.minecraft.world.level.GameType;
 import net.minecraft.world.level.LevelSettings;
 import net.minecraft.world.level.WorldDataConfiguration;
@@ -78,6 +79,13 @@ public final class DevHarness {
 	private static void tick(Minecraft client) {
 		if (client.player == null || client.level == null) {
 			ticksInWorld = 0;
+			// Left on purpose: the title screen gets its picture taken too, then the game ends.
+			if (left && ++ticksAfter == 200) {
+				Screenshot.grab(client.gameDirectory, "dev_title.png", client.gameRenderer.mainRenderTarget(), 1, message -> { });
+			} else if (left && ticksAfter == 220) {
+				ReShader.LOGGER.info("Dev harness left the world");
+				if (Boolean.getBoolean("reshader.dev.exit")) client.stop();
+			}
 			return;
 		}
 		ticksInWorld++;
@@ -124,7 +132,13 @@ public final class DevHarness {
 				ShaderRenderer.debugStopAfter = "";
 				ShaderRenderer.debugShowTarget = -1;
 				ReShader.LOGGER.info("Dev harness done: {}", ShaderRenderer.buildStats());
-				if (Boolean.getBoolean("reshader.dev.exit")) client.stop();
+				if (Boolean.getBoolean("reshader.dev.leave")) {
+					// As "Save and Quit to Title" does, which is when some mods draw the world once more.
+					left = true;
+					client.disconnectFromWorld(Component.empty());
+				} else if (Boolean.getBoolean("reshader.dev.exit")) {
+					client.stop();
+				}
 			}
 			return;
 		}
@@ -255,4 +269,6 @@ public final class DevHarness {
 
 	private static String[] views;
 	private static boolean finished;
+	private static boolean left;
+	private static int ticksAfter;
 }

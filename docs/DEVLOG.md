@@ -5,6 +5,19 @@ rule are in [`CLAUDE.md`](../CLAUDE.md). Releases have their own notes in `docs/
 state of things now is in [`HANDOVER.md`](HANDOVER.md). Entries before 2026-12-10 were not kept; for
 those, read `git log` and the release notes.
 
+## 2026-12-28: No crash on leaving a world with Immersive Panoramas
+*Where: cloud session. Commit: this one, on `fix/crash-after-panorama-capture` (on top of `fix/pumice-light-colour-flicker`).*
+
+- **What and why.** The owner's modpack crashed three times in a day, each time on leaving a world: "RenderPass render area ... is out of
+  bounds for texture of 1536x1536", from the title screen's panorama. The mod Immersive Panoramas draws the world six more times then, at
+  another size and without the hands. ReShader ended its frame only at the hands, so the title screen was still drawn into the pack's
+  buffers. The frame now also ends when `renderLevel` does (`GameRendererMixin`). The mod's picture has the pack's last passes in it too.
+- **Checked.** Immersive Panoramas 1.2, Complementary, Scoria 0.1.3, Vulkan, software driver: the same crash without the change, none
+  with it, and the title screen shows the shaded world. `./gradlew build` passes. New harness switch `-Prs.dev.leave=true` leaves the world
+  after the last view and takes a picture of the title screen. Version `0.1.3`, for test builds.
+- **Not checked.** A real card, OpenGL, leaving a server. The mod's code was not read; that it skips the hands follows from the crash and
+  from the change curing it.
+
 ## 2026-12-28: Torch and lantern light in Pumice keeps its colour while the player moves
 *Where: cloud session. Commit: this one, on `fix/pumice-light-colour-flicker` (on top of `fix/better-clouds-under-packs`).*
 

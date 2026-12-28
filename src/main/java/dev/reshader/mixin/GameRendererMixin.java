@@ -93,6 +93,15 @@ public class GameRendererMixin implements HandDrawer {
 		ShaderRenderer.finishWorld();
 	}
 
+	/**
+	 * A mod that takes a picture of the world without the hands leaves out all of render3dHud, and the pack's last passes
+	 * with it. They are run here, or what is drawn next (a menu) would still be taken for part of the world.
+	 */
+	@Inject(method = "renderLevel", at = @At("RETURN"))
+	private void reshader$finishWorldWithoutHands(CallbackInfo ci) {
+		if (ShaderRenderer.isRenderingWorld()) ShaderRenderer.finishWorld();
+	}
+
 	/** The hand is drawn into the world's depth buffer (squashed towards the camera) rather than over a cleared one. */
 	@WrapWithCondition(
 		method = "render3dHud",
