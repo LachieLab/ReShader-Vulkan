@@ -14,7 +14,7 @@
 
 const int   shadowMapResolution     = 1536;  // [1024 1536 2048 3072 4096]
 const float shadowDistance          = 128.0; // [64.0 96.0 128.0 160.0 192.0 256.0]
-const float sunPathRotation         = -30.0; // [-40.0 -30.0 -20.0 -10.0 0.0 10.0 20.0 30.0 40.0]
+const float sunPathRotation         = 0.0;   // [-40.0 -30.0 -20.0 -10.0 0.0 10.0 20.0 30.0 40.0]
 const float shadowDistanceRenderMul = 1.0;
 const float shadowIntervalSize      = 2.0;
 const bool  shadowHardwareFiltering = false;

@@ -5,6 +5,32 @@ rule are in [`CLAUDE.md`](../CLAUDE.md). Releases have their own notes in `docs/
 state of things now is in [`HANDOVER.md`](HANDOVER.md). Entries before 2026-12-10 were not kept; for
 those, read `git log` and the release notes.
 
+## 2026-12-28: Pumice's shadows hold still and fall straight down at noon
+*Where: cloud session. Commit: this one, on `fix/pumice-steady-shadows` (on `fix/glowing-wall-blocks` 7e74246).*
+
+- **What and why.** The owner asked for shadows that are "static like complimentary", and chose from pictures: like Complementary, not a direction that never
+  changes. Complementary's shadows do turn with the sun; they are straight down at noon, their edges do not shimmer and the shadows of leaves do not sway.
+  Pumice turned the taps of its shadow lookup differently for every pixel of the screen, moved the casters with the wind, and tilted the sun by 30 degrees.
+  Now `shadowLight` reads an even square of texels, whose answer depends on the place in the world alone; the shadow map has plants and leaves at
+  rest; `sunPathRotation` is 0 by default. A sun overhead would light the ground 15 % more, so sun and moon are that much weaker (`pumiceLight`) and
+  the shares that do not go by the angle that much larger: noon was to stay as it is. Version `0.1.18` (0.1.16 was never built).
+- **Checked.** Before 7e74246 was merged in, software drivers, 1280 by 720, the new scene of `VISUAL-TESTS.md`, Complementary Reimagined r5.10.1 in ReShader for
+  reference. Share of a piece of ground, seen again from place to place, whose brightness jumps by more than 15 % from one picture to the next:
+
+  | | 0.1.14 | now | Complementary |
+  |---|---|---|---|
+  | Camera moves | 0.36 % | 0.04 % | 0.02 % |
+  | Camera turns | 0.26 % | 0.03 % | 0.00 % |
+  | Nothing moves (wind only) | 0.28 % | 0.00 % | 0.00 % |
+  | 20 ticks pass | 0.60 % | 0.00 % | 0.00 % |
+
+  Brightness, 5th / 50th / 95th percentile: noon by the river 30 / 129 / 185 before, 36 / 131 / 185 after, towards the birch 55 / 141 / 182 and
+  53 / 141 / 182; the scene at midnight 22 / 95 / 107 and 22 / 97 / 108. OpenGL gives the numbers of Vulkan. *Shadow Softness* 2 with *Light
+  Shafts* on looks right. Speed on lavapipe, two runs each: 3.4 frames a second before, 3.3 after, less than runs differ by.
+  With 7e74246: a short run on Vulkan, and `./gradlew build`: 81 tests, 1 skipped, 0 failed.
+- **Not checked.** A real card, Sodium, *Shadow Softness* 0, the End, a sun angle other than 0 with the weaker sun (the ground is then darker than
+  before, by an eighth at 30 degrees), other loaders (`textureGather` is asked for as an extension there), indoors next to Complementary.
+
 ## 2026-12-28: Single block faces no longer glow like a lamp
 *Where: cloud session. Commit: this one, on `fix/glowing-wall-blocks` (on `fix/pumice-darker-indoors` 8221452).*
 

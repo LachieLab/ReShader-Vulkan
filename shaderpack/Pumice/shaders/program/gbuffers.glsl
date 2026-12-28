@@ -6,6 +6,9 @@
     programs only add the sky, reflections and image effects.
 */
 
+// For the shadow lookup; ReShader has it anyway.
+#extension GL_ARB_texture_gather : enable
+
 #include "/lib/settings.glsl"
 #include "/lib/common.glsl"
 
@@ -277,7 +280,7 @@ void main() {
         vec2 levels = lightLevels();
     #endif
     float sky = skyAccess(levels.y);
-    vec3 light = skyLightColor() * sky + lightColor() * sky * 0.45 + blockLightColor(levels.x, playerPos) + minimumLight();
+    vec3 light = skyLightColor() * sky + lightColor() * sky * 0.52 + blockLightColor(levels.x, playerPos) + minimumLight();
     #ifdef GB_WEATHER
         // Rain and snow take the colour of the light rather than the texture's strong blue.
         color.rgb = mix(vec3(luma(color.rgb)), color.rgb, 0.3);
@@ -339,12 +342,12 @@ void main() {
 
     float ndl = max(dot(surfaceNormal, lightDir), 0.0);
     // Light passes through plants and leaves.
-    float direct = foliage ? 0.72 : ndl;
+    float direct = foliage ? 0.83 : ndl;
 
     vec3 sun = lightColor();
     // Where the sun does not shine on a side there is no shadow to look for: turned away from it, or it is not up.
     vec3 shadow = vec3(0.0);
-    if ((direct > 0.0 || water) && sun.r > 0.0) shadow = shadowLight(playerPos, mat3(gbufferModelViewInverse) * normal, foliage ? 1.0 : ndl, levels.y, gl_FragCoord.xy);
+    if ((direct > 0.0 || water) && sun.r > 0.0) shadow = shadowLight(playerPos, mat3(gbufferModelViewInverse) * normal, foliage ? 1.0 : ndl, levels.y);
     vec3 fromSky = skyLightColor() * skyAccess(levels.y);
     vec3 fromBlocks = blockLightColor(levels.x, playerPos + mat3(gbufferModelViewInverse) * normal * 0.5);
     #ifdef GB_HAND

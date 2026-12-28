@@ -141,7 +141,7 @@ void main() {
         float towards = max(dot(normalize(position), normalize(shadowLightPosition)), 0.0);
         float phase = 0.25 + 0.75 * towards * towards * towards;
         float outdoors = float(eyeBrightnessSmooth.y) / 240.0;
-        color += lightColor() * lit * phase * (reach / 96.0) * 0.05 * (1.0 - rainStrength) * (0.3 + 0.7 * outdoors);
+        color += lightColor() * lit * phase * (reach / 96.0) * 0.058 * (1.0 - rainStrength) * (0.3 + 0.7 * outdoors);
     }
 #endif
 

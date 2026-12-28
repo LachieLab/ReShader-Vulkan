@@ -33,7 +33,7 @@ option.COLORED_SHADOWS.comment=Stained glass and water tint the light that passe
 option.ENTITY_SHADOWS=Entity Shadows
 option.ENTITY_SHADOWS.comment=Mobs, items and other entities cast shadows. When off, only you do.
 option.sunPathRotation=Sun Angle
-option.sunPathRotation.comment=Tilts the path of the sun and moon, so shadows fall at an angle at noon.
+option.sunPathRotation.comment=Tilts the path of the sun and moon. At 0 shadows fall straight down at noon; otherwise at an angle.
 
 option.HANDHELD_LIGHT=Handheld Light
 option.HANDHELD_LIGHT.comment=A light source in your hand lights up your surroundings.

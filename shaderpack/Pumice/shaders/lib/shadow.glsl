@@ -18,7 +18,7 @@ vec3 distortShadow(vec3 clip) {
 
 #ifdef SHADOW_LOOKUP
 // Light reaching a point, 0 to 1 per channel. playerPos is relative to the camera in world axes.
-vec3 shadowLight(vec3 playerPos, vec3 worldNormal, float ndl, float skyLight, vec2 fragCoord) {
+vec3 shadowLight(vec3 playerPos, vec3 worldNormal, float ndl, float skyLight) {
     // Without sky light there is no sun to speak of; this also stops leaks deep underground.
 #if !defined SHADOWS || defined NETHER
     return vec3(smoothstep(0.55, 0.95, skyLight));
@@ -43,24 +43,24 @@ vec3 shadowLight(vec3 playerPos, vec3 worldNormal, float ndl, float skyLight, ve
 #if SHADOW_FILTER == 0
     float lit = step(pos.z - bias, texture2D(shadowtex1, pos.xy).r);
 #else
-    #if SHADOW_FILTER == 1
-        const int TAPS = 4;
-        float radius = 1.1 / float(shadowMapResolution);
-    #else
-        const int TAPS = 8;
-        float radius = 2.0 / float(shadowMapResolution);
-    #endif
-    float angle = pixelNoise(fragCoord) * 2.0 * PI;
-    // A spiral of taps, turned differently for every pixel: from one to the next by the golden angle.
-    vec2 turn = vec2(cos(angle), sin(angle));
-    const mat2 GOLDEN = mat2(-0.7373667, 0.6754927, -0.6754927, -0.7373667);
+    // An even square of 3 or 5 texels, those at its rim counted by how much of them it covers. The same spot in the
+    // world gives the same answer wherever it is on screen, so edges do not shimmer. Four texels are read at a time.
+    const int PAIRS = SHADOW_FILTER + 1;
+    const float SIDE = float(2 * PAIRS - 1);
+    vec2 at = pos.xy * float(shadowMapResolution) - 0.5 * SIDE;
+    vec2 first = floor(at);
+    vec2 part = at - first;
     float lit = 0.0;
-    for (int i = 0; i < TAPS; i++) {
-        float r = radius * sqrt((float(i) + 0.5) / float(TAPS));
-        lit += step(pos.z - bias, texture2D(shadowtex1, pos.xy + turn * r).r);
-        turn = GOLDEN * turn;
+    for (int y = 0; y < PAIRS; y++) {
+        for (int x = 0; x < PAIRS; x++) {
+            // Texels are gathered in the order (0, 1), (1, 1), (1, 0), (0, 0).
+            vec4 open4 = step(vec4(pos.z - bias), textureGather(shadowtex1, (first + vec2(2 * x, 2 * y) + 1.0) / float(shadowMapResolution)));
+            vec2 low = vec2(x == 0 ? 1.0 - part.x : 1.0, y == 0 ? 1.0 - part.y : 1.0);
+            vec2 high = vec2(x == PAIRS - 1 ? part.x : 1.0, y == PAIRS - 1 ? part.y : 1.0);
+            lit += dot(open4, vec4(low.x * high.y, high.x * high.y, high.x * low.y, low.x * low.y));
+        }
     }
-    lit /= float(TAPS);
+    lit /= SIDE * SIDE;
 #endif
 
     vec3 light = vec3(lit);

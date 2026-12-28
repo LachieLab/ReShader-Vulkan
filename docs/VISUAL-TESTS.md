@@ -131,6 +131,20 @@ A room of stone with only torches and lanterns, seen from many places in quick s
 25 times `/tp @s <x> 120 <z> <yaw> <pitch>;final;gbuffers:0`, within two or three blocks of `238.5 120 185`, yaw -35 to 35. The walls
 must stay the same warm grey in every shot: no red, blue or green patches.
 
+## Shadows that hold still
+
+A white floor with fences, a tree, stairs, coloured glass and a wall. Go to `420.5 128 186.5 0 45` first and let the chunks load, then:
+
+```
+/fill 400 118 180 440 135 219 air;/fill 400 119 180 440 119 219 smooth_quartz;/setblock 420 127 186 barrier;/fill 412 120 194 412 122 194 oak_fence;/fill 414 120 196 418 120 196 oak_stairs[facing=south];/fill 414 121 197 418 121 197 oak_stairs[facing=south];/fill 422 120 197 422 123 197 oak_log;/fill 420 123 195 424 125 199 oak_leaves[persistent=true];/fill 428 120 192 428 123 200 oak_fence;/fill 408 120 200 414 124 200 stone_bricks;/fill 416 120 204 419 122 204 red_stained_glass;/fill 410 120 190 416 120 190 oak_fence
+```
+
+As a spectator (`gamemode spectator`: no arm, no falling), `advance_time` off, `time set 3000`, `-Prs.dev.viewTicks=14`, a `final` after each step:
+ten steps of 0.17 blocks sideways; six turns of 0.7 degrees; six pictures without moving, with a `gbuffers:0` between them; eight times 20 ticks later.
+The edges of shadows must stay where they are on the floor and not sparkle, and the shadow of the leaves must not sway. Then `time set` 500, 3000, 6000,
+9000, 11500 and 18000: shadows turn from one side to the other and lie right below at noon, without stripes on sunlit floor or walls. The
+reference is Complementary.
+
 ## Blocks that move
 
 A double dark oak door in a stone wall, a lantern behind it, `time set 18000`, with Fancy World Animations and

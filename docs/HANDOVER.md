@@ -33,14 +33,16 @@ working first, then fast.
 
 ## State
 
-- Version in `gradle.properties`: `0.1.17`, a test build: 0.1.11 (fog, water of other mods, Pumice's new water), the four fixes below (0.1.12), steadier water reflections (0.1.13), darker caves, nights and hands in Pumice (0.1.14), darker indoor shadows and shorter torch light there (0.1.15), and no more block faces that pass for the next block. The last release is 0.1.5
-  (2026-12-28). 0.1.6 and 0.1.9 were never built. All branches named below are in `main`.
+- Version in `gradle.properties`: `0.1.18`, a test build: 0.1.11 (fog, water of other mods, Pumice's new water), the four fixes below (0.1.12), steadier water reflections (0.1.13), darker caves, nights and hands in Pumice (0.1.14), darker indoor shadows and shorter torch light there (0.1.15), no more block faces that pass for the next block (0.1.17), and steady shadows in Pumice. The last release is 0.1.5
+  (2026-12-28). 0.1.6, 0.1.9 and 0.1.16 were never built. All branches named below are in `main`.
 - New since 0.1.5, on `fix/end-flash-darkens-bsl`, `fix/depth-of-field-blurs-everything`, `fix/dull-copper-bulbs-and-jigsaws` and
   `fix/pumice-missing-light-blocks`, one on top of the other: packs get `endFlashPosition`, `centerDepthSmooth` and `atlasSize`, which were always zero.
   Pumice knows all copper lanterns, lit candles (10018), the Nether portal and the lava cauldron as lights.
 - New since 0.1.5, on `feat/pumice-clear-water`: Pumice's water resembles Complementary's: it mirrors the world by default (`WATER_SSR`, off in
   Low), is nearly calm, tints what is below by depth, has a foam line (`WATER_FOAM`) and is clear from inside. For the tint the deferred
   program leaves a copy of the solid scene in `colortex6`, which `gbuffers_water` reads.
+- New since 0.1.5, on `fix/pumice-steady-shadows`: Pumice's shadows do not shimmer or sway, and the sun passes overhead (`sunPathRotation` 0), as in
+  Complementary. Nothing in the shadow lookup may depend on the pixel of the screen, or the shimmer is back.
 - In Pumice's `colortex1` the normal of water is in world space (`encodeWaterNormal`), that of everything else in view space (`encodeNormal`).
 - Geometry programs cannot read `colortex0` to `3`: `ShaderTranslator` (`NOT_READ_BY_GEOMETRY`) takes those names for something else there, without
   a warning. A pack has to use `colortex4` and up.
@@ -199,6 +201,7 @@ speed runs of Pumice on it, on Vulkan and OpenGL, with and without Scoria (2026-
   walking and turning, placing and breaking lights, the option off, the Nether and the End.
 - Pumice's gentler tone curve and faster block-light falloff on a real display, in a natural cave,
   in the Nether after the falloff change, and under water; the darker light of 0.1.14 and 0.1.15 on a real display.
+- Pumice's steady shadows on a graphics card: their look while walking, and what they cost.
 - Pumice's water reflections since 0.1.13 on a graphics card, above all while the camera turns, and what they cost there.
 - The speed of Pumice on a real graphics card with Sodium, on AMD or Intel, or while moving.
 - OpenGL on a real card other than that RTX 5090, on a real old driver, with any pack but Pumice, in the Nether and

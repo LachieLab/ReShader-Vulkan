@@ -3,6 +3,8 @@
 
     Draws the world as the sun or moon sees it. The colour target holds the tint of see-through
     blocks, which colours the light that passes through them.
+
+    Plants and leaves that wave cast the shadow they would have at rest, so shadows on the ground hold still.
 */
 
 #include "/lib/settings.glsl"
@@ -16,15 +18,6 @@ out vec4 glColor;
 flat out float blockId;
 
 attribute vec4 mc_Entity;
-attribute vec4 mc_midTexCoord;
-
-uniform mat4 shadowModelView;
-uniform mat4 shadowModelViewInverse;
-uniform vec3 cameraPosition;
-uniform float frameTimeCounter;
-uniform float rainStrength;
-
-#include "/lib/waving.glsl"
 
 void main() {
     texCoord = (gl_TextureMatrix[0] * gl_MultiTexCoord0).xy;
@@ -32,15 +25,6 @@ void main() {
     blockId = mc_Entity.x;
 
     vec4 position = gl_ModelViewMatrix * gl_Vertex;
-#if defined WAVING_PLANTS || defined WAVING_LEAVES
-    // Shadows follow the plants that cast them.
-    if (blockId > 10000.5 && blockId < 10004.5) {
-        vec3 worldPos = (shadowModelViewInverse * position).xyz + cameraPosition;
-        bool top = gl_MultiTexCoord0.t < mc_midTexCoord.t;
-        position.xyz += mat3(shadowModelView) * waveOffset(worldPos, blockId, top);
-    }
-#endif
-
     gl_Position = gl_ProjectionMatrix * position;
     gl_Position.xyz = distortShadow(gl_Position.xyz);
 }
