@@ -61,11 +61,13 @@ void main() {
 
 #ifdef HAS_BLOCK_ID
     blockId = mc_Entity.x;
+    // The upper vertices of a block's texture are the ones that move.
+    bool top = gl_MultiTexCoord0.t < mc_midTexCoord.t;
+    // Down between the stalks of short plants it is darker.
+    if (blockId > 10000.5 && blockId < 10001.5 && !top) glColor.rgb *= 0.62;
     #if defined WAVING_PLANTS || defined WAVING_LEAVES
         if (blockId > 10000.5 && blockId < 10004.5) {
             vec3 worldPos = (gbufferModelViewInverse * position).xyz + cameraPosition;
-            // The upper vertices of a block's texture are the ones that move.
-            bool top = gl_MultiTexCoord0.t < mc_midTexCoord.t;
             vec3 offset = waveOffset(worldPos, blockId, top);
             position.xyz += mat3(gbufferModelView) * offset;
         }
@@ -119,6 +121,7 @@ uniform float viewWidth;
 uniform float viewHeight;
 uniform float alphaTestRef;
 uniform int isEyeInWater;
+uniform ivec2 eyeBrightnessSmooth;
 uniform int hasSkylight;
 uniform int heldBlockLightValue;
 uniform int heldBlockLightValue2;
@@ -295,6 +298,7 @@ void main() {
         color.a *= 0.55;
     #endif
     color.rgb = toLinear(color.rgb) * light;
+    if (hasSkylight == 1) fogOpen = max(smoothstep(0.0, 0.5, levels.y), smoothstep(0.0, 0.5, float(eyeBrightnessSmooth.y) / 240.0));
     color.rgb = applyFog(color.rgb, playerPos);
 
 // ----------------------------------------------------------------- lit with shadows
@@ -465,6 +469,7 @@ void main() {
         float shown = mix(1.0, chunkFade, smoothstep(12.0, 40.0, dist));
         if (shown < 1.0) lit = mix(fogColorAt(playerPos), lit, shown);
     #endif
+    if (hasSkylight == 1) fogOpen = max(smoothstep(0.0, 0.5, levels.y), smoothstep(0.0, 0.5, float(eyeBrightnessSmooth.y) / 240.0));
     color.rgb = applyFog(lit, playerPos);
     #ifdef GB_HAND
         color.rgb = lit;

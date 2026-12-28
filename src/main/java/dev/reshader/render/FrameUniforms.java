@@ -316,6 +316,9 @@ public final class FrameUniforms implements AutoCloseable {
 		this.put("fogMode", 9729);
 		this.put("fogShape", 0);
 		this.put("cloudHeight", levelState.cloudHeight);
+		// How far the game's clouds have drifted, in blocks. Its pattern is 256 cells of 12 blocks wide, and starts over after as many.
+		this.put("cloudTime", (levelState.gameTime % 102400L + partialTick) * 0.03f);
+		this.put("reshaderClouds", GameClouds.drawnLastFrame() ? 1.0f : 0.0f);
 		this.put("endFlashIntensity", sky.endFlashIntensity);
 		// Where the game draws the flash in the sky of the End. Without a flash it is a direction all the same: packs normalize it.
 		Vector3f flash = endFlashPosition(this.modelView, sky.endFlashXAngle, sky.endFlashYAngle);

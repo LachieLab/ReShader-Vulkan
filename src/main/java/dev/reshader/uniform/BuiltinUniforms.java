@@ -64,6 +64,8 @@ public final class BuiltinUniforms {
 			"rainfall", "temperature", "currentPlayerHealth", "maxPlayerHealth", "currentPlayerHunger",
 			"maxPlayerHunger", "currentPlayerAir", "maxPlayerAir", "currentPlayerArmor", "maxPlayerArmor",
 			"pixelSizeX", "pixelSizeY",
+			// 1 while the game draws clouds, for a pack that draws them in its place.
+			"reshaderClouds",
 		}) {
 			add(n, "float");
 		}

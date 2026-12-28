@@ -63,6 +63,8 @@ Scoria 0.1.9 or newer, where its distant terrain ends in each direction. In rain
 Water tints what lies below it by the depth and the biome's water colour, has a thin pale line where the shore or a
 block stands in it (*Foam Line*), and mirrors what is on screen (*World Reflection*; off in the Low profile).
 Caves and nights are dark, and a torch lights a warm pool around it and has a halo of light (*Bloom Strength*, a slider on the first page of the options, 0 to 400 %; the Low profile has bloom off); *Cave Brightness* sets how much is seen where no light reaches.
+It draws clouds of its own after the game's pattern, with rounded edges and in the light of the sun, the sky or the moon; the game's *Clouds* setting
+switches them off. Rain by day is grey, and a clear night sky dark blue.
 Shafts of light and ambient occlusion are optional. Almost
 all of the work is done while the world is drawn; with the default settings only the sky,
 the reflections, bloom and the final image need passes of their own. The Nether and the End have their own
@@ -154,8 +156,8 @@ detect it simply see that Iris is absent.
 
 Water of other mods (the rivers of Streams Reflowing, say) looks like the pack's water unless the pack names it itself.
 
-Sodium is supported (terrain is drawn by Sodium, shaded by the pack). So is Better Clouds; with a pack that draws clouds of its own,
-switch one of the two off.
+Sodium is supported (terrain is drawn by Sodium, shaded by the pack). So is Better Clouds: with it, Pumice
+leaves the clouds to that mod. With any other pack that draws clouds of its own, switch one of the two off.
 
 Distant terrain drawn by Scoria is lit by the pack too, with Scoria 0.1.7 or newer (not public
 yet). Its land goes through the pack's terrain programs and its water through the pack's water

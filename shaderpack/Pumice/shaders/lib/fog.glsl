@@ -12,6 +12,9 @@ uniform mat4 reshaderTerrainEnd1;
 uniform mat4 reshaderTerrainEnd2;
 uniform mat4 reshaderTerrainEnd3;
 
+// How much of the sky's light there is here or where the camera is: air underground does not have the colour of the sky.
+float fogOpen = 1.0;
+
 // How thick the air is in rain, for every block of the way.
 uniform float pumiceRainFog;
 
@@ -84,7 +87,7 @@ vec3 fogColorAt(vec3 playerPos) {
 vec3 applyFog(vec3 color, vec3 playerPos) {
     // On a clear day most of what is in view lies before the fog.
     float amount = fogAmount(playerPos);
-    if (amount > 0.002) color = mix(color, fogColorAt(playerPos), amount);
+    if (amount > 0.0) color = mix(color, fogColorAt(playerPos) * (isEyeInWater == 0 ? fogOpen : 1.0), amount);
     float dark = max(blindness, darknessFactor);
     if (dark > 0.0) color *= mix(1.0, exp(-length(playerPos) * 0.35), dark);
     return color;

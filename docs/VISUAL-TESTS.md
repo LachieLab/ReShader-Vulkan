@@ -79,6 +79,19 @@ leaves the player there; the scenes above start by going back to the overworld f
 `time set 12500` in clear weather, from a high place, looking away from the sun and across it: yaw 180 and -60, pitch 5 and 20. Between
 the pack's sky and the land there must be no strip or slanted edge of another colour.
 
+## Sky, clouds and weather
+
+High above the land, below the clouds, at noon, morning, evening, after sunset, by night and before sunrise (clouds drift with the age of the world, so two
+runs do not show the same ones):
+
+```
+/tp @s 300.5 175 182.5 0 -12;/time set 6000;gbuffers:0;gbuffers:0;gbuffers:0;final;/time set 1000;/tp @s 300.5 175 182.5 -90 -8;gbuffers:0;final;/time set 12000;/tp @s 300.5 175 182.5 90 -5;gbuffers:0;final;/time set 12700;gbuffers:0;final;/time set 13400;gbuffers:0;final;/time set 18000;/tp @s 300.5 175 182.5 0 -10;gbuffers:0;final;/time set 23000;/tp @s 300.5 175 182.5 -90 -5;gbuffers:0;final;/time set 6000;/tp @s 300.5 121 182.5 0 2;/weather rain;gbuffers:0;gbuffers:0;gbuffers:0;gbuffers:0;gbuffers:0;gbuffers:0;final;/weather thunder;gbuffers:0;gbuffers:0;gbuffers:0;gbuffers:0;gbuffers:0;final;/weather clear
+```
+
+Look at: whether clouds are lit from the side of the sun, fade into the haze and pass behind hills; whether rain by day is grey and not blue. From above
+the clouds as well (y 230, looking down). Once with the game's *Clouds* off, once with Better Clouds: there must be none of Pumice's.
+In a sealed dark cave there must be no blue haze and no edge in it.
+
 ## Fog at the end of the terrain, and in rain
 
 In clear weather at noon, from 30 blocks above the land, pitch 8, several directions: the land must melt into the sky, with no pale rim, no hard

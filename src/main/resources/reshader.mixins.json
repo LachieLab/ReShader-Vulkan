@@ -6,6 +6,7 @@
 	"client": [
 		"BufferBuilderMixin",
 		"ClientLevelMixin",
+		"CloudRendererMixin",
 		"CompiledSectionMeshMixin",
 		"ChunkSectionLayerMixin",
 		"FeatureRenderDispatcherAccessor",

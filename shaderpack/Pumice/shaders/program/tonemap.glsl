@@ -23,9 +23,15 @@ uniform float pumiceRainFog;
 uniform int isEyeInWater;
 uniform int hasSkylight;
 uniform ivec2 eyeBrightnessSmooth;
+uniform sampler2D colortex7;
+uniform vec3 cameraPosition;
+uniform float cloudTime;
+uniform float cloudHeight;
+uniform float reshaderClouds;
 
 #include "/lib/sky.glsl"
 #include "/lib/glow.glsl"
+#include "/lib/clouds.glsl"
 
 // A gentle curve: dark tones are lifted and mid tones kept apart less than a filmic curve does,
 // so the texels of a texture stand out less from one another. The very darkest tones are held
@@ -60,6 +66,20 @@ void main() {
             vec3 away = mat3(gbufferModelViewInverse) * (position.xyz / position.w);
             float dist = length(away);
             color = mix(skyGradient(away / dist), color, exp(-dist * pumiceRainFog * FOG_DENSITY));
+        }
+    }
+#endif
+
+#if !defined NETHER && !defined END
+    // Seen from above, clouds hide the water below them, which is drawn after them.
+    if (reshaderClouds > 0.5 && hasSkylight == 1 && isEyeInWater == 0 && cameraPosition.y > cloudHeight) {
+        float depth = texture2D(depthtex0, texCoord).r;
+        if (depth < texture2D(depthtex1, texCoord).r) {
+            vec4 position = gbufferProjectionInverse * vec4(vec3(texCoord, depth) * 2.0 - 1.0, 1.0);
+            vec3 away = mat3(gbufferModelViewInverse) * (position.xyz / position.w);
+            float dist = length(away);
+            vec4 cloud = cloudsAt(away / dist, dist);
+            color = mix(color, cloud.rgb, cloud.a);
         }
     }
 #endif

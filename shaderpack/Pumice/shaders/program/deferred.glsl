@@ -25,9 +25,16 @@ uniform float blindness;
 uniform float darknessFactor;
 uniform int isEyeInWater;
 uniform int hasSkylight;
+uniform sampler2D colortex7;
+uniform vec3 cameraPosition;
+uniform float cloudTime;
+uniform float cloudHeight;
+uniform float rainStrength;
+uniform float reshaderClouds; // 0 where the game draws none: switched off, or another mod draws them
 
 #include "/lib/sky.glsl"
 #include "/lib/fog.glsl"
+#include "/lib/clouds.glsl"
 
 vec3 viewPosition(vec2 uv, float depth) {
     vec4 p = gbufferProjectionInverse * vec4(uv * 2.0 - 1.0, depth * 2.0 - 1.0, 1.0);
@@ -83,6 +90,14 @@ void main() {
             vec3 playerPos = mat3(gbufferModelViewInverse) * position;
             color *= mix(1.0, occlusion, 0.8 * (1.0 - fogAmount(playerPos)));
         }
+    }
+#endif
+
+#if !defined NETHER && !defined END
+    if (reshaderClouds > 0.5 && hasSkylight == 1 && isEyeInWater == 0) {
+        vec3 place = mat3(gbufferModelViewInverse) * viewPosition(texCoord, min(depth, 0.99999));
+        vec4 cloud = cloudsAt(normalize(place), depth >= 1.0 ? 1.0e6 : length(place));
+        color = mix(color, cloud.rgb, cloud.a * (1.0 - max(blindness, darknessFactor)));
     }
 #endif
 

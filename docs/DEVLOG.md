@@ -5,6 +5,28 @@ rule are in [`CLAUDE.md`](../CLAUDE.md). Releases have their own notes in `docs/
 state of things now is in [`HANDOVER.md`](HANDOVER.md). Entries before 2026-12-10 were not kept; for
 those, read `git log` and the release notes.
 
+## 2026-12-28: Pumice draws its own clouds, and rain, night and caves have the right colour
+*Where: cloud session. Commit: this one, on `feat/pumice-clouds-and-rain-sky` (on `feat/pumice-soft-light-and-glow` f3e973c, 0.1.22).*
+
+- **What and why.** The owner asked for every aspect of Pumice to be held against Complementary, and chose from the trial the parts that worked. Compared
+  by picture only.
+  - Clouds: the game's own were flat grey at every hour, as they are drawn with the game's shader. Pumice hides them and draws them in its deferred
+    program after the same pattern, with rounded edges, lit by the sun, the sky or the moon. The last composite program lays them once more over water and
+    glass seen from above, which are drawn after them.
+  - `cloudTime` was always zero; it is now the drift of the game's clouds in blocks. New for packs: `reshaderClouds`, 1 while the game draws clouds.
+    It is watched, not worked out (`GameClouds`), so it is right with *Clouds* off, in dimensions without clouds and with a mod that replaces them.
+  - Rain by day had a night-blue sky; it is grey, darker in a thunderstorm. The clear night sky is dark blue rather than black.
+  - In dark caves a blue haze with a hard edge lay over what was some way off: the fog had the colour of the sky where no sky is, and began with a step.
+  - Short plants are darker towards the ground.
+- **Checked.** Software drivers, 1280 by 720. On 0.1.18 with these changes, Vulkan: sky at eight times of day, rain and thunder, a cave with and without light,
+  meadow and forest, Sodium 0.9.4, Better Clouds 1.15.2 (only that mod's clouds are seen). On top of 0.1.22: Vulkan and OpenGL, day from three heights and rain; *Clouds* off. Noon, on 0.1.18,
+  5th / 50th / 95th percentile: land from above 160 / 172 / 183 before and after, forest floor 12 / 40 / 97 and 13 / 40 / 97, meadow with much grass
+  107 / 126 / 147 and 87 / 124 / 147. The trial of the same clouds ran about 4 % slower than 0.1.18 on the ground and 18 % looking at the sky, on lavapipe.
+  `./gradlew build`: 81 tests, 1 skipped, 0 failed.
+- **Not checked.** A real card, clouds in motion, Scoria's distant terrain with these clouds, speed since the clouds are laid over water, packs that read `cloudTime`
+  now that it is set.
+- **Left open.** Sunset and the hour after it, the End and the Nether next to Complementary: the owner wants them worked on, as a trial first.
+
 ## 2026-12-28: The softer light and the shadows of distant terrain, together
 *Where: cloud session. Commit: this one, the merge of `feat/shadows-of-distant-terrain` (b24f7bf) into `feat/pumice-soft-light-and-glow`.*
 
