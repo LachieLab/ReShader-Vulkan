@@ -138,8 +138,12 @@ public abstract class LevelRendererMixin implements ShadowScene {
 		Profile.end(Profile.SUBMIT_CASTERS, started);
 	}
 
-	/** The last step before the main pass is opened; nothing is being drawn at this point. */
-	@Inject(method = "prepareTranslucents", at = @At("RETURN"))
+	/**
+	 * The last step before the main pass is opened; nothing is being drawn at this point. Scoria draws its distant
+	 * terrain from the same place, and has to come after the shadow map and the pack's programs that open the
+	 * frame. Of two injectors with the same order either may be first, a different one at each start of the game.
+	 */
+	@Inject(method = "prepareTranslucents", at = @At("RETURN"), order = 500)
 	private void reshader$renderShadows(CallbackInfo ci) {
 		try {
 			ShaderRenderer.renderShadows(this);

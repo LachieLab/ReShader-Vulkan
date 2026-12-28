@@ -5,6 +5,20 @@ rule are in [`CLAUDE.md`](../CLAUDE.md). Releases have their own notes in `docs/
 state of things now is in [`HANDOVER.md`](HANDOVER.md). Entries before 2026-12-10 were not kept; for
 those, read `git log` and the release notes.
 
+## 2026-12-28: MakeUp's fog no longer hides Scoria's distant terrain on some starts
+*Where: cloud session. Commit: this one, on `fix/makeup-fog-on-distant-terrain` (on top of `fix/moving-blocks-too-bright`).*
+
+- **What and why.** The fault left open under "Packs other than Pumice light Scoria's distant terrain". ReShader draws the shadow map and
+  runs the pack's `prepare` programs at the return of `prepareTranslucents`, and Scoria draws distant terrain from the same place. Two
+  injectors with the same order may stand either way round, and that differs from one start of the game to the next. On a bad start
+  distant terrain was drawn first, so with last frame's shadow map, and what `prepare` did came on top of it. ReShader's injector now has the
+  order 500 and is always first (`LevelRendererMixin`).
+- **Checked.** MakeUp UltraFast 9.6b, Scoria `0.1.0-beta.2`, render distance 4, software drivers. Before: terrain in the fog on 10 of 22
+  starts on Vulkan. The shaders and uniforms were the same in good and bad starts; in the one bad start whose passes were logged,
+  distant terrain came before the shadow map, in the three good ones after it. After: 4 starts, all good, shadow map first in each: 3 on
+  Vulkan, one of them with Scoria 0.1.6, and 1 on OpenGL. `./gradlew build` passes. Version `0.1.5`, for test builds.
+- **Not checked.** A real card; other packs before and after, whose distant terrain had the last frame's shadows on such starts.
+
 ## 2026-12-28: Swinging doors and other moving blocks are no longer too bright
 *Where: cloud session. Commit: this one, on `fix/moving-blocks-too-bright` (on top of `fix/crash-after-panorama-capture`).*
 
