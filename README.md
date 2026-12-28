@@ -62,7 +62,7 @@ Haze gathers towards the end of what is drawn and hides it: that is the render d
 Scoria 0.1.9 or newer, where its distant terrain ends in each direction. In rain the fog is thick, most of all at night.
 Water tints what lies below it by the depth and the biome's water colour, has a thin pale line where the shore or a
 block stands in it (*Foam Line*), and mirrors what is on screen (*World Reflection*; off in the Low profile).
-Caves and nights are dark, and a torch lights a pool around it; *Cave Brightness* sets how much is seen where no light reaches.
+Caves and nights are dark, and a torch lights a warm pool around it and has a halo of light (*Bloom Strength*, a slider on the first page of the options, 0 to 400 %; the Low profile has bloom off); *Cave Brightness* sets how much is seen where no light reaches.
 Shafts of light and ambient occlusion are optional. Almost
 all of the work is done while the world is drawn; with the default settings only the sky,
 the reflections, bloom and the final image need passes of their own. The Nether and the End have their own

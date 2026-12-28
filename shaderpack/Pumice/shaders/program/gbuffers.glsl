@@ -158,7 +158,7 @@ vec2 lightLevels() {
 
 // The light of blocks at a spot half a block off the surface there.
 vec3 blockLightColor(float level, vec3 spot) {
-    vec3 tint = mix(vec3(1.0, 0.86, 0.72), vec3(1.0, 0.55, 0.26), clamp(BLOCKLIGHT_WARMTH * 0.6, 0.0, 1.0));
+    vec3 tint = mix(vec3(1.0, 0.82, 0.70), vec3(1.0, 0.39, 0.20), clamp(BLOCKLIGHT_WARMTH * 0.6, 0.0, 1.0));
 #ifdef LIGHT_LOOKUP
     // The colour the remembered lights around this spot have: the grid of the last frame, which
     // lies around where the camera was then.
@@ -178,17 +178,24 @@ vec3 blockLightColor(float level, vec3 spot) {
         float other = max(smoothstep(0.6, 0.95, hue.b / max(hue.g, 1.0e-3)), smoothstep(-0.12, 0.25, hue.g - hue.r));
         hue *= hue;
         hue *= luma(tint) / max(luma(hue), 0.2);
-        tint = mix(tint, hue, other * COLORED_LIGHT_STRENGTH * smoothstep(0.0, 0.12, amount) * smoothstep(0.5, 4.0, edge));
+        tint = mix(tint, hue, other * COLORED_LIGHT_STRENGTH * smoothstep(0.03, 0.6, amount) * smoothstep(0.5, 4.0, edge));
     }
 #endif
     // Bright close to a light and falling away quickly, so a light makes a pool rather than an evenly lit room.
     float square = level * level;
-    return tint * (square * square * square * 2.8 + square * 0.08 + level * 0.015);
+    float strength = square * square * square * 2.3 + square * 0.08 + level * 0.015;
+    // Right beside a light it levels off, so what stands there is lit softly rather than burnt out.
+    return tint * strength / (1.0 + 0.45 * strength);
 }
 
 // The game shades the faces of a block by direction; with a pack that is left to the shaders.
 float faceShade(vec3 worldNormal) {
     return 0.76 + 0.12 * abs(worldNormal.z) + (worldNormal.y > 0.0 ? 0.24 : -0.06) * abs(worldNormal.y);
+}
+
+// Block light comes mostly from low down and near by: it fills the floor, and ceilings and overhangs get less of it.
+float blockShade(vec3 worldNormal) {
+    return 0.80 + (worldNormal.y > 0.0 ? 0.20 : -0.22) * abs(worldNormal.y);
 }
 
 vec3 minimumLight() {
@@ -358,7 +365,7 @@ void main() {
         fromBlocks *= mix(HAND_LIGHT, 1.0, day * skyAccess(levels.y));
     #endif
     vec3 ambient = fromSky + fromBlocks + minimumLight();
-    vec3 light = sun * shadow * direct + ambient * faceShade(worldNormal);
+    vec3 light = sun * shadow * direct + (fromSky + minimumLight()) * faceShade(worldNormal) + fromBlocks * blockShade(worldNormal);
     vec3 lit = albedo * light;
 
     #ifdef GB_TERRAIN
@@ -367,7 +374,10 @@ void main() {
             float glow = blockId < float(ID_CANDLE) - 0.5 || blockId > float(ID_EMISSIVE) + 0.5 ? 1.0 : smoothstep(0.35, 0.8, luma(color.rgb));
             // The flame of a candle is told from its wax by being yellow.
             if (abs(blockId - float(ID_CANDLE)) < 0.5) glow *= smoothstep(0.25, 0.45, color.r - color.b);
-            lit = mix(lit, albedo * (1.0 + 2.2 * EMISSIVE_STRENGTH), glow * min(EMISSIVE_STRENGTH * 4.0, 1.0));
+            float shine = 1.0 + 2.2 * EMISSIVE_STRENGTH;
+            // Lava glows all over, but its bright veins far more than its crust.
+            if (abs(blockId - float(ID_LAVA)) < 0.5) shine *= mix(0.4, 1.8, smoothstep(0.38, 0.72, luma(color.rgb)));
+            lit = mix(lit, albedo * shine, glow * min(EMISSIVE_STRENGTH * 4.0, 1.0));
             // Coloured light finds lights by these blocks. A warm one is known by its kind; of any other it takes
             // the colour from the texels that glow; a red or blue flame is bright in one channel only.
             if (blockId < float(ID_EMISSIVE) - 0.5) material = MAT_WARM;

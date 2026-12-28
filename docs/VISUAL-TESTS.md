@@ -116,6 +116,18 @@ Views: `284.5 120 147.5 0 12`, `287.5 120 152 125 15` and `283.5 120 153.2 -160 
 (`/fill 277 120 148 279 121 148 air`), with the torch and without it. Look at: how far the light of the torch reaches, how dark the corners and the far
 wall are, and how far daylight comes in.
 
+## Glow around lights
+
+A dark hall of stone with one light of each kind. Go to `242.5 120 182.5` first, at midnight:
+
+```
+/fill 228 118 178 256 126 206 stone;/fill 230 120 180 254 124 204 air;/fill 240 120 190 240 124 204 stone;/setblock 231 121 190 stone;/setblock 232 121 190 wall_torch[facing=east];/setblock 235 120 196 lantern;/setblock 232 120 200 soul_lantern;/setblock 238 120 200 sea_lantern;/setblock 236 124 192 glowstone
+```
+
+View `235.5 120 186.5 0 5`; then a torch and a lantern on open grass at midnight and at noon, the small room above, and in the Nether a pool of lava with
+a glowstone block and a soul torch before it. Look at: whether every halo is brightest at its light and fades without an edge (a flat disc of fog means it levels
+off too early); whether its colour is that of the light; whether noon stays as it is; whether lava shows bright veins and does not fog the picture.
+
 ## Switching and close-ups
 
 Any change to how terrain is built or drawn: views `final;off;final;on;final` (the `off` and `on`

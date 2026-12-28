@@ -4,7 +4,9 @@
     The glow of bright things is built in a quarter-size corner of colortex2 in three steps:
     BLOOM_GATHER collects what is bright enough, BLOOM_BLUR_X and BLOOM_BLUR_Y spread it out.
 
-    shaders.properties has these programs draw to that corner alone (scale.composite1 and so on).
+    The same three programs make the wider glow around light blocks, in tiles beside that corner (lib/glow.glsl).
+
+    shaders.properties has these programs draw to that part alone (scale.composite1 and so on).
     Where they are in the buffer is taken from the pixel itself, so the result is the same under a
     loader that draws them over the whole buffer instead.
 */
@@ -16,8 +18,33 @@ uniform sampler2D colortex0;
 uniform sampler2D colortex2;
 uniform float viewWidth;
 uniform float viewHeight;
+#ifdef BLOOM_GATHER
+uniform sampler2D colortex1;
+#endif
 
 const float TILE = 0.25;
+
+#include "/lib/glow.glsl"
+
+#ifdef BLOOM_GATHER
+// The light of the light blocks behind an eighth-size pixel, in the colour the light is known by.
+vec3 gatherLights(ivec2 texel, ivec2 last) {
+    vec3 sum = vec3(0.0);
+    for (int y = 0; y < 8; y++) {
+        for (int x = 0; x < 8; x++) {
+            ivec2 at = min(texel * 8 + ivec2(x, y), last);
+            float material = texelFetch(colortex1, at, 0).b;
+            if (material < MAT_LIGHT - 0.05 || material > MAT_WARM + 0.05) continue;
+            vec3 seen = min(texelFetch(colortex0, at, 0).rgb, vec3(8.0));
+            float strength = max(luma(seen) - 0.45, 0.0);
+            vec3 hue = seen / max(max(seen.r, max(seen.g, seen.b)), 1.0e-4);
+            hue = material > MAT_WARM - 0.05 ? vec3(1.0, 0.48, 0.20) : hue * hue;
+            sum += hue * strength;
+        }
+    }
+    return sum / 64.0;
+}
+#endif
 
 void main() {
     vec2 size = vec2(viewWidth, viewHeight);
@@ -56,6 +83,26 @@ void main() {
                  + texture2D(colortex2, clamp(coord - step * 5.1764706, low, high)).rgb) * 0.0103814;
 #endif
     }
+
+    ivec2 here = ivec2(gl_FragCoord.xy);
+    ivec2 whole = ivec2(size);
+#ifdef BLOOM_GATHER
+    ivec2 eighth = here - glowTile(0, whole);
+    if (all(greaterThanEqual(eighth, ivec2(0))) && all(lessThan(eighth, whole / 8))) result = gatherLights(eighth, whole - 1);
+#else
+    for (int i = 1; i <= 3; i++) {
+        ivec2 spot = here - glowTile(i, whole);
+        ivec2 span = glowSize(i, whole);
+        if (any(lessThan(spot, ivec2(0))) || any(greaterThanEqual(spot, span))) continue;
+        vec2 uv = (vec2(spot) + 0.5) / vec2(span);
+    #ifdef BLOOM_BLUR_X
+        // Sideways, and at once from the tile with the lights to this one.
+        result = blurGlow(uv, vec2(GLOW_SIGMA(i) * viewHeight / viewWidth, 0.0), 0, whole, vec2(0.0, 0.25 / float(span.y)));
+    #else
+        result = blurGlow(uv, vec2(0.0, GLOW_SIGMA(i)), i, whole, vec2(0.0));
+    #endif
+    }
+#endif
 
     gl_FragData[0] = vec4(result, 1.0);
 }

@@ -62,7 +62,7 @@ const float ambientOcclusionLevel = 1.0; // [0.0 0.25 0.5 0.75 1.0]
 // ---------------------------------------------------------------- Image
 
 #define BLOOM
-#define BLOOM_LEVEL 3 // [1 2 3 4 5]
+#define BLOOM_STRENGTH 100 // [0 10 20 30 40 50 60 70 80 90 100 110 120 130 140 150 175 200 225 250 275 300 350 400]
 #define GLOW_THRESHOLD 1.6 // [0.6 0.8 1.0 1.3 1.6 2.0 2.5 3.0 4.0]
 #define ANTI_ALIASING 2 // [0 1 2 3 4]
 #define AA_SENSITIVITY 2 // [1 2 3]
@@ -141,18 +141,8 @@ const bool shadowtex1Nearest = true;
 // How much of the light of blocks and of the night sky reaches the player's hands.
 #define HAND_LIGHT 0.4
 
-// How much of the bloom is added to the image, by level.
-#if BLOOM_LEVEL == 1
-    #define BLOOM_AMOUNT 0.4
-#elif BLOOM_LEVEL == 2
-    #define BLOOM_AMOUNT 0.7
-#elif BLOOM_LEVEL == 3
-    #define BLOOM_AMOUNT 1.0
-#elif BLOOM_LEVEL == 4
-    #define BLOOM_AMOUNT 1.5
-#else
-    #define BLOOM_AMOUNT 2.2
-#endif
+// How much of the bloom is added to the image: the slider is in percent.
+#define BLOOM_AMOUNT (float(BLOOM_STRENGTH) * 0.01)
 
 // How much light an ore gives off by itself, by level.
 #if ORE_GLOW_LEVEL == 1

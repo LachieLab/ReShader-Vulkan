@@ -5,6 +5,32 @@ rule are in [`CLAUDE.md`](../CLAUDE.md). Releases have their own notes in `docs/
 state of things now is in [`HANDOVER.md`](HANDOVER.md). Entries before 2026-12-10 were not kept; for
 those, read `git log` and the release notes.
 
+## 2026-12-28: Pumice's lights are softer and warmer, with a glow
+*Where: cloud session. Commit: this one, on `feat/pumice-soft-light-and-glow` (on `fix/pumice-steady-shadows` 3dbfa4a).*
+
+- **What and why.** The owner found Pumice's light "hard/harsh compared to complementary", without the glow "that's also cast on the surrounding blocks", and
+  light sources too bright and not warm. In his screenshots Complementary's block light is redder, and ceilings get far less of it than floors. Now block light
+  is warmer, about a sixth weaker at its peak and levels off beside a light (`blockLightColor`); it fills floors more than ceilings (`blockShade`);
+  coloured light fades out softly instead of ending at an edge on the walls. Light blocks have a glow of three sizes added together (`lib/glow.glsl`, idea
+  of several blur levels from the MIT "shader-dev" guide the owner named, none of its code), partly haze, partly light on what is there. The owner found a first, weaker
+  one too weak and picked this one from pictures. It fades by day in the open, since noon is to stay. Lava's bright veins shine more than its crust; it was one flat orange.
+  He also asked for a bloom slider: *Bloom Strength*, off to 400 %, on the first page of the options and under *Image*, takes the place of *Bloom Level* 1 to 5
+  (a saved *Bloom Level* is dropped).
+  Version `0.1.20`; 0.1.19 is another branch and not in here.
+- **Checked.** Software drivers, 1280 by 720, Complementary Reimagined r5.10.1 in ReShader for reference. Vulkan, 5th / 50th / 95th percentile of 255:
+
+  | | 0.1.18 | 0.1.20 | Complementary |
+  |---|---|---|---|
+  | Small room, one torch | 15 / 39 / 80 | 12 / 33 / 69 | 22 / 47 / 79 |
+  | The same, away from it | 2 / 28 / 90 | 2 / 24 / 71 | 6 / 36 / 104 |
+  | Hall with one light of each kind | 8 / 31 / 86 | 10 / 31 / 116 | 16 / 36 / 94 |
+  | Midnight, torch and lantern on grass | 11 / 40 / 65 | 11 / 40 / 64 | 12 / 36 / 66 |
+  | Noon, the same place | 57 / 145 / 186 | 56 / 144 / 186 | 50 / 162 / 210 |
+
+  Nether with lava, glowstone and a soul torch looked at. OpenGL: small room and hall, the same numbers as on Vulkan. *Bloom Strength* at 0, 100 and
+  300 % in the hall, set in the pack's saved settings, and both option pages looked at. `./gradlew build`: 81 tests, 1 skipped, 0 failed.
+- **Not checked.** A real card, the speed, a moving camera, Sodium, the End, under water, profiles other than the default, a wide lava sea.
+
 ## 2026-12-28: Pumice's shadows hold still and fall straight down at noon
 *Where: cloud session. Commit: this one, on `fix/pumice-steady-shadows` (on `fix/glowing-wall-blocks` 7e74246).*
 
