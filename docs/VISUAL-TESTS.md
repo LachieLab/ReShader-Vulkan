@@ -146,6 +146,11 @@ Look at: whether the water gets darker and bluer step by step and the shallows s
 without gaps; whether the surface is calm; whether a pale line runs where a block meets the water; whether the shore can be seen
 from under water. Worth a look besides: a swamp, whose water has another colour, and a sea with Scoria. The reference for water is Complementary.
 
+## Depth of field
+
+With the pack's depth of field on (off by default in BSL and MakeUp). `/fill -2 58 -10 0 62 -10 oak_planks`, something with fine detail 50 blocks behind it, and
+the player at `0.8 60 -11.5 0 0`: the planks are sharp and what is far is blurred. At `1.2 60 -11.5 0 0`, looking past the planks, it is the other way round.
+
 ## Not covered yet
 
 A natural cave with ores and lava,

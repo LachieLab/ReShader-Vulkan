@@ -5,6 +5,16 @@ rule are in [`CLAUDE.md`](../CLAUDE.md). Releases have their own notes in `docs/
 state of things now is in [`HANDOVER.md`](HANDOVER.md). Entries before 2026-12-10 were not kept; for
 those, read `git log` and the release notes.
 
+## 2026-12-28: Depth of field focuses on what is looked at
+*Where: cloud session. Commit: this one, on `fix/depth-of-field-blurs-everything` (on `fix/end-flash-darkens-bsl`).*
+
+- **What and why.** Found by reading the code: `centerDepthSmooth` was never filled, so packs focused on the camera itself and blurred all. One pixel
+  of depthtex1 is now read back without waiting (`CenterDepth`), a frame or a few late, and smoothed by the pack's `centerDepthHalflife` (1 tick where it has
+  none). Only for packs that use it.
+- **Checked.** Software drivers: BSL on Vulkan and OpenGL, MakeUp on Vulkan, the new scene of `VISUAL-TESTS.md`. Before, all was blurred; now what is in
+  the middle is sharp and the rest is not.
+- **Not checked.** A real card, frame rate, water or glass in the middle (what is behind it is focused on).
+
 ## 2026-12-28: BSL no longer goes dark during a flash in the End
 *Where: cloud session. Commit: this one, on `fix/end-flash-darkens-bsl` (on `feat/pumice-clear-water` c6ed479).*
 

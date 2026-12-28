@@ -83,6 +83,10 @@ public final class FrameUniforms implements AutoCloseable {
 	public float wetnessHalflife = 600.0f;
 	public float drynessHalflife = 200.0f;
 	public float eyeBrightnessHalflife = 10.0f;
+	public float centerDepthHalflife = 1.0f;
+	/** The depth in the middle of the screen as last read; not a number while none was. */
+	public float centerDepth = Float.NaN;
+	private float centerDepthSmooth = Float.NaN;
 
 	/** Values other parts of the renderer need after an update. */
 	public final Vector4f fogColor = new Vector4f(0.0f, 0.0f, 0.0f, 1.0f);
@@ -332,6 +336,10 @@ public final class FrameUniforms implements AutoCloseable {
 		}
 		this.put("eyeBrightnessSmooth", Math.round(this.eyeBrightnessSmoothBlock), Math.round(this.eyeBrightnessSmoothSky));
 		this.smoothInitialised = true;
+		if (!Float.isNaN(this.centerDepth)) {
+			this.centerDepthSmooth = Float.isNaN(this.centerDepthSmooth) ? this.centerDepth : smooth(this.centerDepthSmooth, this.centerDepth, this.centerDepthHalflife, this.frameTime);
+		}
+		this.put("centerDepthSmooth", Float.isNaN(this.centerDepthSmooth) ? 1.0f : this.centerDepthSmooth);
 
 		if (level != null) {
 			BlockPos cameraBlock = BlockPos.containing(pos);
