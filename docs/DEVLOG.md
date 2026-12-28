@@ -5,6 +5,20 @@ rule are in [`CLAUDE.md`](../CLAUDE.md). Releases have their own notes in `docs/
 state of things now is in [`HANDOVER.md`](HANDOVER.md). Entries before 2026-12-10 were not kept; for
 those, read `git log` and the release notes.
 
+## 2026-12-28: Better Clouds' clouds are drawn after the pack's light
+*Where: cloud session. Commit: this one, on `fix/better-clouds-under-packs` (on top of `fix/sky-below-the-horizon`).*
+
+- **What and why.** With the mod Better Clouds the owner saw blocks of dark grey behind the clouds with Pumice, and every block of a cloud
+  outlined with Complementary. That mod lays its finished clouds over the picture at the end of the solid geometry, depth included. The
+  pack's deferred programs ran after that and took them for solid ground. ReShader now splits the main pass at that same place, ahead of
+  what other mods add there (`LevelRendererSplitMixin`, priority 500), so whatever they add counts as see-through.
+- **Checked.** What the mod does was watched from ReShader's side, through the passes and pipelines it asks for; its code was not read.
+  Better Clouds 1.15.2, software drivers, Vulkan and OpenGL: clouds blend softly with Pumice, Complementary and BSL, by day and at
+  sunset, with Sodium 0.9.3 as well; with shaders off they look as ever. `./gradlew build` passes. Version is now `0.1.1`, for test builds.
+- **Not checked.** A real card; water in front of clouds; other mods that draw at the end of the solid geometry.
+- **Left open.** A pack that says `clouds=off` (Complementary with its own cloud styles) hides the game's clouds but not those of Better
+  Clouds, so both are seen.
+
 ## 2026-12-28: No strip of the wrong colour at the horizon
 *Where: cloud session. Commit: this one, on `fix/sky-below-the-horizon` (on top of `fix/distant-terrain-in-other-packs`).*
 

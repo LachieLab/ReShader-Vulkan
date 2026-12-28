@@ -33,7 +33,7 @@ working first, then fast.
 
 ## State
 
-- Version in `gradle.properties`: `0.1.0-alpha.7`. That is also the last release.
+- Version in `gradle.properties`: `0.1.1`, a test build. The last release is `0.1.0-alpha.7`.
 - `main` is **ahead of alpha.7**; these are not in any release yet:
   - Pumice has the mod's version: `Pumice-<version>.zip`, in the jar and in the shaderpacks folder.
     The mod removes the copy an earlier version installed and hands its settings and selection on.
@@ -63,8 +63,11 @@ working first, then fast.
     pixelated, as on OpenGL. The game's Vulkan renderer binds them linear and picks the texel in
     its own shaders (2026-12-16).
   - The sky below the horizon is drawn while a pack is on (`SkyRendererMixin`), so the pack's sky program colours it (2026-12-28).
+  - The pack's deferred programs run right at the end of `executeSolid`, before what other mods add there; the clouds of Better
+    Clouds are see-through for a pack that way (2026-12-28). `clouds=off` in a pack does not hide them.
   - The "Shader Packs..." button in Video Settings no longer doubles when the GUI scale changes.
-  A jar built from `main` now is still named `…alpha.7…` although it differs from the released one.
+  Every build handed out has a number of its own, `0.1.1`, `0.1.2` and so on, in
+  `gradle.properties` and so in the file name (the owner's rule, 2026-12-28); a build that changes the code takes the next.
 - Published releases, all pre-releases: alpha.1, alpha.3, alpha.4, alpha.5, alpha.7. alpha.2 and
   alpha.6 were never published; alpha.7 contains all of alpha.6.
 - Branches: `main`, and since 2026-12-23 one named branch per feature or fix, at the owner's ask. Those of

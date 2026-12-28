@@ -146,7 +146,8 @@ pass being drawn, which program a custom pipeline belongs to) find the same API 
 ReShader does not claim to *be* Iris, though: mods that reach into Iris's internals when they
 detect it simply see that Iris is absent.
 
-Sodium is supported (terrain is drawn by Sodium, shaded by the pack).
+Sodium is supported (terrain is drawn by Sodium, shaded by the pack). So is Better Clouds; with a pack that draws clouds of its own,
+switch one of the two off.
 
 Distant terrain drawn by Scoria is lit by the pack too, with a Scoria that has the interface for it (newer than its
 0.1.0-beta.2). Its land goes through the pack's terrain programs and its water through the pack's water
