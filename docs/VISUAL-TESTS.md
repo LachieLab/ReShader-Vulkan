@@ -144,7 +144,8 @@ Views (from the shore; down into the shallows; from above; towards the low sun; 
 
 Look at: whether the water gets darker and bluer step by step and the shallows stay clear; whether walls and trees are mirrored, upright and
 without gaps; whether the surface is calm; whether a pale line runs where a block meets the water; whether the shore can be seen
-from under water. Worth a look besides: a swamp, whose water has another colour, and a sea with Scoria. The reference for water is Complementary.
+from under water. Mirror images must also hold still while the camera turns: take the shore view from low down at a few directions
+(`/tp @s 305.5 120 183.5 0 6`, then `3 6` and `-12 9`) and look for speckle, rings and patches cut off along straight lines. Worth a look besides: a swamp, whose water has another colour, and a sea with Scoria. The reference for water is Complementary.
 
 ## Depth of field
 

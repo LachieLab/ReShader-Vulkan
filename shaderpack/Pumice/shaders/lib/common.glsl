@@ -41,6 +41,19 @@ vec3 decodeNormal(vec2 e) {
     return normalize(n);
 }
 
+// The same for water, in world space. Its surface nearly always looks almost straight up, and there the steps between
+// the values have to be tiny, or the mirror image jumps about: they are finest around that direction, which has one exactly.
+vec2 encodeWaterNormal(vec3 n) {
+    vec2 e = encodeNormal(n.xzy) * 2.0 - 1.0;
+    e = sqrt(abs(e)) * vec2(e.x < 0.0 ? -1.0 : 1.0, e.y < 0.0 ? -1.0 : 1.0);
+    return (e * 127.0 + 128.0) / 255.0;
+}
+
+vec3 decodeWaterNormal(vec2 e) {
+    e = clamp((e * 255.0 - 128.0) / 127.0, -1.0, 1.0);
+    return decodeNormal(e * abs(e) * 0.5 + 0.5).xzy;
+}
+
 // Interleaved gradient noise: a well spread value per pixel.
 // An even 4 by 4 pattern of sixteen steps from 0 to just under 1, for thinning a surface out pixel by pixel.
 float orderedPattern(vec2 p) {

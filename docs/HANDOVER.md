@@ -33,7 +33,7 @@ working first, then fast.
 
 ## State
 
-- Version in `gradle.properties`: `0.1.12`, a test build: 0.1.11 (fog, water of other mods, Pumice's new water) and the four fixes below. The last release is 0.1.5
+- Version in `gradle.properties`: `0.1.13`, a test build: 0.1.11 (fog, water of other mods, Pumice's new water), the four fixes below (0.1.12) and steadier water reflections. The last release is 0.1.5
   (2026-12-28). 0.1.6 is kept for darker caves in Pumice, which this build does not have; 0.1.9 was never built.
 - New since 0.1.5, on `fix/end-flash-darkens-bsl`, `fix/depth-of-field-blurs-everything`, `fix/dull-copper-bulbs-and-jigsaws` and
   `fix/pumice-missing-light-blocks`, one on top of the other: packs get `endFlashPosition`, `centerDepthSmooth` and `atlasSize`, which were always zero.
@@ -41,6 +41,7 @@ working first, then fast.
 - New since 0.1.5, on `feat/pumice-clear-water`: Pumice's water resembles Complementary's: it mirrors the world by default (`WATER_SSR`, off in
   Low), is nearly calm, tints what is below by depth, has a foam line (`WATER_FOAM`) and is clear from inside. For the tint the deferred
   program leaves a copy of the solid scene in `colortex6`, which `gbuffers_water` reads.
+- In Pumice's `colortex1` the normal of water is in world space (`encodeWaterNormal`), that of everything else in view space (`encodeNormal`).
 - Geometry programs cannot read `colortex0` to `3`: `ShaderTranslator` (`NOT_READ_BY_GEOMETRY`) takes those names for something else there, without
   a warning. A pack has to use `colortex4` and up.
 - New since 0.1.5, on `feat/pumice-fog-at-the-edge`: Pumice's haze ends where the terrain drawn ends, by direction, and is thick in rain.
@@ -196,7 +197,7 @@ speed runs of Pumice on it, on Vulkan and OpenGL, with and without Scoria (2026-
   walking and turning, placing and breaking lights, the option off, the Nether and the End.
 - Pumice's gentler tone curve and faster block-light falloff on a real display, in a natural cave,
   in the Nether after the falloff change, and under water.
-- Pumice's water of 0.1.11 on a graphics card: its look, and what its reflections cost there.
+- Pumice's water reflections since 0.1.13 on a graphics card, above all while the camera turns, and what they cost there.
 - The speed of Pumice on a real graphics card with Sodium, on AMD or Intel, or while moving.
 - OpenGL on a real card other than that RTX 5090, on a real old driver, with any pack but Pumice, in the Nether and
   the End.

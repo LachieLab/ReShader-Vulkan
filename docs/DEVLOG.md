@@ -5,6 +5,25 @@ rule are in [`CLAUDE.md`](../CLAUDE.md). Releases have their own notes in `docs/
 state of things now is in [`HANDOVER.md`](HANDOVER.md). Entries before 2026-12-10 were not kept; for
 those, read `git log` and the release notes.
 
+## 2026-12-28: Pumice's water reflections hold still while the camera turns
+*Where: cloud session. Commit: this one, on `fix/pumice-steady-reflections` (on `fix/pumice-missing-light-blocks` 2198c06).*
+
+- **What and why.** The owner, with 0.1.11: reflections "wobble" or "wig out" a little depending on where the camera points. His screenshots show
+  ringed blobs and patches cut off along straight lines in the mirror image. Two causes, both in the water of 0.1.11:
+  - The water's normal was stored in view space in two 8-bit values. Their rounding was of the size of the ripples and changed with every
+    turn of the camera. Water now stores it in world space, with the finest steps around straight up (`encodeWaterNormal` in `lib/common.glsl`).
+  - The search for what is mirrored took long, randomly shifted steps and accepted things the ray had only passed behind. Now: 32 shorter steps, no
+    random shift, and a hit counts only if the ray ends close to the surface found; otherwise it goes on.
+  Version `0.1.13` (0.1.12 is the branch below).
+- **Checked.** The storage, calculated with ripples of the usual size, camera turned by 40 degrees in half degrees: the old way was off by 0.25 degrees on
+  average, 0.66 at most, and a normal jumped by up to 1.3 degrees from one half degree to the next; the new one is off by 0.04 on average, 0.14 at most,
+  and does not depend on the camera. Software drivers, 1280 by 720, lake and swamp from low over the water at three directions each, before and after on
+  Vulkan: speckle, torn-off patches and the doubled edge above mirrored leaves are gone, edges are smooth. Lake on OpenGL, lake at night and
+  a sea with Scoria 0.1.10. Speed at the lake, one run each: 2.0 to 2.4 frames a second before, 2.4 to 3.5 after; too noisy to say more than
+  that it is not clearly slower. `./gradlew build`: 81 tests, 1 skipped, 0 failed.
+- **Not checked.** A real card; a camera in motion (all were stills at different directions); Sodium; rain and under water with this change.
+- **Left open.** What is off screen still cannot be mirrored: mirror images fade out towards the screen's edges as the camera turns.
+
 ## 2026-12-28: Pumice knows more blocks as lights
 *Where: cloud session. Commit: this one, on `fix/pumice-missing-light-blocks` (on `fix/dull-copper-bulbs-and-jigsaws`).*
 

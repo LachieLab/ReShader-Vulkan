@@ -444,6 +444,7 @@ void main() {
         material = MAT_HAND;
     #endif
     vec4 data = vec4(encodeNormal(surfaceNormal), material, levels.y);
+    if (water) data.rg = encodeWaterNormal(worldNormal);
 #endif
 
     gl_FragData[0] = color;

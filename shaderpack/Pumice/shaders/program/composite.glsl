@@ -18,6 +18,7 @@ uniform sampler2D shadowtex1;
 
 uniform mat4 gbufferProjection;
 uniform mat4 gbufferProjectionInverse;
+uniform mat4 gbufferModelView;
 uniform mat4 gbufferModelViewInverse;
 uniform mat4 shadowModelView;
 uniform mat4 shadowProjection;
@@ -46,34 +47,47 @@ vec3 viewPosition(vec2 uv, float depth) {
 // Follows a ray through the scene; returns how surely it hit something, and where on screen.
 float traceReflection(vec3 origin, vec3 direction, out vec2 hit) {
     float stride = 0.3 + 0.01 * length(origin);
-    vec3 position = origin + direction * stride * (0.4 + pixelNoise(gl_FragCoord.xy));
+    vec3 position = origin + direction * stride * 0.5;
+    vec3 last = origin;
+    bool inFront = true;
     hit = vec2(0.0);
 
-    for (int i = 0; i < 20; i++) {
+    for (int i = 0; i < 32; i++) {
         vec4 clip = gbufferProjection * vec4(position, 1.0);
         if (clip.w <= 0.0) return 0.0;
         vec2 uv = clip.xy / clip.w * 0.5 + 0.5;
         if (uv.x < 0.0 || uv.x > 1.0 || uv.y < 0.0 || uv.y > 1.0) return 0.0;
 
-        float scene = viewPosition(uv, texture2D(depthtex1, uv).r).z;
-        float behind = scene - position.z;
-        if (behind > 0.0 && behind < stride * 1.6 + 0.4) {
+        float behind = viewPosition(uv, texture2D(depthtex1, uv).r).z - position.z;
+        if (behind > 0.0 && (inFront || behind < stride * 1.6 + 0.4)) {
             // Between this step and the last one, close in on where the ray went in.
-            vec3 before = position - direction * stride;
+            vec3 before = last;
             vec3 after = position;
-            for (int j = 0; j < 5; j++) {
+            float gap = behind;
+            hit = uv;
+            for (int j = 0; j < 6; j++) {
                 vec3 middle = (before + after) * 0.5;
                 clip = gbufferProjection * vec4(middle, 1.0);
                 uv = clip.xy / clip.w * 0.5 + 0.5;
-                if (viewPosition(uv, texture2D(depthtex1, uv).r).z > middle.z) after = middle;
-                else before = middle;
+                float depth = viewPosition(uv, texture2D(depthtex1, uv).r).z - middle.z;
+                if (depth > 0.0) {
+                    after = middle;
+                    gap = depth;
+                    hit = uv;
+                } else {
+                    before = middle;
+                }
             }
-            hit = uv;
-            // Reflections fade towards the screen's edges, where there is nothing left to show.
-            vec2 border = smoothstep(vec2(0.0), vec2(0.12), uv) * (1.0 - smoothstep(vec2(0.88), vec2(1.0), uv));
-            return border.x * border.y;
+            // A ray that only passed behind something nearer is still far behind it here, and goes on.
+            if (gap < 0.4 + 0.02 * length(after)) {
+                // Reflections fade towards the screen's edges, where there is nothing left to show.
+                vec2 border = smoothstep(vec2(0.0), vec2(0.12), hit) * (1.0 - smoothstep(vec2(0.88), vec2(1.0), hit));
+                return border.x * border.y;
+            }
         }
-        stride *= 1.22;
+        inFront = behind <= 0.0;
+        last = position;
+        stride *= 1.13;
         position += direction * stride;
     }
     return 0.0;
@@ -88,7 +102,7 @@ void main() {
 #ifdef WATER_SSR
     vec4 data = texture2D(colortex1, texCoord);
     if (abs(data.b - MAT_WATER) < 0.05 && isEyeInWater == 0) {
-        vec3 surfaceNormal = decodeNormal(data.rg);
+        vec3 surfaceNormal = mat3(gbufferModelView) * decodeWaterNormal(data.rg);
         vec3 view = normalize(position);
         vec3 reflected = reflect(view, surfaceNormal);
         float fresnel = waterFresnel(max(dot(-view, surfaceNormal), 0.0));
