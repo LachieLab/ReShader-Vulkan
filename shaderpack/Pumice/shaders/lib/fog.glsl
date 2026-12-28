@@ -41,7 +41,7 @@ float terrainEnd(vec2 place) {
 float fogAmount(vec3 playerPos) {
     float dist = length(playerPos);
 
-    if (isEyeInWater == 1) return 1.0 - exp(-dist * 0.045 * FOG_DENSITY);
+    if (isEyeInWater == 1) return 1.0 - exp(-dist * 0.03 * FOG_DENSITY);
     if (isEyeInWater == 2) return 1.0 - exp(-dist * 1.4);
     if (isEyeInWater == 3) return 1.0 - exp(-dist * 0.8);
 
@@ -63,9 +63,15 @@ float fogAmount(vec3 playerPos) {
     return max(amount, smoothstep(0.8, 0.98, way));
 }
 
+// What water looks like from inside: lighter towards the surface, darker towards the bottom.
+vec3 underwaterColor(vec3 dir) {
+    return max(pumiceFog, pumiceFog.b * vec3(0.12, 0.40, 0.0)) * vec3(0.7, 0.8, 1.0) * mix(0.12, 0.5, smoothstep(-0.7, 0.5, dir.y));
+}
+
 vec3 fogColorAt(vec3 playerPos) {
-    if (isEyeInWater != 0) return pumiceFog * (isEyeInWater == 2 ? 2.0 : 1.0);
     vec3 dir = normalize(playerPos);
+    if (isEyeInWater == 1) return underwaterColor(dir);
+    if (isEyeInWater != 0) return pumiceFog * (isEyeInWater == 2 ? 2.0 : 1.0);
     // Haze in front of a mountain has the colour of the horizon. What is at the very end has the sky right behind it
     // and has to be lost in it.
     float atEnd = smoothstep(0.6, 0.95, length(playerPos.xz) / terrainEnd(playerPos.xz));

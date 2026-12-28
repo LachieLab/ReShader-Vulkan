@@ -10,6 +10,17 @@ vec3 toLinear(vec3 c) {
     return pow(max(c, vec3(0.0)), vec3(2.2));
 }
 
+// How much of what comes from a water surface is its mirror image, by how squarely it is looked at.
+float waterFresnel(float facing) {
+    return 0.03 + 0.97 * pow(1.0 - facing, 3.6);
+}
+
+// The game's water colours are a very strong blue. This takes them towards the blue-green of real water;
+// colours that are not mostly blue, such as a swamp's, stay as they are.
+vec3 waterHue(vec3 c) {
+    return max(c, c.b * vec3(0.20, 0.62, 0.0));
+}
+
 float square(float x) {
     return x * x;
 }

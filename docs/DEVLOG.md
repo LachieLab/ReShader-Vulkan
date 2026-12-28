@@ -5,6 +5,25 @@ rule are in [`CLAUDE.md`](../CLAUDE.md). Releases have their own notes in `docs/
 state of things now is in [`HANDOVER.md`](HANDOVER.md). Entries before 2026-12-10 were not kept; for
 those, read `git log` and the release notes.
 
+## 2026-12-28: Pumice's water looks much more like Complementary's
+*Where: cloud session. Commit: this one, on `feat/pumice-clear-water` (on `feat/pumice-fog-at-the-edge` 5dca1f9).*
+
+- **What and why.** The owner: "the water in pumice is awful", make it much closer to Complementary's. Side by side, Pumice's was a flat strong blue with
+  big swells, mirrored only the sky, and was solid blue from inside. Complementary was only looked at, as a picture; none of its code was read.
+  - The world is mirrored by default (`WATER_SSR`, also in the Medium profile), with the hit narrowed down, and more strongly at middling angles.
+  - Ripples are nearly flat and made of noise. The light streaks of the water texture show on the surface and catch the sun.
+  - What lies below loses its red first, by the depth and the biome's water colour. Blending cannot do that by itself, so the deferred
+    program leaves a copy of the solid scene in `colortex6`. (`colortex2` was tried first: geometry programs cannot read 0 to 3, and got the block atlas.)
+  - A thin pale line where something stands in the water: new option `WATER_FOAM`.
+  - Under water the fog is thinner, grey-blue, darker towards the bottom, and the shore is seen through the surface.
+- **Checked.** Software drivers, 1280 by 720, the new lake scene of `VISUAL-TESTS.md`, before, after and Complementary r5.10.1: noon, from above, low sun,
+  night, rain, under water. The same lake on OpenGL. A sea with Scoria 0.1.9 (no line between near and distant water) and a swamp, without Sodium and with
+  0.9.4. Water in the End, the Nether opens. Without `WATER_SSR`, `BLOOM` and `COLORED_LIGHT`. `./gradlew build`: 79 tests, 1 skipped, 0 failed. The built version ran once with
+  Scoria 0.1.10. Speed on Vulkan, one run each: 4.9 and 4.6 frames a second before and after at the lake, 4.1 and 3.9 looking away from it; within the noise.
+- **Not checked.** A real card, look and speed; the water of Streams Reflowing with this Pumice; brightness percentiles; other loaders.
+- **Left open.** Complementary's orange light at a low sun, its rain sky and its shafts of light under water: those are Pumice's sky and light, not its water.
+  Mirror images have slightly ragged edges, and what is off screen is not mirrored. Shallow water at night is brighter than Complementary's, as is the land.
+
 ## 2026-12-28: The fog and the water of today in one build
 *Where: cloud session. Commit: this one, on `feat/pumice-fog-at-the-edge`: merge of `fix/modded-water-under-packs`.*
 

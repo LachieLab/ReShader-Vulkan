@@ -33,8 +33,13 @@ working first, then fast.
 
 ## State
 
-- Version in `gradle.properties`: `0.1.10`, a test build: 0.1.7 and 0.1.8 together. The last release is 0.1.5 (2026-12-28). 0.1.6 is kept for
-  darker caves in Pumice and 0.1.9 for its water; this build has neither.
+- Version in `gradle.properties`: `0.1.11`, a test build: 0.1.10 (fog, water of other mods) and Pumice's new water. The last release is 0.1.5
+  (2026-12-28). 0.1.6 is kept for darker caves in Pumice, which this build does not have; 0.1.9 was never built.
+- New since 0.1.5, on `feat/pumice-clear-water`: Pumice's water resembles Complementary's: it mirrors the world by default (`WATER_SSR`, off in
+  Low), is nearly calm, tints what is below by depth, has a foam line (`WATER_FOAM`) and is clear from inside. For the tint the deferred
+  program leaves a copy of the solid scene in `colortex6`, which `gbuffers_water` reads.
+- Geometry programs cannot read `colortex0` to `3`: `ShaderTranslator` (`NOT_READ_BY_GEOMETRY`) takes those names for something else there, without
+  a warning. A pack has to use `colortex4` and up.
 - New since 0.1.5, on `feat/pumice-fog-at-the-edge`: Pumice's haze ends where the terrain drawn ends, by direction, and is thick in rain.
   Packs can read where that is: `reshaderTerrainEnd0` to `3`, four `mat4` with 64 directions (`lib/fog.glsl` says how they are counted).
   Scoria tells it from 0.1.9 on (`DistantTerrain.reach(float[])`); with an older one the farthest direction stands for all.
@@ -188,6 +193,7 @@ speed runs of Pumice on it, on Vulkan and OpenGL, with and without Scoria (2026-
   walking and turning, placing and breaking lights, the option off, the Nether and the End.
 - Pumice's gentler tone curve and faster block-light falloff on a real display, in a natural cave,
   in the Nether after the falloff change, and under water.
+- Pumice's water of 0.1.11 on a graphics card: its look, and what its reflections cost there.
 - The speed of Pumice on a real graphics card with Sodium, on AMD or Intel, or while moving.
 - OpenGL on a real card other than that RTX 5090, on a real old driver, with any pack but Pumice, in the Nether and
   the End.

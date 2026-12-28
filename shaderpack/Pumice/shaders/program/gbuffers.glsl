@@ -129,6 +129,7 @@ uniform int renderStage;
 #endif
 #ifdef GB_WATER
     uniform sampler2D depthtex1;
+    uniform sampler2D colortex6;
 #endif
 
 #include "/lib/sky.glsl"
@@ -192,21 +193,31 @@ vec3 minimumLight() {
 }
 
 #ifdef GB_WATER
-// Height of the water surface around a point; only its slope is used.
+// A smooth random height, one bump to a unit.
+float bumps(vec2 p) {
+    vec2 cell = floor(p);
+    vec2 f = p - cell;
+    f = f * f * (3.0 - 2.0 * f);
+    vec4 corner = vec4(cell, cell + 1.0);
+    vec4 h = fract(sin(mod(corner.xzxz * 127.1 + corner.yyww * 311.7, 6283.1853)) * 4375.85);
+    return mix(mix(h.x, h.y, f.x), mix(h.z, h.w, f.x), f.y);
+}
+
+// Height of the water surface around a point; only its slope is used. Two layers of ripples drift across
+// each other, so the surface stays nearly flat and never repeats.
 float waterHeight(vec2 p) {
     float t = frameTimeCounter;
-    float h = sin(p.x * 1.3 + p.y * 0.7 + t * 1.4) * 0.5;
-    h += sin(p.x * -0.8 + p.y * 1.9 + t * 1.9) * 0.3;
-    h += sin(p.x * 2.9 + p.y * -2.3 + t * 2.6) * 0.12;
+    float h = bumps(p * vec2(0.55, 0.9) + vec2(t * 0.35, t * 0.22));
+    h += bumps(p * vec2(1.5, 2.1) + vec2(-t * 0.5, t * 0.38)) * 0.4;
     return h;
 }
 
 vec3 waterNormal(vec2 p) {
-    const float e = 0.08;
+    const float e = 0.1;
     float h = waterHeight(p);
     float dx = waterHeight(p + vec2(e, 0.0)) - h;
     float dz = waterHeight(p + vec2(0.0, e)) - h;
-    return normalize(vec3(-dx * 0.55, e * 4.0, -dz * 0.55));
+    return normalize(vec3(-dx, e / WAVE_SLOPE, -dz));
 }
 
 float viewDepth(float depth) {
@@ -318,7 +329,7 @@ void main() {
                 if (worldNormal.y > 0.7) {
                     vec3 wave = waterNormal(playerPos.xz + cameraPosition.xz);
                     // Calm the waves in the distance, where they would only shimmer.
-                    wave = normalize(mix(wave, vec3(0.0, 1.0, 0.0), smoothstep(24.0, 96.0, dist)));
+                    wave = normalize(mix(wave, vec3(0.0, 1.0, 0.0), smoothstep(16.0, 80.0, dist)));
                     worldNormal = wave;
                     surfaceNormal = normalize(mat3(gbufferModelView) * wave);
                 }
@@ -365,30 +376,56 @@ void main() {
     #ifdef GB_WATER
         if (water) {
             vec3 viewDir = normalize(playerPos);
-            float facing = max(dot(-viewDir, worldNormal), 0.0);
-            float fresnel = 0.02 + 0.98 * pow(1.0 - facing, 5.0);
+            float fresnel = waterFresnel(max(dot(-viewDir, worldNormal), 0.0));
             if (isEyeInWater == 1) fresnel *= 0.3;
 
-            // Mostly the biome's water colour, with a little of the texture.
-            vec3 tint = toLinear(glColor.rgb);
-            vec3 body = mix(tint * 0.55, albedo, 0.25) * (sun * shadow * 0.35 + ambient);
-
-            // Deeper water lets less of the ground through.
+            // How much water lies behind this spot: along the line of sight, and straight down.
             float ground = viewDepth(texture2D(depthtex1, gl_FragCoord.xy / vec2(viewWidth, viewHeight)).r);
-            float thickness = max(ground + viewPos.z, 0.0);
-            float opacity = mix(0.22, 0.92, 1.0 - exp(-thickness * 0.22 * WATER_OPACITY));
+            float along = max(ground + viewPos.z, 0.0) * dist / max(-viewPos.z, 0.001);
+            float amount = isEyeInWater == 1 ? 1.0 : 0.7 + along * (abs(viewDir.y) + 0.12) * WATER_OPACITY;
 
-            vec3 result = body;
+            // What shows through loses the colours the biome's water does not have, the more the deeper it lies.
+            // Blending has one strength for all colours. It takes the strongest loss; what the other colours
+            // keep of the scene is added from the copy the deferred program made.
+            vec3 tint = waterHue(toLinear(glColor.rgb));
+            vec3 hue = tint / max(tint.r, max(tint.g, max(tint.b, 0.001)));
+            vec3 through = pow(mix(vec3(1.0), hue, 0.42) * vec3(0.94, 0.945, 0.925), vec3(min(amount, 40.0)));
+            float least = min(through.r, min(through.g, through.b));
+            vec3 kept = texture2D(colortex6, gl_FragCoord.xy / vec2(viewWidth, viewHeight)).rgb * (through - least);
+
+            // The water itself: a pale film on the surface, streaked by the texture, and a dim colour from the deep.
+            float deep = 1.0 - exp(-amount * 0.25);
+            float streak = smoothstep(0.62, 0.95, texture2D(gtexture, texCoord).g);
+            vec3 body = mix(vec3(luma(tint)), tint, 0.6) * vec3(0.13, 0.165, 0.16) * deep;
+            body += sqrt(hue) * mix(0.15, 0.012, sqrt(deep)) + streak * mix(0.34, 0.05, sqrt(deep));
+            if (isEyeInWater == 1) body *= 0.35;
+            vec3 waterLight = sun * shadow * 0.35 + ambient;
+            vec3 result = kept + body * waterLight;
+
+            // A thin pale line where something stands in the water.
+            #ifdef WATER_FOAM
+                if (isEyeInWater == 0 && worldNormal.y > 0.7) {
+                    float foam = (1.0 - smoothstep(0.05, 0.3, along)) * 0.45;
+                    result = mix(result, 0.7 * waterLight, foam);
+                    least *= 1.0 - foam;
+                }
+            #endif
+
             #ifdef WATER_REFLECTIONS
                 vec3 reflected = reflect(viewDir, worldNormal);
                 reflected.y = abs(reflected.y);
                 vec3 mirror = skyGradient(reflected) * smoothstep(0.15, 0.85, levels.y);
-                result = mix(body, mirror, fresnel);
-                // The sun or moon glittering on the waves.
+                // The sun or moon glittering on the waves, most of all on the streaks.
                 vec3 sunDir = mat3(gbufferModelViewInverse) * lightDir;
-                result += sun * shadow * pow(max(dot(reflected, sunDir), 0.0), 420.0) * 3.0;
-                opacity = mix(opacity, 1.0, fresnel);
+                float glitter = max(dot(reflected, sunDir), 0.0);
+                mirror += sun * shadow * (pow(glitter, 40.0) * (0.12 + 1.6 * streak) + pow(glitter, 700.0) * 3.0);
+                // The mirror image lies over the water and what shows through it, by the amount of fresnel;
+                // the composite program counts on that when it puts the world into the image.
+                result = mix(result, mirror, fresnel);
+                least *= 1.0 - fresnel;
             #endif
+            float opacity = max(1.0 - least, 0.02);
+            result /= opacity;
             lit = result;
             color.a = opacity;
         }

@@ -27,8 +27,14 @@ uniform ivec2 eyeBrightnessSmooth;
 uniform float rainStrength;
 uniform int isEyeInWater;
 uniform int hasSkylight;
+uniform float far;
+uniform float fogStart;
+uniform float fogEnd;
+uniform float blindness;
+uniform float darknessFactor;
 
 #include "/lib/sky.glsl"
+#include "/lib/fog.glsl"
 #include "/lib/shadow.glsl"
 
 vec3 viewPosition(vec2 uv, float depth) {
@@ -52,6 +58,16 @@ float traceReflection(vec3 origin, vec3 direction, out vec2 hit) {
         float scene = viewPosition(uv, texture2D(depthtex1, uv).r).z;
         float behind = scene - position.z;
         if (behind > 0.0 && behind < stride * 1.6 + 0.4) {
+            // Between this step and the last one, close in on where the ray went in.
+            vec3 before = position - direction * stride;
+            vec3 after = position;
+            for (int j = 0; j < 5; j++) {
+                vec3 middle = (before + after) * 0.5;
+                clip = gbufferProjection * vec4(middle, 1.0);
+                uv = clip.xy / clip.w * 0.5 + 0.5;
+                if (viewPosition(uv, texture2D(depthtex1, uv).r).z > middle.z) after = middle;
+                else before = middle;
+            }
             hit = uv;
             // Reflections fade towards the screen's edges, where there is nothing left to show.
             vec2 border = smoothstep(vec2(0.0), vec2(0.12), uv) * (1.0 - smoothstep(vec2(0.88), vec2(1.0), uv));
@@ -75,7 +91,7 @@ void main() {
         vec3 surfaceNormal = decodeNormal(data.rg);
         vec3 view = normalize(position);
         vec3 reflected = reflect(view, surfaceNormal);
-        float fresnel = 0.02 + 0.98 * pow(1.0 - max(dot(-view, surfaceNormal), 0.0), 5.0);
+        float fresnel = waterFresnel(max(dot(-view, surfaceNormal), 0.0));
 
         vec2 hit;
         float found = traceReflection(position, reflected, hit);
@@ -84,7 +100,7 @@ void main() {
             vec3 worldReflected = mat3(gbufferModelViewInverse) * reflected;
             worldReflected.y = abs(worldReflected.y);
             vec3 mirror = skyGradient(worldReflected) * smoothstep(0.15, 0.85, data.a);
-            color += (texture2D(colortex0, hit).rgb - mirror) * fresnel * found;
+            color += (texture2D(colortex0, hit).rgb - mirror) * fresnel * found * (1.0 - fogAmount(mat3(gbufferModelViewInverse) * position));
             color = max(color, vec3(0.0));
         }
     }

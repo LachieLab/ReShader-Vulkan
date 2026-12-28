@@ -126,7 +126,27 @@ with the option's `#define` commented out), and read the `Dev harness profile` l
 frames and seconds per view. Leave the first view out, it includes loading. On lavapipe single views
 differ by a tenth from run to run, so do each side at least twice and compare the means.
 
+## Lake: water of every depth
+
+A lake 47 blocks wide with a floor in steps, 1, 2, 5, 9 and 13 blocks deep, sand first and gravel further out, with walls, trees and blocks that
+stand in it or behind it to be mirrored. Go there first (`tp @s 305.5 122 176.5 0 12`), let the chunks load (`gbuffers:0` three times), then
+build it among the views:
+
+```
+/fill 270 104 178 340 119 192 dirt;/fill 270 104 193 340 119 208 dirt;/fill 270 104 209 340 119 224 dirt;/fill 270 104 225 340 119 240 dirt;/fill 270 120 178 340 124 240 air;/fill 270 125 178 340 131 240 air;/fill 270 132 178 340 138 240 air;/fill 270 119 178 340 119 240 grass_block;/fill 282 118 186 328 119 190 sand;/fill 282 117 191 328 119 196 sand;/fill 282 114 197 328 119 203 sand;/fill 282 110 204 328 119 212 gravel;/fill 282 106 213 328 119 226 gravel;/fill 282 119 186 328 119 190 water;/fill 282 118 191 328 119 196 water;/fill 282 115 197 328 119 203 water;/fill 282 111 204 328 119 212 water;/fill 282 107 213 328 119 226 water;/fill 295 120 230 312 127 236 stone;/fill 300 128 232 308 133 236 stone;/fill 288 120 229 288 125 229 oak_log;/fill 286 124 227 290 128 231 oak_leaves;/fill 318 120 229 318 126 229 birch_log;/fill 316 125 227 320 129 231 birch_leaves;/fill 324 120 200 324 124 200 spruce_log;/fill 298 118 199 300 121 201 stone_bricks;/fill 312 120 183 312 121 183 oak_planks;/setblock 309 119 193 oak_log;/setblock 309 118 193 oak_log
+```
+
+Views (from the shore; down into the shallows; from above; towards the low sun; night; from under water; rain):
+
+```
+/tp @s 305.5 120 183.5 0 12;gbuffers:0;gbuffers:0;final;/tp @s 303.5 120 187.5 20 50;gbuffers:0;final;/tp @s 305.5 136 180.5 0 32;gbuffers:0;final;/tp @s 330.5 121 205.5 90 8;/time set 11800;gbuffers:0;gbuffers:0;final;/tp @s 305.5 120 183.5 0 12;/time set 18000;gbuffers:0;gbuffers:0;final;/time set 6000;/tp @s 305.5 113 206.5 0 -10;gbuffers:0;gbuffers:0;final;/weather rain;/tp @s 305.5 120 183.5 0 12;gbuffers:0;gbuffers:0;gbuffers:0;gbuffers:0;final;/weather clear
+```
+
+Look at: whether the water gets darker and bluer step by step and the shallows stay clear; whether walls and trees are mirrored, upright and
+without gaps; whether the surface is calm; whether a pale line runs where a block meets the water; whether the shore can be seen
+from under water. Worth a look besides: a swamp, whose water has another colour, and a sea with Scoria. The reference for water is Complementary.
+
 ## Not covered yet
 
-Water and reflections, under water, a natural cave with ores and lava,
+A natural cave with ores and lava,
 entities, held lights, and coloured light while the player walks, or places and breaks lights.
