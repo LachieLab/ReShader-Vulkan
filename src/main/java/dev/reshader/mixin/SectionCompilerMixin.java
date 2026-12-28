@@ -82,7 +82,7 @@ public class SectionCompilerMixin {
 		byte emission = context.emission;
 		BlockState fluidBlock = fluidState.createLegacyBlock();
 		if (fluidState.is(FluidTags.WATER)) context.seesSky = true;
-		context.blockId = (short) BlockIds.block(fluidBlock);
+		context.blockId = (short) BlockIds.fluid(fluidState);
 		context.renderType = 1;
 		context.emission = (byte) fluidBlock.getLightEmission();
 		try {

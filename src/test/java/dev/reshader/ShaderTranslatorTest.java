@@ -501,7 +501,7 @@ class ShaderTranslatorTest {
 
 	/** What stands in for Scoria's own shader code, which is not part of this repository: the same names, next to nothing in them. */
 	private static final ScoriaAdapter.Source DISTANT = new ScoriaAdapter.Source(
-		List.of("vec2 scoria_place", "flat uint scoria_flags"),
+		List.of("vec2 scoria_place", "vec2 scoria_inPicture", "flat vec4 scoria_picture", "flat uint scoria_flags"),
 		"""
 			layout(location = 0) in uvec4 Position;
 			layout(location = 1) in vec4 Color;
@@ -509,6 +509,8 @@ class ShaderTranslatorTest {
 			ivec2 scoria_light;
 			bool scoria_vertex() {
 				scoria_place = vec2(Position.xy);
+				scoria_inPicture = vec2(Position.zy);
+				scoria_picture = Color;
 				scoria_flags = Position.w;
 				scoria_position = vec3(Position.xyz) + ModelOffset;
 				scoria_light = ivec2(TextureMat[0].xy) + textureSize(Sampler0, 0) + textureSize(Sampler1, 0);

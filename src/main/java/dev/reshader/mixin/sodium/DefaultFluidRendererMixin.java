@@ -24,7 +24,7 @@ public class DefaultFluidRendererMixin {
 		if (!TerrainFormat.isActive()) return;
 		BlockState fluidBlock = fluidState.createLegacyBlock();
 		TerrainContext context = TerrainContext.current();
-		context.blockId = (short) BlockIds.block(fluidBlock);
+		context.blockId = (short) BlockIds.fluid(fluidState);
 		context.renderType = 1;
 		if (fluidState.is(FluidTags.WATER)) context.seesSky = true;
 		context.emission = (byte) fluidBlock.getLightEmission();
