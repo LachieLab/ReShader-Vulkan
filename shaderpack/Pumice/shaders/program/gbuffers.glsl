@@ -339,13 +339,14 @@ void main() {
     vec3 lit = albedo * light;
 
     #ifdef GB_TERRAIN
-        if (blockId > float(ID_LAVA) - 0.5 && blockId < float(ID_FIRE) + 0.5) {
+        if (blockId > float(ID_LAVA) - 0.5 && blockId < float(ID_SOUL_FIRE) + 0.5) {
             // Light sources glow by themselves, their brightest texels the most.
-            float glow = blockId < float(ID_EMISSIVE) - 0.5 || blockId > float(ID_EMISSIVE) + 0.5 ? 1.0 : smoothstep(0.35, 0.8, luma(color.rgb));
+            float glow = blockId < float(ID_WARM) - 0.5 || blockId > float(ID_EMISSIVE) + 0.5 ? 1.0 : smoothstep(0.35, 0.8, luma(color.rgb));
             lit = mix(lit, albedo * (1.0 + 2.2 * EMISSIVE_STRENGTH), glow * min(EMISSIVE_STRENGTH * 4.0, 1.0));
-            // Coloured light finds lights by these blocks, and takes their colour from the texels that
-            // glow; a red or blue flame is bright in one channel only.
-            material = max(glow, smoothstep(0.55, 0.85, max(color.r, max(color.g, color.b)))) > 0.5 ? MAT_LIGHT : MAT_LAMP;
+            // Coloured light finds lights by these blocks. A warm one is known by its kind; of any other it takes
+            // the colour from the texels that glow; a red or blue flame is bright in one channel only.
+            if (blockId < float(ID_EMISSIVE) - 0.5) material = MAT_WARM;
+            else material = max(glow, smoothstep(0.55, 0.85, max(color.r, max(color.g, color.b)))) > 0.5 ? MAT_LIGHT : MAT_LAMP;
         }
         #ifdef ORE_GLOW
             if (blockId > float(ID_ORE) - 0.5 && blockId < float(ID_NETHER_ORE) + 0.5) {

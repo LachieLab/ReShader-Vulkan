@@ -5,6 +5,25 @@ rule are in [`CLAUDE.md`](../CLAUDE.md). Releases have their own notes in `docs/
 state of things now is in [`HANDOVER.md`](HANDOVER.md). Entries before 2026-12-10 were not kept; for
 those, read `git log` and the release notes.
 
+## 2026-12-28: Torch and lantern light in Pumice keeps its colour while the player moves
+*Where: cloud session. Commit: this one, on `fix/pumice-light-colour-flicker` (on top of `fix/better-clouds-under-packs`).*
+
+- **What and why.** The owner reported light changing colour "like a disco" while moving. In screenshots of the same wall, taken seconds
+  apart, red over blue went from 1.00 to 1.24. The cause is Pumice's coloured light (`program/light.glsl`, since 2026-12-16): it took the
+  colour of a light from whichever of its texels were seen that frame. The hottest texels of a torch are white, white counted as "not a
+  warm light", and a mix of white and orange, squared, came out red. Each step showed other texels, and the new colour then spread.
+  - Lights that are warm by their kind (torch, lantern, glowstone, fire, lava, furnace, campfire and so on) have a block id of
+    their own (10019; fire is now 10012) and the material `MAT_WARM`. They put one fixed warm colour into the grid.
+  - All other lights are still measured. A coloured texel counts for more than a pale one, and a known light comes to a new
+    colour bit by bit.
+- **Checked.** The mod without Scoria or other mods, software driver, Vulkan, 960 by 540: a stone room with torches and lanterns, 26 camera
+  positions one after another. Before: red, blue and green patches on up to 48 % of the lit picture. After: none on two paths, and none
+  on one path with Sodium 0.9.4. The Pumice of `5f80f23` does it too, so the speed pass is not the cause. Scene 2 of `VISUAL-TESTS.md`: soul,
+  redstone, copper and sea lantern light colour their rooms as before. `./gradlew build`: 76 tests, 1 skipped, 0 failed. Version `0.1.2`.
+- **Not checked.** A real card, OpenGL, the owner's modpack, the Nether, speed. Brightness percentiles were not taken.
+- **Left open.** A soul torch far away can still turn pale or warm for a moment, before and after this change. A resource pack that gives
+  common torches another colour gets warm light from them all the same.
+
 ## 2026-12-28: Better Clouds' clouds are drawn after the pack's light
 *Where: cloud session. Commit: this one, on `fix/better-clouds-under-packs` (on top of `fix/sky-below-the-horizon`).*
 

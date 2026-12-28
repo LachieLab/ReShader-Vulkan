@@ -33,7 +33,7 @@ working first, then fast.
 
 ## State
 
-- Version in `gradle.properties`: `0.1.1`, a test build. The last release is `0.1.0-alpha.7`.
+- Version in `gradle.properties`: `0.1.2`, a test build. The last release is `0.1.0-alpha.7`.
 - `main` is **ahead of alpha.7**; these are not in any release yet:
   - Pumice has the mod's version: `Pumice-<version>.zip`, in the jar and in the shaderpacks folder.
     The mod removes the copy an earlier version installed and hands its settings and selection on.
@@ -171,7 +171,7 @@ speed runs of Pumice on it, on Vulkan and OpenGL, with and without Scoria (2026-
 - The hurt tilt and the nausea warp, which go through the same matrix as view bobbing.
 - `driverExclusiveFullscreen=false` on a driver that has `VK_EXT_full_screen_exclusive`. Lavapipe
   does not, so the code that chains the request into swapchain creation has never executed.
-- Pumice's coloured light anywhere but in still shots on lavapipe: its cost on a graphics card,
+- Pumice's coloured light anywhere but on lavapipe, in still shots and with the camera moved from place to place: its cost on a graphics card,
   walking and turning, placing and breaking lights, the option off, the Nether and the End.
 - Pumice's gentler tone curve and faster block-light falloff on a real display, in a natural cave,
   in the Nether after the falloff change, and under water.

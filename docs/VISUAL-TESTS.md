@@ -86,6 +86,14 @@ views do what `K` does). Both `final` views after a switch must show the terrain
 pack. Stand at a tree top looking down for the first view: leaves a block or two away must show
 square texels, not smooth blobs.
 
+## Lights while the camera moves
+
+A room of stone with only torches and lanterns, seen from many places in quick succession (`-Prs.dev.viewTicks=4`). Build it with
+`/fill 229 118 179 249 128 201 stone;/fill 231 120 181 247 125 199 air`, wall torches at `234 122 198` (facing north), `246 122 190`
+(west) and `231 123 187` (east), torches at `236 120 194` and `241 120 197`, hanging lanterns at `243 125 194` and `239 125 190`. Then about
+25 times `/tp @s <x> 120 <z> <yaw> <pitch>;final;gbuffers:0`, within two or three blocks of `238.5 120 185`, yaw -35 to 35. The walls
+must stay the same warm grey in every shot: no red, blue or green patches.
+
 ## Speed
 
 To see what a change costs, run the same views twice with `-Prs.dev.profile=true` and
@@ -97,4 +105,4 @@ differ by a tenth from run to run, so do each side at least twice and compare th
 ## Not covered yet
 
 Water and reflections, under water, a natural cave with ores and lava, large distances and fog,
-entities, held lights, and coloured light while the player walks, turns, or places and breaks lights.
+entities, held lights, and coloured light while the player walks, or places and breaks lights.

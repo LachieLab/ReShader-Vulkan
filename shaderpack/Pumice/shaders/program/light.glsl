@@ -5,7 +5,8 @@
     lights are looked for, and remembered in a grid of one cell a block around the player.
 
     LIGHT_GATHER  a picture an eighth the size, in a corner of colortex4, of the light blocks in view:
-                  how far away they are and, where they glow, their plain colour
+                  how far away they are and, where they glow, their plain colour; the common warm
+                  lights have one fixed colour
     LIGHT_GRID    for every cell of the grid in colortex5: is a light to be seen in this block now?
                   If so the cell takes its colour. A cell that holds a light keeps it while the
                   block is out of sight, and loses it once the block is seen without one. A cell
@@ -44,6 +45,11 @@ float distanceAt(ivec2 at, vec2 size) {
     return length(p.xyz / p.w);
 }
 
+// How much a colour, with its brightest channel at one, says about the light it is seen on.
+float colourfulness(vec3 c) {
+    return 1.05 - min(c.r, min(c.g, c.b));
+}
+
 #ifdef LIGHT_GRID
 vec4 cellAt(ivec3 cell) {
     if (any(lessThan(cell, ivec3(0))) || any(greaterThanEqual(cell, GRID_SIZE))) return vec4(0.0);
@@ -76,14 +82,19 @@ void main() {
             for (int x = 0; x < 4; x++) {
                 ivec2 at = base + ivec2(x, y) * 2;
                 float material = texelFetch(colortex1, at, 0).b;
-                if (material > MAT_LAMP - 0.05 && material < MAT_LIGHT + 0.05) {
+                if (material > MAT_LAMP - 0.05 && material < MAT_WARM + 0.05) {
                     // Any part of a light block says where a light is; only what glows says what colour.
                     result.a += distanceAt(at, size);
                     lamps += 1.0;
                     if (material > MAT_LIGHT - 0.05) {
-                        vec3 seen = texelFetch(colortex0, at, 0).rgb;
-                        result.rgb += seen / max(max(seen.r, max(seen.g, seen.b)), 1.0e-4);
-                        glowing += 1.0;
+                        // The hottest texels of a torch are white and say little about the colour of its light,
+                        // and which texels are seen changes with every step. So a torch, a lantern or a fire is
+                        // not asked, and in any other light a coloured texel counts for more than a pale one.
+                        vec3 seen = material > MAT_WARM - 0.05 ? WARM_LIGHT : texelFetch(colortex0, at, 0).rgb;
+                        seen /= max(max(seen.r, max(seen.g, seen.b)), 1.0e-4);
+                        float says = colourfulness(seen);
+                        result.rgb += seen * says;
+                        glowing += says;
                     }
                 }
             }
@@ -145,8 +156,9 @@ void main() {
                     if (near.a > 0.0 && abs(near.a - length(view)) < 0.35) seen.rgb = near.rgb;
                 }
                 if (seen.r + seen.g + seen.b > 0.0) {
-                    found += seen.rgb;
-                    colours += 1.0;
+                    float says = colourfulness(seen.rgb);
+                    found += seen.rgb * says;
+                    colours += says;
                 }
             }
         }
@@ -165,7 +177,9 @@ void main() {
         if (rock) air = false;
 
         if (colours > 0.0) {
-            result = vec4(found / max(max(found.r, max(found.g, found.b)), 1.0e-4), 1.0);
+            found /= max(max(found.r, max(found.g, found.b)), 1.0e-4);
+            // The next look sees other texels, so a light known already comes to a new colour bit by bit.
+            result = vec4(kept > 0.0 ? mix(before.rgb, found, 0.2 * colourfulness(found)) : found, 1.0);
         } else if (hits > 0.0 && kept > 0.0) {
             // The light is there, with its glowing part hidden from here: it keeps the colour it had.
             result = vec4(before.rgb, 1.0);

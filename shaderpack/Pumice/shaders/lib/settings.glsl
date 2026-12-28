@@ -101,6 +101,7 @@ const bool shadowtex1Nearest = true;
 #define MAT_SOLID  0.2
 #define MAT_LAMP   0.3
 #define MAT_LIGHT  0.4
+#define MAT_WARM   0.5
 #define MAT_WATER  0.6
 #define MAT_HAND   0.8
 
@@ -111,8 +112,10 @@ const bool shadowtex1Nearest = true;
 #define ID_HANGING    10004
 #define ID_WATER      10010
 #define ID_LAVA       10011
+#define ID_FIRE       10012
+#define ID_WARM       10019
 #define ID_EMISSIVE   10020
-#define ID_FIRE       10021
+#define ID_SOUL_FIRE  10021
 #define ID_ORE        10030
 #define ID_NETHER_ORE 10031
 
@@ -123,6 +126,9 @@ const bool shadowtex1Nearest = true;
 #define LIGHT_TILE 0.125
 #define GRID_SIZE ivec3(64, 32, 64)
 #define GRID_FADE 0.9
+
+// The colour kept in the grid for lights that are warm by their kind (ID_WARM, fire, lava).
+#define WARM_LIGHT vec3(1.0, 0.6, 0.2)
 
 // How much of the bloom is added to the image, by level.
 #if BLOOM_LEVEL == 1

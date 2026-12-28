@@ -67,7 +67,8 @@ Coloured light: the game tells a pack how much block light reaches a spot, not w
 so Pumice remembers the lights it has seen, in a grid of 64 by 32 by 64 blocks around the player.
 A light has to have been in view once; from then on it colours its surroundings from out of view
 too, until the block is seen without it. Colour spreads through the space the player has looked
-into and not through walls, a block a frame. Held lights, glowing mobs and other mods' light blocks
+into and not through walls, a block a frame. Torches, lanterns, fire and other warm lights always give
+the same warm light. Held lights, glowing mobs and other mods' light blocks
 have no colour. It can be turned off under *Lighting*, and the Low profile has it off.
 
 Pumice is an ordinary pack in the Iris/OptiFine format and holds no code from other packs.
