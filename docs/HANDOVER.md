@@ -33,10 +33,11 @@ working first, then fast.
 
 ## State
 
-- Version in `gradle.properties`: `0.1.11`, a test build: 0.1.10 (fog, water of other mods) and Pumice's new water. The last release is 0.1.5
+- Version in `gradle.properties`: `0.1.12`, a test build: 0.1.11 (fog, water of other mods, Pumice's new water) and the four fixes below. The last release is 0.1.5
   (2026-12-28). 0.1.6 is kept for darker caves in Pumice, which this build does not have; 0.1.9 was never built.
 - New since 0.1.5, on `fix/end-flash-darkens-bsl`, `fix/depth-of-field-blurs-everything`, `fix/dull-copper-bulbs-and-jigsaws` and
   `fix/pumice-missing-light-blocks`, one on top of the other: packs get `endFlashPosition`, `centerDepthSmooth` and `atlasSize`, which were always zero.
+  Pumice knows all copper lanterns, lit candles (10018), the Nether portal and the lava cauldron as lights.
 - New since 0.1.5, on `feat/pumice-clear-water`: Pumice's water resembles Complementary's: it mirrors the world by default (`WATER_SSR`, off in
   Low), is nearly calm, tints what is below by depth, has a foam line (`WATER_FOAM`) and is clear from inside. For the tint the deferred
   program leaves a copy of the solid scene in `colortex6`, which `gbuffers_water` reads.

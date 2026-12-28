@@ -151,6 +151,11 @@ from under water. Worth a look besides: a swamp, whose water has another colour,
 With the pack's depth of field on (off by default in BSL and MakeUp). `/fill -2 58 -10 0 62 -10 oak_planks`, something with fine detail 50 blocks behind it, and
 the player at `0.8 60 -11.5 0 0`: the planks are sharp and what is far is blurred. At `1.2 60 -11.5 0 0`, looking past the planks, it is the other way round.
 
+## Lights of every kind
+
+In a closed room of stone at night, `viewTicks=100`: a copper lantern plain, waxed and waxed oxidized, lit candles of two colours, a lit candle cake, a lava cauldron,
+a Nether portal. Of the lanterns the glass glows alike; of the candles and the cake the flame, and not the cake; around the warm ones nothing is green.
+
 ## Not covered yet
 
 A natural cave with ores and lava,

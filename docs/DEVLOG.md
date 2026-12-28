@@ -5,6 +5,17 @@ rule are in [`CLAUDE.md`](../CLAUDE.md). Releases have their own notes in `docs/
 state of things now is in [`HANDOVER.md`](HANDOVER.md). Entries before 2026-12-10 were not kept; for
 those, read `git log` and the release notes.
 
+## 2026-12-28: Pumice knows more blocks as lights
+*Where: cloud session. Commit: this one, on `fix/pumice-missing-light-blocks` (on `fix/dull-copper-bulbs-and-jigsaws`).*
+
+- **What and why.** Found by reading `block.properties`: only the plain copper lantern was in it, and candles, candle cakes, the Nether portal and the lava
+  cauldron were missing. They were dull, and with a coloured light near by the room around them took its colour. Candles have an id of their own (10018):
+  only the flame glows. Version `0.1.12`, with the three fixes below.
+- **Checked.** Vulkan, software drivers, the new scene of `VISUAL-TESTS.md`, before and after. `./gradlew build`: 81 tests, 1 skipped, 0 failed.
+- **Not checked.** OpenGL, a real card, `EMISSIVE_STRENGTH` other than the default. Of the wax colours only white, yellow and red were looked at.
+- **Left open.** The green light of copper lanterns lies in patches with an edge, as it did before: the grid takes the colour from what is seen of the lantern, and
+  its frame is orange.
+
 ## 2026-12-28: Lit copper bulbs and jigsaws glow in Complementary
 *Where: cloud session. Commit: this one, on `fix/dull-copper-bulbs-and-jigsaws` (on `fix/depth-of-field-blurs-everything`).*
 
