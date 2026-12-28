@@ -5,6 +5,24 @@ rule are in [`CLAUDE.md`](../CLAUDE.md). Releases have their own notes in `docs/
 state of things now is in [`HANDOVER.md`](HANDOVER.md). Entries before 2026-12-10 were not kept; for
 those, read `git log` and the release notes.
 
+## 2026-12-28: Pumice's fog hides where the terrain ends, and is thick in rain
+*Where: cloud session. Commit: this one, on `feat/pumice-fog-at-the-edge` (from `main`).*
+
+- **What and why.** The owner asked for fog at the end of the render distance, the end set by Scoria or, without it, by the game, looking as
+  it does with Complementary; and, on seeing a first try, for thicker fog on rainy nights. Before, only the last fifth of the way faded, in a colour paler
+  than the sky behind it, so a rim was seen; at night fog was black. With Scoria, Pumice knew only how far terrain goes in the farthest
+  direction, and the nearer sides ended in a hard edge. Now haze gathers with the third power of the way, is full at the end, and
+  takes the colour of the sky right behind. `ScoriaCompat.reachAround` asks Scoria for the end in 64 directions and hands them to packs as
+  `reshaderTerrainEnd0..3`. In rain there is fog for every block of the way (0.06 at night, 0.008 by day), the sky is veiled, and a faint glow is
+  left at the horizon at night. Complementary was only looked at, as a picture; none of its code was read.
+- **Found on the way.** The game's clouds never go through `gbuffers_clouds`. They are put into the fog of rain in `tonemap.glsl`.
+- **Checked.** Software drivers, Complementary Reimagined r5.10.1 beside it. Vulkan: noon, night and rain without Scoria; noon, night and rain with
+  Scoria 0.1.9; the End and the Nether draw. OpenGL with Scoria: the same looks as on Vulkan. Scoria 0.1.7: runs, the hard edge stays. Rainy night, sky at the horizon
+  (red, green, blue of 255): 1 1 4 before, 28 34 45 now, 33 40 51 in Complementary. Noon near the player: the same to within 1.
+  `./gradlew build`: 78 tests, 1 skipped, 0 failed. Version `0.1.7`, for test builds.
+- **Not checked.** A real card, frame rate, Sodium, Scoria switched off in its settings, snow, thunder.
+- **Left open.** By day in rain Complementary's fog is thicker; the owner chose to leave it.
+
 ## 2026-12-28: Release 0.1.5
 *Where: cloud session, published from the owner's computer. Commit: this one, on `main`.*
 

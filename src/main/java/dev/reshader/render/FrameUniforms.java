@@ -58,6 +58,8 @@ public final class FrameUniforms implements AutoCloseable {
 	public final Matrix4f viewRotation = new Matrix4f();
 	/** View bobbing, hurt tilt and nausea: what the game adds to its projection, see {@link #update}. */
 	private final Matrix4f bob = new Matrix4f();
+	/** Where the terrain drawn ends in 64 directions, see {@link ScoriaCompat#reachAround}. */
+	private final float[] terrainEnds = new float[64];
 	private final Matrix4f previousModelView = new Matrix4f();
 	private final Matrix4f previousProjection = new Matrix4f();
 	private Vec3 previousCamera;
@@ -245,6 +247,8 @@ public final class FrameUniforms implements AutoCloseable {
 		this.put("pixelSizeY", 1.0f / height);
 		this.put("near", 0.05f);
 		this.put("far", Math.max(mc.options.getEffectiveRenderDistance() * 16.0f, ScoriaCompat.reach()));
+		ScoriaCompat.reachAround(this.terrainEnds, mc.options.getEffectiveRenderDistance() * 16.0f);
+		for (int i = 0; i < 4; i++) this.put("reshaderTerrainEnd" + i, tmp.set(this.terrainEnds, i * 16));
 		this.put("screenBrightness", mc.options.gamma().get().floatValue());
 		this.put("hideGUI", gameRenderer.gameRenderState().guiRenderState.isHudHidden);
 

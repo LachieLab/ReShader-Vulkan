@@ -79,6 +79,16 @@ leaves the player there; the scenes above start by going back to the overworld f
 `time set 12500` in clear weather, from a high place, looking away from the sun and across it: yaw 180 and -60, pitch 5 and 20. Between
 the pack's sky and the land there must be no strip or slanted edge of another colour.
 
+## Fog at the end of the terrain, and in rain
+
+In clear weather at noon, from 30 blocks above the land, pitch 8, several directions: the land must melt into the sky, with no pale rim, no hard
+edge and no outline of another colour. Once without Scoria, once with it at a render distance of 6 in a world that is made farther out on one side
+than on another. Then `time set 18000` with `/weather rain`, on the ground by a tree: sky, clouds and hills are lost in dark grey fog, what is
+within ten blocks is not. Wait for the weather: rain comes and goes over several seconds.
+
+Below about four frames a second the game's own rain fog overshoots after entering a biome where it rains (`fogStart` was seen at -1600), and
+everything stands in fog by day. That is the slow machine, not the pack.
+
 ## Switching and close-ups
 
 Any change to how terrain is built or drawn: views `final;off;final;on;final` (the `off` and `on`
@@ -111,5 +121,5 @@ differ by a tenth from run to run, so do each side at least twice and compare th
 
 ## Not covered yet
 
-Water and reflections, under water, a natural cave with ores and lava, large distances and fog,
+Water and reflections, under water, a natural cave with ores and lava,
 entities, held lights, and coloured light while the player walks, or places and breaks lights.

@@ -33,7 +33,13 @@ working first, then fast.
 
 ## State
 
-- Version in `gradle.properties`: `0.1.5`. That is also the last release (2026-12-28).
+- Version in `gradle.properties`: `0.1.7`, a test build. The last release is 0.1.5 (2026-12-28). 0.1.6 is kept for darker caves in Pumice,
+  which this build does not have.
+- New since 0.1.5, on `feat/pumice-fog-at-the-edge`: Pumice's haze ends where the terrain drawn ends, by direction, and is thick in rain.
+  Packs can read where that is: `reshaderTerrainEnd0` to `3`, four `mat4` with 64 directions (`lib/fog.glsl` says how they are counted).
+  Scoria tells it from 0.1.9 on (`DistantTerrain.reach(float[])`); with an older one the farthest direction stands for all.
+- The game's clouds are drawn with the game's own shader; `gbuffers_clouds` of a pack is not used. Pumice puts them into the fog of rain in
+  `program/tonemap.glsl`, its last composite program and the one that always runs.
 - New in 0.1.5 since alpha.7, the release before it:
   - Pumice has the mod's version: `Pumice-<version>.zip`, in the jar and in the shaderpacks folder.
     The mod removes the copy an earlier version installed and hands its settings and selection on.
