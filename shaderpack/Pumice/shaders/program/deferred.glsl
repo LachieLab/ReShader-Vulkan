@@ -69,7 +69,8 @@ void main() {
         #else
             vec3 sky = skyGradient(direction) + color * smoothstep(-0.03, 0.1, direction.y);
         #endif
-        if (isEyeInWater != 0) sky = pumiceFog * (isEyeInWater == 2 ? 2.0 : 1.0);
+        if (isEyeInWater == 1) sky = mix(sky, underwaterColor(direction), 0.55);
+        else if (isEyeInWater != 0) sky = pumiceFog * (isEyeInWater == 2 ? 2.0 : 1.0);
         color = sky * (1.0 - max(blindness, darknessFactor));
     }
 #ifdef SSAO
@@ -86,4 +87,6 @@ void main() {
 #endif
 
     gl_FragData[0] = vec4(color, 1.0);
+    // Water looks up here what lies behind it.
+    gl_FragData[1] = vec4(color, 1.0);
 }

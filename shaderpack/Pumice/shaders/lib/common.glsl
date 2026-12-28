@@ -10,6 +10,17 @@ vec3 toLinear(vec3 c) {
     return pow(max(c, vec3(0.0)), vec3(2.2));
 }
 
+// How much of what comes from a water surface is its mirror image, by how squarely it is looked at.
+float waterFresnel(float facing) {
+    return 0.03 + 0.97 * pow(1.0 - facing, 3.6);
+}
+
+// The game's water colours are a very strong blue. This takes them towards the blue-green of real water;
+// colours that are not mostly blue, such as a swamp's, stay as they are.
+vec3 waterHue(vec3 c) {
+    return max(c, c.b * vec3(0.20, 0.62, 0.0));
+}
+
 float square(float x) {
     return x * x;
 }
@@ -28,6 +39,19 @@ vec3 decodeNormal(vec2 e) {
     n.x += n.x >= 0.0 ? -t : t;
     n.y += n.y >= 0.0 ? -t : t;
     return normalize(n);
+}
+
+// The same for water, in world space. Its surface nearly always looks almost straight up, and there the steps between
+// the values have to be tiny, or the mirror image jumps about: they are finest around that direction, which has one exactly.
+vec2 encodeWaterNormal(vec3 n) {
+    vec2 e = encodeNormal(n.xzy) * 2.0 - 1.0;
+    e = sqrt(abs(e)) * vec2(e.x < 0.0 ? -1.0 : 1.0, e.y < 0.0 ? -1.0 : 1.0);
+    return (e * 127.0 + 128.0) / 255.0;
+}
+
+vec3 decodeWaterNormal(vec2 e) {
+    e = clamp((e * 255.0 - 128.0) / 127.0, -1.0, 1.0);
+    return decodeNormal(e * abs(e) * 0.5 + 0.5).xzy;
 }
 
 // Interleaved gradient noise: a well spread value per pixel.

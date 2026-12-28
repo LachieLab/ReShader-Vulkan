@@ -3,7 +3,7 @@
 profile.LOW=Low
 profile.MEDIUM=Medium
 profile.HIGH=High
-profile.comment=Low keeps to hard shadows and no image effects. Medium is the pack as intended. High adds reflections of the world in water, shafts of light and creases darkened on screen.
+profile.comment=Low keeps to hard shadows and no image effects. Medium is the pack as intended. High adds softer shadows, shafts of light and creases darkened on screen.
 
 screen.SHADOWS=Shadows
 screen.SHADOWS.comment=Shadows cast by the sun and the moon.
@@ -59,7 +59,7 @@ option.SSAO=Screen Space Shading
 option.SSAO.comment=Darkens creases and corners using what is on screen. Costs some performance.
 
 option.FOG=Fog
-option.FOG.comment=Distance fog that follows the weather and the biome. The edge of the world fades out either way.
+option.FOG.comment=Haze towards the end of the terrain drawn, and thick fog in rain, most of all at night. The very edge fades out either way.
 option.FOG_DENSITY=Fog Density
 option.CHUNK_FADE=New Chunks Fade In
 option.CHUNK_FADE.comment=Chunks that have just been built come out of the fog instead of appearing at once. Needs a loader that says how far each chunk has come.
@@ -71,7 +71,9 @@ option.WATER_WAVES=Waves
 option.WATER_REFLECTIONS=Sky Reflection
 option.WATER_REFLECTIONS.comment=Water mirrors the sky and glitters in the sun.
 option.WATER_SSR=World Reflection
-option.WATER_SSR.comment=Water also mirrors the world that is on screen. Costs performance.
+option.WATER_SSR.comment=Water also mirrors the world that is on screen. Costs some performance.
+option.WATER_FOAM=Foam Line
+option.WATER_FOAM.comment=A thin pale line where the shore or a block stands in the water.
 option.WATER_OPACITY=Water Murkiness
 option.WATER_OPACITY.comment=How quickly water hides what is below.
 

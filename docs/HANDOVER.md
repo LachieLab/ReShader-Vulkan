@@ -33,13 +33,30 @@ working first, then fast.
 
 ## State
 
-- Version in `gradle.properties`: `0.1.8`, a test build. The last release is `0.1.5` (2026-12-28).
-- New since alpha.7, the release before it; what says 0.1.8 is not in a release yet:
+- Version in `gradle.properties`: `0.1.14`, a test build: 0.1.11 (fog, water of other mods, Pumice's new water), the four fixes below (0.1.12), steadier water reflections (0.1.13) and darker caves, nights and hands in Pumice. The last release is 0.1.5
+  (2026-12-28). 0.1.6 and 0.1.9 were never built. All branches named below are in `main`.
+- New since 0.1.5, on `fix/end-flash-darkens-bsl`, `fix/depth-of-field-blurs-everything`, `fix/dull-copper-bulbs-and-jigsaws` and
+  `fix/pumice-missing-light-blocks`, one on top of the other: packs get `endFlashPosition`, `centerDepthSmooth` and `atlasSize`, which were always zero.
+  Pumice knows all copper lanterns, lit candles (10018), the Nether portal and the lava cauldron as lights.
+- New since 0.1.5, on `feat/pumice-clear-water`: Pumice's water resembles Complementary's: it mirrors the world by default (`WATER_SSR`, off in
+  Low), is nearly calm, tints what is below by depth, has a foam line (`WATER_FOAM`) and is clear from inside. For the tint the deferred
+  program leaves a copy of the solid scene in `colortex6`, which `gbuffers_water` reads.
+- In Pumice's `colortex1` the normal of water is in world space (`encodeWaterNormal`), that of everything else in view space (`encodeNormal`).
+- Geometry programs cannot read `colortex0` to `3`: `ShaderTranslator` (`NOT_READ_BY_GEOMETRY`) takes those names for something else there, without
+  a warning. A pack has to use `colortex4` and up.
+- New since 0.1.5, on `feat/pumice-fog-at-the-edge`: Pumice's haze ends where the terrain drawn ends, by direction, and is thick in rain.
+  Packs can read where that is: `reshaderTerrainEnd0` to `3`, four `mat4` with 64 directions (`lib/fog.glsl` says how they are counted).
+  Scoria tells it from 0.1.9 on (`DistantTerrain.reach(float[])`); with an older one the farthest direction stands for all.
+- The game's clouds are drawn with the game's own shader; `gbuffers_clouds` of a pack is not used. Pumice puts them into the fog of rain in
+  `program/tonemap.glsl`, its last composite program and the one that always runs.
+- New in 0.1.5 since alpha.7, the release before it:
   - Pumice has the mod's version: `Pumice-<version>.zip`, in the jar and in the shaderpacks folder.
     The mod removes the copy an earlier version installed and hands its settings and selection on.
   - Pumice's tone curve is gentler: softer texture contrast, lighter shadows (2026-12-15).
   - Pumice's block light falls off somewhat faster, towards a pool of light around a torch; the
     owner set the amount (torch room of the cave scene at a middle brightness of 64) (2026-12-15).
+  - Pumice's caves, unlit places, nights and lit hands are darker, close to Complementary's; noon is as it was, and is to stay so, at the
+    owner's word (2026-12-28).
   - Issue 1 write-up: the problem came with Vulkan, with or without ReShader.
   - Pumice has coloured block light: lights once seen are remembered in a grid around the player
     and colour their surroundings from out of view too (2026-12-16). On lavapipe it costs about a
@@ -59,8 +76,8 @@ working first, then fast.
     `-Dreshader.scoria.off=true` (`-Prs.scoria.off=true`) switches it off.
   - Switching shaders on or off in a world (`K`, the pack screen) keeps the terrain. Before, the
     world lost all its terrain until it was reloaded (2026-12-16).
-    Switching from one pack to another builds the chunk meshes again if the packs' block ids differ, since the ids are in them (0.1.8, 2026-12-28).
-  - Water and lava of other mods get the pack's id for the game's own, unless the pack names them (`BlockIds.fluid`, 0.1.8, 2026-12-28).
+    Switching from one pack to another builds the chunk meshes again if the packs' block ids differ, since the ids are in them (2026-12-28).
+  - Water and lava of other mods get the pack's id for the game's own, unless the pack names them (`BlockIds.fluid`, 2026-12-28).
   - Pack programs read block and entity textures nearest-filtered, so close-up textures stay
     pixelated, as on OpenGL. The game's Vulkan renderer binds them linear and picks the texel in
     its own shaders (2026-12-16).
@@ -78,7 +95,7 @@ working first, then fast.
 - Published releases, all pre-releases: alpha.1, alpha.3, alpha.4, alpha.5, alpha.7, 0.1.5. alpha.2 and
   alpha.6 were never published; alpha.7 contains all of alpha.6.
 - Branches: `main`, and since 2026-12-23 one named branch per feature or fix, at the owner's ask. Those of
-  2026-12-23 (`feat/opengl-support`, `feat/scoria-terrain`, `perf/pumice`, `perf/shadow-map`) and of 2026-12-28 (`fix/...`) are all in `main`. A `<alpha.N>-release-files` branch exists only between steps 6 and 8 of a
+  2026-12-23 (`feat/opengl-support`, `feat/scoria-terrain`, `perf/pumice`, `perf/shadow-map`) and of 2026-12-28 (`fix/...`, `feat/...`) are all in `main`. A `<alpha.N>-release-files` branch exists only between steps 6 and 8 of a
   release.
 - Issues: none open. Issue 1 is closed; its record is `docs/issues/0001-startup-freeze-amd-vulkan.md`.
 - No GitHub Actions workflow.
@@ -181,7 +198,8 @@ speed runs of Pumice on it, on Vulkan and OpenGL, with and without Scoria (2026-
 - Pumice's coloured light anywhere but on lavapipe, in still shots and with the camera moved from place to place: its cost on a graphics card,
   walking and turning, placing and breaking lights, the option off, the Nether and the End.
 - Pumice's gentler tone curve and faster block-light falloff on a real display, in a natural cave,
-  in the Nether after the falloff change, and under water.
+  in the Nether after the falloff change, and under water; the darker light of 0.1.14 on a real display.
+- Pumice's water reflections since 0.1.13 on a graphics card, above all while the camera turns, and what they cost there.
 - The speed of Pumice on a real graphics card with Sodium, on AMD or Intel, or while moving.
 - OpenGL on a real card other than that RTX 5090, on a real old driver, with any pack but Pumice, in the Nether and
   the End.

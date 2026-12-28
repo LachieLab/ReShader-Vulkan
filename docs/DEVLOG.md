@@ -5,12 +5,158 @@ rule are in [`CLAUDE.md`](../CLAUDE.md). Releases have their own notes in `docs/
 state of things now is in [`HANDOVER.md`](HANDOVER.md). Entries before 2026-12-10 were not kept; for
 those, read `git log` and the release notes.
 
+## 2026-12-28: 0.1.14 is on `main`
+*Where: cloud session. Commit: this one, the merge of `fix/pumice-darker-caves`.*
+
+- **What and why.** The owner asked for the merge. It brings versions 0.1.10 to 0.1.14, eight branches, each on top of the one before. Only
+  this file and `HANDOVER.md` were in conflict. No release was made; the last one is 0.1.5.
+- **Checked.** Apart from these two documents, the merge is the same as `f6ec661`, on which `./gradlew build` had passed (81 tests, 1 skipped,
+  0 failed), so it was not run again.
+- **Not checked.** 0.1.14 on a real card.
+
+## 2026-12-28: Pumice's caves, dark spots, nights and lit hands are darker
+*Where: cloud session. Commit: this one, on `fix/pumice-darker-caves` (on `fix/pumice-steady-reflections` fccb9b3).*
+
+- **What and why.** The owner and a friend found Pumice too bright next to Complementary: "daytime brightness is fine as is - it's just dark spots and
+  torch-lit caves aren't dark enough". Block light carried too far, so its curve falls off faster (`blockLightColor`); the light left where none reaches
+  is half of what it was (`minimumLight`); the night sky gives three quarters of its light (`shaders.properties`); hands take 0.4 of
+  the light of blocks and of the night sky (`HAND_LIGHT`), but all of it by day under the open sky. Version `0.1.14`.
+- **Checked.** Software drivers, 1280 by 720, with the Punchy mod's arms, Complementary Reimagined r5.10.1 for reference, all in ReShader. Vulkan, brightness of
+  the picture left of the hand, 5th / 50th / 95th percentile of 255, and the red of the arm:
+
+  | | 0.1.13 | 0.1.14 | Complementary |
+  |---|---|---|---|
+  | Noon | 40 / 128 / 189, arm 139 | 39 / 128 / 189, arm 140 | 38 / 141 / 209, arm 115 |
+  | Stone room, no light | 4 / 8 / 13, arm 11 | 2 / 5 / 7, arm 7 | 4 / 8 / 12, arm 8 |
+  | Stone room, five torches | 15 / 46 / 102, arm 24 | 9 / 31 / 90, arm 10 | 8 / 32 / 90, arm 11 |
+  | Rainy night, by a torch | 28 / 38 / 61, arm 119 | 26 / 36 / 51, arm 74 | 16 / 35 / 48, arm 67 |
+
+  OpenGL, before and after: torch room middle 61 to 45, arm by a torch 122 to 74; clear night middle 36 to 32; Nether middle 13 to 12.
+  `./gradlew build`: 81 tests, 1 skipped, 0 failed.
+- **Not checked.** A real card; Sodium; Scoria's distant terrain at night; the End; dusk and dawn; the scenes 1 and 2 of `VISUAL-TESTS.md` (the new scene there was
+  used instead). `MIN_LIGHT` and `EXPOSURE` other than the default.
+- **Left open.** Unlit stone is now a little darker than in Complementary; Cave Brightness 2.0 gives the old level.
+
+## 2026-12-28: Pumice's water reflections hold still while the camera turns
+*Where: cloud session. Commit: this one, on `fix/pumice-steady-reflections` (on `fix/pumice-missing-light-blocks` 2198c06).*
+
+- **What and why.** The owner, with 0.1.11: reflections "wobble" or "wig out" a little depending on where the camera points. His screenshots show
+  ringed blobs and patches cut off along straight lines in the mirror image. Two causes, both in the water of 0.1.11:
+  - The water's normal was stored in view space in two 8-bit values. Their rounding was of the size of the ripples and changed with every
+    turn of the camera. Water now stores it in world space, with the finest steps around straight up (`encodeWaterNormal` in `lib/common.glsl`).
+  - The search for what is mirrored took long, randomly shifted steps and accepted things the ray had only passed behind. Now: 32 shorter steps, no
+    random shift, and a hit counts only if the ray ends close to the surface found; otherwise it goes on.
+  Version `0.1.13` (0.1.12 is the branch below).
+- **Checked.** The storage, calculated with ripples of the usual size, camera turned by 40 degrees in half degrees: the old way was off by 0.25 degrees on
+  average, 0.66 at most, and a normal jumped by up to 1.3 degrees from one half degree to the next; the new one is off by 0.04 on average, 0.14 at most,
+  and does not depend on the camera. Software drivers, 1280 by 720, lake and swamp from low over the water at three directions each, before and after on
+  Vulkan: speckle, torn-off patches and the doubled edge above mirrored leaves are gone, edges are smooth. Lake on OpenGL, lake at night and
+  a sea with Scoria 0.1.10. Speed at the lake, one run each: 2.0 to 2.4 frames a second before, 2.4 to 3.5 after; too noisy to say more than
+  that it is not clearly slower. `./gradlew build`: 81 tests, 1 skipped, 0 failed.
+- **Not checked.** A real card; a camera in motion (all were stills at different directions); Sodium; rain and under water with this change.
+- **Left open.** What is off screen still cannot be mirrored: mirror images fade out towards the screen's edges as the camera turns.
+
+## 2026-12-28: Pumice knows more blocks as lights
+*Where: cloud session. Commit: this one, on `fix/pumice-missing-light-blocks` (on `fix/dull-copper-bulbs-and-jigsaws`).*
+
+- **What and why.** Found by reading `block.properties`: only the plain copper lantern was in it, and candles, candle cakes, the Nether portal and the lava
+  cauldron were missing. They were dull, and with a coloured light near by the room around them took its colour. Candles have an id of their own (10018):
+  only the flame glows. Version `0.1.12`, with the three fixes below.
+- **Checked.** Vulkan, software drivers, the new scene of `VISUAL-TESTS.md`, before and after. `./gradlew build`: 81 tests, 1 skipped, 0 failed.
+- **Not checked.** OpenGL, a real card, `EMISSIVE_STRENGTH` other than the default. Of the wax colours only white, yellow and red were looked at.
+- **Left open.** The wax of a yellow candle glows with its flame, being yellow too. The green light of copper lanterns lies in patches with an edge, as it did before: the grid takes the colour from what is seen of the lantern, and
+  its frame is orange.
+
+## 2026-12-28: Lit copper bulbs and jigsaws glow in Complementary
+*Where: cloud session. Commit: this one, on `fix/dull-copper-bulbs-and-jigsaws` (on `fix/depth-of-field-blurs-everything`).*
+
+- **What and why.** Found by reading the code: `atlasSize` was never filled, and packs that find a texel's place in its block by it got nothing. It is the
+  size of the atlas of blocks now, for every program.
+- **Checked.** Vulkan, software drivers, Complementary Reimagined r5.10.1 at noon: jigsaws and copper bulbs, dull before, glow.
+- **Not checked.** Entities, whose textures are of another size, for which the pack format gives that size; OpenGL; a real card; other packs.
+
+## 2026-12-28: Depth of field focuses on what is looked at
+*Where: cloud session. Commit: this one, on `fix/depth-of-field-blurs-everything` (on `fix/end-flash-darkens-bsl`).*
+
+- **What and why.** Found by reading the code: `centerDepthSmooth` was never filled, so packs focused on the camera itself and blurred all. One pixel
+  of depthtex1 is now read back without waiting (`CenterDepth`), a frame or a few late, and smoothed by the pack's `centerDepthHalflife` (1 tick where it has
+  none). Only for packs that use it.
+- **Checked.** Software drivers: BSL on Vulkan and OpenGL, MakeUp on Vulkan, the new scene of `VISUAL-TESTS.md`. Before, all was blurred; now what is in
+  the middle is sharp and the rest is not.
+- **Not checked.** A real card, frame rate, water or glass in the middle (what is behind it is focused on).
+
+## 2026-12-28: BSL no longer goes dark during a flash in the End
+*Where: cloud session. Commit: this one, on `fix/end-flash-darkens-bsl` (on `feat/pumice-clear-water` c6ed479).*
+
+- **What and why.** Found by reading the code: `endFlashPosition` was offered to packs and never filled. BSL normalizes it, and a direction of no
+  length made its light shafts not a number. It is now where the game draws the flash, in view space like the sun (`FrameUniforms.endFlashPosition`).
+- **Checked.** Vulkan, software drivers, BSL, the End, 14 shots over one flash. Mean brightness of 255: from 37 down to 19 during the flash before, 35.6 to 36.9 now.
+  Two new unit tests for the direction.
+- **Not checked.** Whether light of a pack's own falls from the right side during a flash; other packs in the End; OpenGL; a real card.
+
+## 2026-12-28: Pumice's water looks much more like Complementary's
+*Where: cloud session. Commit: this one, on `feat/pumice-clear-water` (on `feat/pumice-fog-at-the-edge` 5dca1f9).*
+
+- **What and why.** The owner: "the water in pumice is awful", make it much closer to Complementary's. Side by side, Pumice's was a flat strong blue with
+  big swells, mirrored only the sky, and was solid blue from inside. Complementary was only looked at, as a picture; none of its code was read.
+  - The world is mirrored by default (`WATER_SSR`, also in the Medium profile), with the hit narrowed down, and more strongly at middling angles.
+  - Ripples are nearly flat and made of noise. The light streaks of the water texture show on the surface and catch the sun.
+  - What lies below loses its red first, by the depth and the biome's water colour. Blending cannot do that by itself, so the deferred
+    program leaves a copy of the solid scene in `colortex6`. (`colortex2` was tried first: geometry programs cannot read 0 to 3, and got the block atlas.)
+  - A thin pale line where something stands in the water: new option `WATER_FOAM`.
+  - Under water the fog is thinner, grey-blue, darker towards the bottom, and the shore is seen through the surface.
+- **Checked.** Software drivers, 1280 by 720, the new lake scene of `VISUAL-TESTS.md`, before, after and Complementary r5.10.1: noon, from above, low sun,
+  night, rain, under water. The same lake on OpenGL. A sea with Scoria 0.1.9 (no line between near and distant water) and a swamp, without Sodium and with
+  0.9.4. Water in the End, the Nether opens. Without `WATER_SSR`, `BLOOM` and `COLORED_LIGHT`. `./gradlew build`: 79 tests, 1 skipped, 0 failed. The built version ran once with
+  Scoria 0.1.10. Speed on Vulkan, one run each: 4.9 and 4.6 frames a second before and after at the lake, 4.1 and 3.9 looking away from it; within the noise.
+- **Not checked.** A real card, look and speed; the water of Streams Reflowing with this Pumice; brightness percentiles; other loaders.
+- **Left open.** Complementary's orange light at a low sun, its rain sky and its shafts of light under water: those are Pumice's sky and light, not its water.
+  Mirror images have slightly ragged edges, and what is off screen is not mirrored. Shallow water at night is brighter than Complementary's, as is the land.
+
+## 2026-12-28: The fog and the water of today in one build
+*Where: cloud session. Commit: this one, on `feat/pumice-fog-at-the-edge`: merge of `fix/modded-water-under-packs`.*
+
+- **What and why.** 0.1.7 (fog) and 0.1.8 (water) were made side by side from `main`; the owner's test instances take one jar, which must not lose
+  either. Only documents and the version number were in conflict. Version `0.1.10`.
+- **Checked.** `./gradlew build`, and one run on software drivers, Vulkan, with Scoria 0.1.10: noon and night rain look as with 0.1.7.
+- **Not checked.** Streams Reflowing and the change of packs were not run again with the two together. A real card.
+
+## 2026-12-28: Pumice's fog hides where the terrain ends, and is thick in rain
+*Where: cloud session. Commit: this one, on `feat/pumice-fog-at-the-edge` (from `main`).*
+
+- **What and why.** The owner asked for fog at the end of the render distance, the end set by Scoria or, without it, by the game, looking as
+  it does with Complementary; and, on seeing a first try, for thicker fog on rainy nights. Before, only the last fifth of the way faded, in a colour paler
+  than the sky behind it, so a rim was seen; at night fog was black. With Scoria, Pumice knew only how far terrain goes in the farthest
+  direction, and the nearer sides ended in a hard edge. Now haze gathers with the third power of the way, is full at the end, and
+  takes the colour of the sky right behind. `ScoriaCompat.reachAround` asks Scoria for the end in 64 directions and hands them to packs as
+  `reshaderTerrainEnd0..3`. In rain there is fog for every block of the way (0.06 at night, 0.008 by day), the sky is veiled, and a faint glow is
+  left at the horizon at night. Complementary was only looked at, as a picture; none of its code was read.
+- **Found on the way.** The game's clouds never go through `gbuffers_clouds`. They are put into the fog of rain in `tonemap.glsl`.
+- **Checked.** Software drivers, Complementary Reimagined r5.10.1 beside it. Vulkan: noon, night and rain without Scoria; noon, night and rain with
+  Scoria 0.1.9; the End and the Nether draw. OpenGL with Scoria: the same looks as on Vulkan. Scoria 0.1.7: runs, the hard edge stays. Rainy night, sky at the horizon
+  (red, green, blue of 255): 1 1 4 before, 28 34 45 now, 33 40 51 in Complementary. Noon near the player: the same to within 1.
+  `./gradlew build`: 78 tests, 1 skipped, 0 failed. Version `0.1.7`, for test builds.
+- **Not checked.** A real card, frame rate, Sodium, Scoria switched off in its settings, snow, thunder.
+- **Left open.** By day in rain Complementary's fog is thicker; the owner chose to leave it.
+
 ## 2026-12-28: 0.1.8 is on `main`
 *Where: cloud session. Commit: this one, the merge of `fix/modded-water-under-packs`.*
 
 - **What and why.** The owner asked for the merge. No release was made; the last one is 0.1.5.
 - **Checked.** `./gradlew build` on the merge passes, and the jar is the same as the test build 0.1.8.
 - **Not checked.** 0.1.8 on a real card.
+
+## 2026-12-28: Release 0.1.5
+*Where: cloud session, published from the owner's computer. Commit: this one, on `main`.*
+
+- **What and why.** The owner asked for a pre-release of the newest build. It is the test build 0.1.5 as it was handed out, under the
+  same number; only documents changed since. Notes: `docs/releases/v0.1.5.md`. `README.md` and `docs/INSTALL.md` say beta in place of alpha.
+- **Checked.** `./gradlew build` on this commit: 78 tests, 1 skipped, 0 failed; the jar is the same, byte for byte, as the test build
+  (sha256 `425d073f…`). In each instance pack only the ReShader jar and the version strings differ from alpha.7's.
+- **Not checked.** The two instance packs were made from those of alpha.7 and not imported into a launcher. The Visually Cinematic one has
+  not been started with this version.
+- **Left open.** Steps 6 and 7 of `RELEASING.md` were skipped: the branch only carries files to whoever publishes, and they went to
+  the owner's computer directly.
 
 ## 2026-12-28: Water in the distance and of other mods looks like the pack's water
 *Where: cloud session. Commit: this one, on `fix/modded-water-under-packs` (on `main` 96e1175).*
@@ -32,18 +178,6 @@ those, read `git log` and the release notes.
 - **Not checked.** A real card; MakeUp's water; the time a pack switch takes with a large render distance.
 - **Left open.** Distant terrain casts no shadows, so with shadows on the sea bed is brighter beyond the render distance; with Pumice at render distance 4
   it shows as a paler area up to the end of the shadow map. The darkness under an island has a soft edge near the player and a hard one in the distance.
-
-## 2026-12-28: Release 0.1.5
-*Where: cloud session, published from the owner's computer. Commit: this one, on `main`.*
-
-- **What and why.** The owner asked for a pre-release of the newest build. It is the test build 0.1.5 as it was handed out, under the
-  same number; only documents changed since. Notes: `docs/releases/v0.1.5.md`. `README.md` and `docs/INSTALL.md` say beta in place of alpha.
-- **Checked.** `./gradlew build` on this commit: 78 tests, 1 skipped, 0 failed; the jar is the same, byte for byte, as the test build
-  (sha256 `425d073f…`). In each instance pack only the ReShader jar and the version strings differ from alpha.7's.
-- **Not checked.** The two instance packs were made from those of alpha.7 and not imported into a launcher. The Visually Cinematic one has
-  not been started with this version.
-- **Left open.** Steps 6 and 7 of `RELEASING.md` were skipped: the branch only carries files to whoever publishes, and they went to
-  the owner's computer directly.
 
 ## 2026-12-28: The fixes of today are on `main`
 *Where: cloud session. Commit: this one, on `main`. Documents only.*

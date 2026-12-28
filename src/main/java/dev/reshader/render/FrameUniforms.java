@@ -2,6 +2,7 @@ package dev.reshader.render;
 
 import com.mojang.blaze3d.systems.RenderSystem;
 import com.mojang.renderpearl.api.buffers.GpuBuffer;
+import com.mojang.renderpearl.api.textures.GpuTexture;
 import dev.reshader.compat.ScoriaCompat;
 import dev.reshader.terrain.BlockIds;
 import dev.reshader.glsl.ClipSpace;
@@ -15,6 +16,7 @@ import net.minecraft.client.renderer.GameRenderer;
 import net.minecraft.client.renderer.state.level.CameraRenderState;
 import net.minecraft.client.renderer.state.level.LevelRenderState;
 import net.minecraft.client.renderer.state.level.SkyRenderState;
+import net.minecraft.client.renderer.texture.TextureAtlas;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Holder;
 import net.minecraft.world.effect.MobEffectInstance;
@@ -58,6 +60,8 @@ public final class FrameUniforms implements AutoCloseable {
 	public final Matrix4f viewRotation = new Matrix4f();
 	/** View bobbing, hurt tilt and nausea: what the game adds to its projection, see {@link #update}. */
 	private final Matrix4f bob = new Matrix4f();
+	/** Where the terrain drawn ends in 64 directions, see {@link ScoriaCompat#reachAround}. */
+	private final float[] terrainEnds = new float[64];
 	private final Matrix4f previousModelView = new Matrix4f();
 	private final Matrix4f previousProjection = new Matrix4f();
 	private Vec3 previousCamera;
@@ -81,6 +85,10 @@ public final class FrameUniforms implements AutoCloseable {
 	public float wetnessHalflife = 600.0f;
 	public float drynessHalflife = 200.0f;
 	public float eyeBrightnessHalflife = 10.0f;
+	public float centerDepthHalflife = 1.0f;
+	/** The depth in the middle of the screen as last read; not a number while none was. */
+	public float centerDepth = Float.NaN;
+	private float centerDepthSmooth = Float.NaN;
 
 	/** Values other parts of the renderer need after an update. */
 	public final Vector4f fogColor = new Vector4f(0.0f, 0.0f, 0.0f, 1.0f);
@@ -169,6 +177,14 @@ public final class FrameUniforms implements AutoCloseable {
 		return true;
 	}
 
+	/** The place of the End's flash in view space, 100 away like the sun's; the angles in degrees, turned as the game's sky does. */
+	static Vector3f endFlashPosition(Matrix4fc modelView, float xAngle, float yAngle) {
+		return new Matrix4f(modelView)
+			.rotateY((float) Math.toRadians(180.0 - yAngle))
+			.rotateX((float) Math.toRadians(-90.0 - xAngle))
+			.transformDirection(new Vector3f(0.0f, 100.0f, 0.0f));
+	}
+
 	public void update(GameRenderer gameRenderer, Matrix4f gameProjection, int width, int height) {
 		Minecraft mc = Minecraft.getInstance();
 		LevelRenderState levelState = gameRenderer.gameRenderState().levelRenderState;
@@ -241,10 +257,15 @@ public final class FrameUniforms implements AutoCloseable {
 		this.put("viewWidth", (float) width);
 		this.put("viewHeight", (float) height);
 		this.put("aspectRatio", (float) width / (float) height);
+		// Of the atlas of blocks, for every program: a texture of an entity's own is not told apart.
+		GpuTexture atlas = mc.getTextureManager().getTexture(TextureAtlas.LOCATION_BLOCKS).getTexture();
+		this.put("atlasSize", atlas.getWidth(0), atlas.getHeight(0));
 		this.put("pixelSizeX", 1.0f / width);
 		this.put("pixelSizeY", 1.0f / height);
 		this.put("near", 0.05f);
 		this.put("far", Math.max(mc.options.getEffectiveRenderDistance() * 16.0f, ScoriaCompat.reach()));
+		ScoriaCompat.reachAround(this.terrainEnds, mc.options.getEffectiveRenderDistance() * 16.0f);
+		for (int i = 0; i < 4; i++) this.put("reshaderTerrainEnd" + i, tmp.set(this.terrainEnds, i * 16));
 		this.put("screenBrightness", mc.options.gamma().get().floatValue());
 		this.put("hideGUI", gameRenderer.gameRenderState().guiRenderState.isHudHidden);
 
@@ -296,6 +317,9 @@ public final class FrameUniforms implements AutoCloseable {
 		this.put("fogShape", 0);
 		this.put("cloudHeight", levelState.cloudHeight);
 		this.put("endFlashIntensity", sky.endFlashIntensity);
+		// Where the game draws the flash in the sky of the End. Without a flash it is a direction all the same: packs normalize it.
+		Vector3f flash = endFlashPosition(this.modelView, sky.endFlashXAngle, sky.endFlashYAngle);
+		this.put("endFlashPosition", flash.x, flash.y, flash.z);
 
 		FogType fogType = camera.fogType;
 		this.put("isEyeInWater", fogType == FogType.WATER ? 1 : fogType == FogType.LAVA ? 2 : fogType == FogType.POWDER_SNOW ? 3 : 0);
@@ -317,6 +341,10 @@ public final class FrameUniforms implements AutoCloseable {
 		}
 		this.put("eyeBrightnessSmooth", Math.round(this.eyeBrightnessSmoothBlock), Math.round(this.eyeBrightnessSmoothSky));
 		this.smoothInitialised = true;
+		if (!Float.isNaN(this.centerDepth)) {
+			this.centerDepthSmooth = Float.isNaN(this.centerDepthSmooth) ? this.centerDepth : smooth(this.centerDepthSmooth, this.centerDepth, this.centerDepthHalflife, this.frameTime);
+		}
+		this.put("centerDepthSmooth", Float.isNaN(this.centerDepthSmooth) ? 1.0f : this.centerDepthSmooth);
 
 		if (level != null) {
 			BlockPos cameraBlock = BlockPos.containing(pos);

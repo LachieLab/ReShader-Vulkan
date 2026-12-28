@@ -1,39 +1,90 @@
 /*
     Pumice - fog
 
-    Needs lib/sky.glsl plus: far, fogStart, fogEnd, isEyeInWater, blindness, darknessFactor.
+    Needs lib/sky.glsl plus: far, fogStart, fogEnd, pumiceRainFog, isEyeInWater, blindness, darknessFactor.
 */
+
+// Where the terrain drawn ends in 64 directions round the player, in blocks: with a mod that draws distant terrain
+// that is where its terrain ends, which is nearer on one side than on another; without one it is the render distance.
+// Only ReShader knows these. Elsewhere they are nought, and `far` stands in.
+uniform mat4 reshaderTerrainEnd0;
+uniform mat4 reshaderTerrainEnd1;
+uniform mat4 reshaderTerrainEnd2;
+uniform mat4 reshaderTerrainEnd3;
+
+// How thick the air is in rain, for every block of the way.
+uniform float pumiceRainFog;
+
+float terrainEndAt(int direction) {
+    direction &= 63;
+    int column = (direction >> 2) & 3, row = direction & 3;
+    if (direction < 16) return reshaderTerrainEnd0[column][row];
+    if (direction < 32) return reshaderTerrainEnd1[column][row];
+    if (direction < 48) return reshaderTerrainEnd2[column][row];
+    return reshaderTerrainEnd3[column][row];
+}
+
+// How far off the terrain ends in the direction of a place, counted from the camera.
+float terrainEnd(vec2 place) {
+#ifdef GB_CLOUDS
+    return far;
+#else
+    float turn = place.y / max(abs(place.x) + abs(place.y), 0.001);
+    float direction = ((place.x >= 0.0 ? turn : 2.0 - turn) + 1.0) * 16.0;
+    float below = floor(direction);
+    float end = mix(terrainEndAt(int(below)), terrainEndAt(int(below) + 1), direction - below);
+    return end > 0.0 ? end : far;
+#endif
+}
 
 // How much of a point at this position (relative to the camera, world axes) is hidden by fog.
 float fogAmount(vec3 playerPos) {
     float dist = length(playerPos);
 
-    if (isEyeInWater == 1) return 1.0 - exp(-dist * 0.045 * FOG_DENSITY);
+    if (isEyeInWater == 1) return 1.0 - exp(-dist * 0.03 * FOG_DENSITY);
     if (isEyeInWater == 2) return 1.0 - exp(-dist * 1.4);
     if (isEyeInWater == 3) return 1.0 - exp(-dist * 0.8);
 
+    // How much of the way to the end of the terrain it is, sideways, however high the camera is.
+    float way = length(playerPos.xz) / terrainEnd(playerPos.xz);
     float amount = 0.0;
 #ifdef FOG
     // The game's own fog range: thick in rain, storms and the Nether, thin on a clear day.
     float range = clamp((dist - fogStart) / max(fogEnd - fogStart, 1.0), 0.0, 1.0);
-    amount = 1.0 - exp(-range * range * 2.2 * FOG_DENSITY);
+    float thickness = range * range * 2.2;
+    #ifndef GB_CLOUDS
+        // Haze that gathers towards the end of the terrain, so that the end is not seen coming.
+        thickness += way * way * way * 1.5;
+        thickness += dist * pumiceRainFog;
+    #endif
+    amount = 1.0 - exp(-thickness * FOG_DENSITY);
 #endif
     // The edge of the loaded world always fades out.
-    float border = smoothstep(far * 0.82, far, length(playerPos.xz));
-    return max(amount, border);
+    return max(amount, smoothstep(0.8, 0.98, way));
+}
+
+// What water looks like from inside: lighter towards the surface, darker towards the bottom.
+vec3 underwaterColor(vec3 dir) {
+    return max(pumiceFog, pumiceFog.b * vec3(0.12, 0.40, 0.0)) * vec3(0.7, 0.8, 1.0) * mix(0.12, 0.5, smoothstep(-0.7, 0.5, dir.y));
 }
 
 vec3 fogColorAt(vec3 playerPos) {
-    if (isEyeInWater != 0) return pumiceFog * (isEyeInWater == 2 ? 2.0 : 1.0);
     vec3 dir = normalize(playerPos);
-    // Distant terrain meets the sky behind it; keep the lookup near the horizon.
-    return skyGradient(normalize(vec3(dir.x, max(dir.y, 0.0) * 0.35, dir.z)));
+    if (isEyeInWater == 1) return underwaterColor(dir);
+    if (isEyeInWater != 0) return pumiceFog * (isEyeInWater == 2 ? 2.0 : 1.0);
+    // Haze in front of a mountain has the colour of the horizon. What is at the very end has the sky right behind it
+    // and has to be lost in it.
+    float atEnd = smoothstep(0.6, 0.95, length(playerPos.xz) / terrainEnd(playerPos.xz));
+    // So has what is lost in the fog of rain long before the end.
+    atEnd = max(atEnd, smoothstep(0.6, 0.95, 1.0 - exp(-length(playerPos) * pumiceRainFog)));
+    dir.y *= dir.y > 0.0 ? mix(0.35, 1.0, atEnd) : atEnd;
+    return skyGradient(normalize(dir));
 }
 
 vec3 applyFog(vec3 color, vec3 playerPos) {
     // On a clear day most of what is in view lies before the fog.
     float amount = fogAmount(playerPos);
-    if (amount > 0.0) color = mix(color, fogColorAt(playerPos), amount);
+    if (amount > 0.002) color = mix(color, fogColorAt(playerPos), amount);
     float dark = max(blindness, darknessFactor);
     if (dark > 0.0) color *= mix(1.0, exp(-length(playerPos) * 0.35), dark);
     return color;

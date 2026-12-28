@@ -3,4 +3,4 @@
 #define END
 #include "/program/deferred.glsl"
 
-/* DRAWBUFFERS:0 */
+/* DRAWBUFFERS:06 */

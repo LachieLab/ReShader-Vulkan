@@ -45,8 +45,12 @@ const float ambientOcclusionLevel = 1.0; // [0.0 0.25 0.5 0.75 1.0]
 
 #define WATER_WAVES
 #define WATER_REFLECTIONS
-//#define WATER_SSR
+#define WATER_SSR
+#define WATER_FOAM
 #define WATER_OPACITY 1.0 // [0.5 0.75 1.0 1.25 1.5]
+
+// How steep the ripples are; not an option.
+#define WAVE_SLOPE 0.018
 
 // ---------------------------------------------------------------- Plants
 
@@ -77,6 +81,7 @@ const float ambientOcclusionLevel = 1.0; // [0.0 0.25 0.5 0.75 1.0]
     colortex3  the image as the display shows it, from the last composite program to the final one
     colortex4  coloured light: the lights in view, in its lower left corner
     colortex5  coloured light: the grid of remembered lights, 512 by 256, kept from frame to frame
+    colortex6  the solid scene, for water to look through
 
 const int colortex0Format = RGBA16F;
 const int colortex1Format = RGBA8;
@@ -84,6 +89,7 @@ const int colortex2Format = R11F_G11F_B10F;
 const int colortex3Format = RGB10_A2;
 const int colortex4Format = RGBA16F;
 const int colortex5Format = RGBA16F;
+const int colortex6Format = R11F_G11F_B10F;
 const int shadowcolor0Format = RGBA8;
 
 const vec4 colortex0ClearColor = vec4(0.0, 0.0, 0.0, 1.0);
@@ -91,6 +97,7 @@ const vec4 colortex1ClearColor = vec4(0.0, 0.0, 0.0, 0.0);
 const bool colortex2Clear = false;
 const bool colortex3Clear = false;
 const bool colortex5Clear = false;
+const bool colortex6Clear = false;
 const bool shadowcolor0Nearest = false;
 const bool shadowtex0Nearest = true;
 const bool shadowtex1Nearest = true;
@@ -113,6 +120,7 @@ const bool shadowtex1Nearest = true;
 #define ID_WATER      10010
 #define ID_LAVA       10011
 #define ID_FIRE       10012
+#define ID_CANDLE     10018
 #define ID_WARM       10019
 #define ID_EMISSIVE   10020
 #define ID_SOUL_FIRE  10021
@@ -127,8 +135,11 @@ const bool shadowtex1Nearest = true;
 #define GRID_SIZE ivec3(64, 32, 64)
 #define GRID_FADE 0.9
 
-// The colour kept in the grid for lights that are warm by their kind (ID_WARM, fire, lava).
+// The colour kept in the grid for lights that are warm by their kind (ID_WARM, candles, fire, lava).
 #define WARM_LIGHT vec3(1.0, 0.6, 0.2)
+
+// How much of the light of blocks and of the night sky reaches the player's hands.
+#define HAND_LIGHT 0.4
 
 // How much of the bloom is added to the image, by level.
 #if BLOOM_LEVEL == 1

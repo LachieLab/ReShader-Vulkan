@@ -54,13 +54,18 @@ under another name first: the bundled file is put back whenever it differs from 
 the mod.
 
 Pumice draws soft, coloured shadows, a sky and fog built from the game's own colours (so
-biomes, weather and other mods' changes carry through), reflective waving water, waving plants,
+biomes, weather and other mods' changes carry through), clear water that mirrors the world, waving plants,
 warm block light with a held-light effect, coloured light around lights that are not warm (soul
 fire, redstone, copper, sea lanterns), glowing light sources, new chunks that come out of
 the fog rather than appear at once, bloom, tone mapping, edge smoothing and sharpening.
-Reflections of the world in water, shafts of light and ambient occlusion are optional. Almost
+Haze gathers towards the end of what is drawn and hides it: that is the render distance, or, with
+Scoria 0.1.9 or newer, where its distant terrain ends in each direction. In rain the fog is thick, most of all at night.
+Water tints what lies below it by the depth and the biome's water colour, has a thin pale line where the shore or a
+block stands in it (*Foam Line*), and mirrors what is on screen (*World Reflection*; off in the Low profile).
+Caves and nights are dark, and a torch lights a pool around it; *Cave Brightness* sets how much is seen where no light reaches.
+Shafts of light and ambient occlusion are optional. Almost
 all of the work is done while the world is drawn; with the default settings only the sky,
-bloom and the final image need passes of their own. The Nether and the End have their own
+the reflections, bloom and the final image need passes of their own. The Nether and the End have their own
 lighting, and the Nether needs no shadow pass at all.
 
 Coloured light: the game tells a pack how much block light reaches a spot, not what colour it has,

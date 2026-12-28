@@ -19,6 +19,8 @@ public final class BuiltinUniforms {
 			"rsShadowFromView",
 			// What the game adds to its projection for view bobbing, moved to the model view for packs.
 			"rsViewBob", "rsViewBobInverse",
+			// Where the terrain drawn ends in 64 directions, sixteen each: see lib/fog.glsl of Pumice.
+			"reshaderTerrainEnd0", "reshaderTerrainEnd1", "reshaderTerrainEnd2", "reshaderTerrainEnd3",
 		}) {
 			add(n, "mat4");
 		}

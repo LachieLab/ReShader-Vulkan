@@ -8,6 +8,7 @@ import net.fabricmc.loader.api.FabricLoader;
 import java.lang.invoke.MethodHandle;
 import java.lang.invoke.MethodHandles;
 import java.lang.invoke.MethodType;
+import java.util.Arrays;
 import java.util.List;
 import java.util.function.BooleanSupplier;
 
@@ -22,7 +23,7 @@ public final class ScoriaCompat {
 
 	private static final ScoriaCompat INSTANCE = find();
 
-	private final MethodHandle drawSeenThrough, reach;
+	private final MethodHandle drawSeenThrough, reach, reachAround;
 	private final List<String> varyings;
 	private final String vertexSource, fragmentSource;
 
@@ -30,6 +31,13 @@ public final class ScoriaCompat {
 		MethodHandles.Lookup lookup = MethodHandles.publicLookup();
 		this.drawSeenThrough = lookup.findStatic(api, "drawSeenThrough", MethodType.methodType(boolean.class, RenderPass.class));
 		this.reach = lookup.findStatic(api, "reach", MethodType.methodType(float.class));
+		MethodHandle around = null;
+		try {
+			around = lookup.findStatic(api, "reach", MethodType.methodType(void.class, float[].class));
+		} catch (NoSuchMethodException e) {
+			ReShader.LOGGER.info("This Scoria only says how far its terrain goes at most: the fog at its end is the same all round");
+		}
+		this.reachAround = around;
 		this.varyings = (List<String>) lookup.findStatic(api, "varyings", MethodType.methodType(List.class)).invokeExact();
 		this.vertexSource = (String) lookup.findStatic(api, "vertexSource", MethodType.methodType(String.class)).invokeExact();
 		this.fragmentSource = (String) lookup.findStatic(api, "fragmentSource", MethodType.methodType(String.class)).invokeExact();
@@ -71,6 +79,22 @@ public final class ScoriaCompat {
 		} catch (Throwable t) {
 			throw new IllegalStateException(t);
 		}
+	}
+
+	/** How far off the terrain drawn ends in every direction, or {@code otherwise} without distant terrain. */
+	public static void reachAround(float[] out, float otherwise) {
+		Arrays.fill(out, 0.0f);
+		if (INSTANCE != null) {
+			if (INSTANCE.reachAround == null) Arrays.fill(out, reach());
+			else {
+				try {
+					INSTANCE.reachAround.invokeExact(out);
+				} catch (Throwable t) {
+					throw new IllegalStateException(t);
+				}
+			}
+		}
+		for (int i = 0; i < out.length; i++) out[i] = Math.max(out[i], otherwise);
 	}
 
 	/** Draws distant water into an open pass; false when there is none. */

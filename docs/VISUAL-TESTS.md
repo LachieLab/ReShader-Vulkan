@@ -79,12 +79,30 @@ leaves the player there; the scenes above start by going back to the overworld f
 `time set 12500` in clear weather, from a high place, looking away from the sun and across it: yaw 180 and -60, pitch 5 and 20. Between
 the pack's sky and the land there must be no strip or slanted edge of another colour.
 
+## Fog at the end of the terrain, and in rain
+
+In clear weather at noon, from 30 blocks above the land, pitch 8, several directions: the land must melt into the sky, with no pale rim, no hard
+edge and no outline of another colour. Once without Scoria, once with it at a render distance of 6 in a world that is made farther out on one side
+than on another. Then `time set 18000` with `/weather rain`, on the ground by a tree: sky, clouds and hills are lost in dark grey fog, what is
+within ten blocks is not. Wait for the weather: rain comes and goes over several seconds.
+
+Below about four frames a second the game's own rain fog overshoots after entering a biome where it rains (`fogStart` was seen at -1600), and
+everything stands in fog by day. That is the slow machine, not the pack.
+
 ## Sea, near and far
 
 With Scoria. A flat world whose water goes from y 31 to 62, a slab of stone above it (`/fill -60 180 60 59 182 179 stone`, in parts), render
 distance 4, `time set 6000`, seen from `0.5 97 -30 0 20`. No line may show in the water's surface at the render distance, 64 blocks ahead, and
 the bed must be there under the island. Compare with the same view at render distance 10. For switching between packs:
 `final;pack:<another>;final`, whose last picture must look as when the game starts with that pack.
+
+## Dark places and lit hands
+
+For how dark the dark is, with an iron pickaxe in hand and `--username Tester`, so that the arm keeps its skin. A closed stone room without a light
+(`/fill 258 118 178 270 126 190 stone;/fill 260 120 180 268 124 188 air`, seen from `264.5 120 181.5 0 5`); a wide one with few torches
+(`/fill 228 118 178 256 126 206 stone;/fill 230 120 180 254 124 204 air`, torches at `242 120 187`, `232 120 194`, `250 120 192`,
+`244 120 200` and `238 120 202`, seen from `252.5 120 202.5 135 5` and `242.5 120 185.2 0 8`); a rainy night on grass, a block from a torch;
+and noon, which must not change. The arm by a torch must not outshine the ground next to it.
 
 ## Switching and close-ups
 
@@ -116,7 +134,38 @@ with the option's `#define` commented out), and read the `Dev harness profile` l
 frames and seconds per view. Leave the first view out, it includes loading. On lavapipe single views
 differ by a tenth from run to run, so do each side at least twice and compare the means.
 
+## Lake: water of every depth
+
+A lake 47 blocks wide with a floor in steps, 1, 2, 5, 9 and 13 blocks deep, sand first and gravel further out, with walls, trees and blocks that
+stand in it or behind it to be mirrored. Go there first (`tp @s 305.5 122 176.5 0 12`), let the chunks load (`gbuffers:0` three times), then
+build it among the views:
+
+```
+/fill 270 104 178 340 119 192 dirt;/fill 270 104 193 340 119 208 dirt;/fill 270 104 209 340 119 224 dirt;/fill 270 104 225 340 119 240 dirt;/fill 270 120 178 340 124 240 air;/fill 270 125 178 340 131 240 air;/fill 270 132 178 340 138 240 air;/fill 270 119 178 340 119 240 grass_block;/fill 282 118 186 328 119 190 sand;/fill 282 117 191 328 119 196 sand;/fill 282 114 197 328 119 203 sand;/fill 282 110 204 328 119 212 gravel;/fill 282 106 213 328 119 226 gravel;/fill 282 119 186 328 119 190 water;/fill 282 118 191 328 119 196 water;/fill 282 115 197 328 119 203 water;/fill 282 111 204 328 119 212 water;/fill 282 107 213 328 119 226 water;/fill 295 120 230 312 127 236 stone;/fill 300 128 232 308 133 236 stone;/fill 288 120 229 288 125 229 oak_log;/fill 286 124 227 290 128 231 oak_leaves;/fill 318 120 229 318 126 229 birch_log;/fill 316 125 227 320 129 231 birch_leaves;/fill 324 120 200 324 124 200 spruce_log;/fill 298 118 199 300 121 201 stone_bricks;/fill 312 120 183 312 121 183 oak_planks;/setblock 309 119 193 oak_log;/setblock 309 118 193 oak_log
+```
+
+Views (from the shore; down into the shallows; from above; towards the low sun; night; from under water; rain):
+
+```
+/tp @s 305.5 120 183.5 0 12;gbuffers:0;gbuffers:0;final;/tp @s 303.5 120 187.5 20 50;gbuffers:0;final;/tp @s 305.5 136 180.5 0 32;gbuffers:0;final;/tp @s 330.5 121 205.5 90 8;/time set 11800;gbuffers:0;gbuffers:0;final;/tp @s 305.5 120 183.5 0 12;/time set 18000;gbuffers:0;gbuffers:0;final;/time set 6000;/tp @s 305.5 113 206.5 0 -10;gbuffers:0;gbuffers:0;final;/weather rain;/tp @s 305.5 120 183.5 0 12;gbuffers:0;gbuffers:0;gbuffers:0;gbuffers:0;final;/weather clear
+```
+
+Look at: whether the water gets darker and bluer step by step and the shallows stay clear; whether walls and trees are mirrored, upright and
+without gaps; whether the surface is calm; whether a pale line runs where a block meets the water; whether the shore can be seen
+from under water. Mirror images must also hold still while the camera turns: take the shore view from low down at a few directions
+(`/tp @s 305.5 120 183.5 0 6`, then `3 6` and `-12 9`) and look for speckle, rings and patches cut off along straight lines. Worth a look besides: a swamp, whose water has another colour, and a sea with Scoria. The reference for water is Complementary.
+
+## Depth of field
+
+With the pack's depth of field on (off by default in BSL and MakeUp). `/fill -2 58 -10 0 62 -10 oak_planks`, something with fine detail 50 blocks behind it, and
+the player at `0.8 60 -11.5 0 0`: the planks are sharp and what is far is blurred. At `1.2 60 -11.5 0 0`, looking past the planks, it is the other way round.
+
+## Lights of every kind
+
+In a closed room of stone at night, `viewTicks=100`: a copper lantern plain, waxed and waxed oxidized, lit candles of two colours, a lit candle cake, a lava cauldron,
+a Nether portal. Of the lanterns the glass glows alike; of the candles and the cake the flame, and not the cake; around the warm ones nothing is green.
+
 ## Not covered yet
 
-Water and reflections, under water, a natural cave with ores and lava, large distances and fog,
+A natural cave with ores and lava,
 entities, held lights, and coloured light while the player walks, or places and breaks lights.

@@ -260,6 +260,11 @@ public final class WorldPipeline implements AutoCloseable {
 	private final boolean depthWithoutHands;
 	/** Whether anything reads the depth of the solid world (depthtex1, and depthtex0 until the level is complete). */
 	private boolean readsSolidDepth;
+	private static final String CENTER_DEPTH = "centerDepthSmooth";
+	/** Whether a fullscreen program or a uniform of the pack's own uses the depth in the middle of the screen. */
+	private boolean readsCenterDepth;
+	/** Reads that depth; null when nothing uses it. */
+	private CenterDepth centerDepth;
 	/** Whether anything reads the depth of the complete level (depthtex0 in the composite and final programs). */
 	private boolean readsFullDepth;
 	/** Whether the shadow map without what is see-through (shadowtex1) is kept apart from the complete one. */
@@ -433,6 +438,10 @@ public final class WorldPipeline implements AutoCloseable {
 		early.addAll(this.deferred);
 		this.readsFullDepth = samples(late, "depthtex0");
 		this.readsSolidDepth = samples(early, "depthtex0", "depthtex1", "depthtex2") || samples(late, "depthtex1", "depthtex2") || this.geometryMentions("depthtex");
+		if (this.readsCenterDepth || this.geometryMentions(CENTER_DEPTH)) {
+			this.centerDepth = new CenterDepth();
+			this.readsSolidDepth = true;
+		}
 		List<FullscreenPass> all = new ArrayList<>(early);
 		all.addAll(late);
 		this.copiesShadowDepth = this.shadowSettings != null && this.directives.flag("shadowTranslucent", true)
@@ -544,6 +553,7 @@ public final class WorldPipeline implements AutoCloseable {
 		this.uniforms.wetnessHalflife = parseFloat(consts.get("wetnessHalflife"), 600.0f);
 		this.uniforms.drynessHalflife = parseFloat(consts.get("drynessHalflife"), 200.0f);
 		this.uniforms.eyeBrightnessHalflife = parseFloat(consts.get("eyeBrightnessHalflife"), 10.0f);
+		this.uniforms.centerDepthHalflife = parseFloat(consts.get("centerDepthHalflife"), 1.0f);
 	}
 
 	private void loadCustomUniforms(PropertiesFile properties) {
@@ -552,6 +562,7 @@ public final class WorldPipeline implements AutoCloseable {
 			if (e.getKey().startsWith("uniform.") || e.getKey().startsWith("variable.")) definitions.put(e.getKey(), e.getValue());
 		}
 		if (definitions.isEmpty()) return;
+		for (String definition : definitions.values()) this.readsCenterDepth |= definition.contains(CENTER_DEPTH);
 
 		Map<String, String> macros = this.pack.propertyMacros();
 		CustomUniforms uniforms = new CustomUniforms(definitions, this.uniforms.data(), name -> {
@@ -783,6 +794,7 @@ public final class WorldPipeline implements AutoCloseable {
 		try {
 			int[] buffers = isFinal ? new int[]{0} : drawBuffers(source);
 			String vertex = source.vertex() != null ? source.vertex() : DEFAULT_FULLSCREEN_VERTEX;
+			this.readsCenterDepth |= vertex.contains(CENTER_DEPTH) || source.fragment().contains(CENTER_DEPTH);
 			// A shadowcomp program draws to the shadow colour targets; its buffers are numbered among those.
 			boolean toShadow = stage == Stage.SHADOWCOMP;
 			int targetCount = toShadow ? ShadowSettings.COLOR_COUNT : TargetSettings.COUNT;
@@ -1803,6 +1815,7 @@ public final class WorldPipeline implements AutoCloseable {
 
 		this.shadowsRendered = false;
 		this.passWritten = 0;
+		if (this.centerDepth != null) this.uniforms.centerDepth = this.centerDepth.depth();
 		this.uniforms.update(gameRenderer, projection, width, height);
 		if (this.custom != null) {
 			this.custom.update(this.uniforms.frameTime, this.customData);
@@ -2152,6 +2165,7 @@ public final class WorldPipeline implements AutoCloseable {
 	void runDeferred(GpuTextureView sceneDepth) {
 		this.debugStopped |= ShaderRenderer.debugStopAfter.equals("gbuffers");
 		if (this.readsSolidDepth) this.convertDepth(sceneDepth, this.targets.depthPre());
+		if (this.centerDepth != null) this.centerDepth.read(this.targets.depthPre().texture());
 		this.run(this.deferred, Stage.DEFERRED);
 	}
 
@@ -2207,6 +2221,7 @@ public final class WorldPipeline implements AutoCloseable {
 		if (this.depthConvert != null) this.depthConvert.close();
 		if (this.blit != null) this.blit.close();
 		if (this.targets != null) this.targets.close();
+		if (this.centerDepth != null) this.centerDepth.close();
 		this.textures.close();
 		this.uniforms.close();
 		if (this.customBuffer != null) this.customBuffer.close();
