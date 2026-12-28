@@ -104,6 +104,18 @@ For how dark the dark is, with an iron pickaxe in hand and `--username Tester`, 
 `244 120 200` and `238 120 202`, seen from `252.5 120 202.5 135 5` and `242.5 120 185.2 0 8`); a rainy night on grass, a block from a torch;
 and noon, which must not change. The arm by a torch must not outshine the ground next to it.
 
+## Small room, one torch
+
+A furnished room of 9 by 4 by 9 with stairs, slabs and many kinds of blocks, lit by one torch on a log. Go to `284.5 120 150.5` first, then build it:
+
+```
+/fill 277 117 143 306 126 157 stone;/fill 280 120 146 288 123 154 air;/fill 289 120 150 304 122 150 air;/fill 280 119 146 288 119 154 oak_planks;/fill 280 120 155 288 123 155 stone_bricks;/fill 279 120 146 279 123 154 cobblestone;/fill 289 120 151 289 123 154 white_wool;/fill 289 120 146 289 123 149 bricks;/fill 280 120 145 288 123 145 spruce_planks;/setblock 280 120 154 oak_stairs[facing=west];/setblock 281 120 154 oak_stairs[facing=west];/fill 280 121 154 280 121 154 oak_stairs[facing=west];/setblock 280 120 153 stone_brick_stairs[facing=north];/setblock 280 120 152 crafting_table;/setblock 280 120 151 barrel;/setblock 280 121 151 stone_slab;/fill 287 120 154 288 121 154 bookshelf;/setblock 288 122 154 oak_stairs[facing=east,half=top];/setblock 288 120 153 chest;/setblock 286 120 154 white_concrete;/setblock 284 120 154 iron_block;/setblock 284 121 154 glass;/fill 283 120 152 283 122 152 oak_fence;/setblock 286 120 152 cobblestone_stairs[facing=south];/setblock 286 120 151 cobblestone_slab;/setblock 281 123 154 cobblestone_stairs[facing=south,half=top];/setblock 282 123 154 cobblestone_stairs[facing=south,half=top];/setblock 283 123 154 cobblestone_stairs[facing=south,half=top];/setblock 285 121 153 torch;/setblock 285 120 153 oak_log;/setblock 288 120 146 oak_leaves;/setblock 280 120 146 deepslate_bricks;/setblock 281 120 146 oak_stairs[facing=west];/setblock 282 120 146 quartz_block
+```
+
+Views: `284.5 120 147.5 0 12`, `287.5 120 152 125 15` and `283.5 120 153.2 -160 10`, at midnight. Then at noon with a doorway to the outside
+(`/fill 277 120 148 279 121 148 air`), with the torch and without it. Look at: how far the light of the torch reaches, how dark the corners and the far
+wall are, and how far daylight comes in.
+
 ## Switching and close-ups
 
 Any change to how terrain is built or drawn: views `final;off;final;on;final` (the `off` and `on`

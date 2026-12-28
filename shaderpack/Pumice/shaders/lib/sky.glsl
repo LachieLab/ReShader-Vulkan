@@ -39,7 +39,8 @@ float skyAccess(float level) {
 #if defined NETHER
     return 1.0;
 #else
-    return hasSkylight == 1 ? level * level : 1.0;
+    // Under trees and eaves about the square of the level; further inside, where the sky is out of sight, still less.
+    return hasSkylight == 1 ? level * level * mix(0.35, 1.0, smoothstep(0.3, 0.9, level)) : 1.0;
 #endif
 }
 

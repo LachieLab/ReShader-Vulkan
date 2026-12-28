@@ -5,6 +5,30 @@ rule are in [`CLAUDE.md`](../CLAUDE.md). Releases have their own notes in `docs/
 state of things now is in [`HANDOVER.md`](HANDOVER.md). Entries before 2026-12-10 were not kept; for
 those, read `git log` and the release notes.
 
+## 2026-12-28: Pumice's indoor shadows are darker and torch light is shorter
+*Where: cloud session. Commit: this one, on `fix/pumice-darker-indoors` (on `main` c662705).*
+
+- **What and why.** The owner, with 0.1.14: "the shadows indoors and in caves are not dark enough and light is cast too far", and he asked for a comparison
+  with Complementary in a small room with many kinds of blocks, stairs and one torch. Two things were too bright there: everything within some six blocks of the
+  torch, and daylight that comes in through a doorway. Block light falls off with the sixth power of its level now, with a lower peak (`blockLightColor`), and
+  sky light below a level of about 13 falls off faster than the square (`skyAccess`). Version `0.1.15`.
+- **Checked.** Software drivers, Vulkan, 1280 by 720, the new room of `VISUAL-TESTS.md`, Complementary Reimagined r5.10.1 in ReShader for reference.
+  Brightness, 5th / 50th / 95th percentile of 255:
+
+  | | 0.1.14 | 0.1.15 | Complementary |
+  |---|---|---|---|
+  | Night, one torch, whole room | 10 / 45 / 96 | 6 / 34 / 79 | 13 / 41 / 80 |
+  | Night, one torch, away from it | 1 / 18 / 90 | 1 / 12 / 75 | 4 / 23 / 79 |
+  | Day, doorway and torch, whole room | 17 / 52 / 96 | 11 / 38 / 80 | 14 / 41 / 81 |
+  | Day, doorway only, towards the wall | 3 / 16 / 46 | 2 / 9 / 35 | 4 / 11 / 34 |
+
+  Wide room with five torches: middle 23 to 16. Noon outside from two places, one looking at a tree and its shade: the same numbers before and after.
+  Unlit stone the same; rainy night by a torch, 95th percentile 48 to 44. OpenGL: two views of the room, the same numbers as on Vulkan.
+  With `SSAO` on the numbers hardly change, so it stays off. `./gradlew build`: 81 tests, 1 skipped, 0 failed.
+- **Not checked.** A real card, Sodium, the Nether and the End with this change, a natural cave.
+- **Left open.** In both packs single wall faces glow as if they were a lamp, in the same places at every start: one in this room, some in the wide one. Not
+  from this change; it was there with 0.1.5 too. Cause not known.
+
 ## 2026-12-28: 0.1.14 is on `main`
 *Where: cloud session. Commit: this one, the merge of `fix/pumice-darker-caves`.*
 

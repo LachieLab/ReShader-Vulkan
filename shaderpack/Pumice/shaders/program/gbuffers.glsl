@@ -180,7 +180,7 @@ vec3 blockLightColor(float level, vec3 spot) {
 #endif
     // Bright close to a light and falling away quickly, so a light makes a pool rather than an evenly lit room.
     float square = level * level;
-    return tint * (square * square * level * 3.0 + square * 0.12 + level * 0.03);
+    return tint * (square * square * square * 2.8 + square * 0.08 + level * 0.015);
 }
 
 // The game shades the faces of a block by direction; with a pack that is left to the shaders.
