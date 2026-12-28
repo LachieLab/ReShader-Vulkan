@@ -85,6 +85,11 @@ public final class ScoriaAdapter implements VertexAdapter {
 		return this.source.vertex();
 	}
 
+	/**
+	 * What a pack is told of a corner is what it is told of the game's own terrain there, or a line shows in the water where the two
+	 * meet. A picture that is repeated over a side runs on past its end in the atlas: right for how fast it changes from pixel to pixel,
+	 * and read by nobody, since every read of the texture is Scoria's own ({@link #albedoRead}).
+	 */
 	@Override
 	public String vertexInit(Set<String> used) {
 		StringBuilder sb = new StringBuilder(2048);
@@ -95,18 +100,21 @@ public final class ScoriaAdapter implements VertexAdapter {
 				rs_Normal = scoria_normal();
 				rs_vaNormal = rs_Normal;
 				rs_Color = scoria_unshaded();
-				rs_MultiTexCoord0 = vec4(scoria_place, 0.0, 1.0);
+				rs_MultiTexCoord0 = vec4(scoria_picture.z > 0.0 ? scoria_picture.xy + scoria_inPicture * scoria_picture.zw : scoria_place, 0.0, 1.0);
 				rs_MultiTexCoord1 = vec4(vec2(scoria_light), 0.0, 1.0);
 				rs_MultiTexCoord2 = rs_MultiTexCoord1;
 				rs_MultiTexCoord3 = vec4(0.0, 0.0, 0.0, 1.0);
 				rs_OverlayUV = vec4(0.0, 10.0, 0.0, 1.0);
-				rs_mc_midTexCoord = rs_MultiTexCoord0;
-				rs_at_tangent = vec4(rs_Normal.z != 0.0 ? sign(rs_Normal.z) : rs_Normal.y != 0.0 ? 1.0 : 0.0, 0.0, -rs_Normal.x, 1.0);
-				rs_at_midBlock = vec4(0.0);
+				rs_mc_midTexCoord = rs_MultiTexCoord0 - vec4(scoria_picture.zw * 0.5, 0.0, 0.0);
+				rs_at_tangent = vec4(rs_Normal.z != 0.0 ? sign(rs_Normal.z) : rs_Normal.y != 0.0 ? 1.0 : 0.0, 0.0, -rs_Normal.x, -1.0);
 				rs_mc_chunkFade = -1.0;
 			""");
 		// What is seen through is water as far as a pack is told: distant terrain does not say which block it is.
-		sb.append("\trs_mc_Entity = vec4(").append(this.c.waterId).append(".0, 0.0, 0.0, 1.0);\n");
+		boolean water = this.c.waterId != -1;
+		// The second number is the kind of block, 1 for a fluid, as in TerrainContext.renderType.
+		sb.append("\trs_mc_Entity = vec4(").append(this.c.waterId).append(water ? ".0, 1.0, 0.0, 1.0);\n" : ".0, 0.0, 0.0, 1.0);\n");
+		// In 64ths of a block, from the corner to the middle of its block: the surface of water lies 25 above that.
+		sb.append(water ? "\trs_at_midBlock = vec4(0.0, -25.0, 0.0, 0.0);\n" : "\trs_at_midBlock = vec4(0.0);\n");
 		if (this.entityColorVarying) sb.append("\trs_EntityColor = vec4(0.0);\n");
 		return sb.toString();
 	}

@@ -33,8 +33,8 @@ working first, then fast.
 
 ## State
 
-- Version in `gradle.properties`: `0.1.7`, a test build. The last release is 0.1.5 (2026-12-28). 0.1.6 is kept for darker caves in Pumice,
-  which this build does not have.
+- Version in `gradle.properties`: `0.1.10`, a test build: 0.1.7 and 0.1.8 together. The last release is 0.1.5 (2026-12-28). 0.1.6 is kept for
+  darker caves in Pumice and 0.1.9 for its water; this build has neither.
 - New since 0.1.5, on `feat/pumice-fog-at-the-edge`: Pumice's haze ends where the terrain drawn ends, by direction, and is thick in rain.
   Packs can read where that is: `reshaderTerrainEnd0` to `3`, four `mat4` with 64 directions (`lib/fog.glsl` says how they are counted).
   Scoria tells it from 0.1.9 on (`DistantTerrain.reach(float[])`); with an older one the farthest direction stands for all.
@@ -65,6 +65,8 @@ working first, then fast.
     `-Dreshader.scoria.off=true` (`-Prs.scoria.off=true`) switches it off.
   - Switching shaders on or off in a world (`K`, the pack screen) keeps the terrain. Before, the
     world lost all its terrain until it was reloaded (2026-12-16).
+    Switching from one pack to another builds the chunk meshes again if the packs' block ids differ, since the ids are in them (2026-12-28).
+  - Water and lava of other mods get the pack's id for the game's own, unless the pack names them (`BlockIds.fluid`, 2026-12-28).
   - Pack programs read block and entity textures nearest-filtered, so close-up textures stay
     pixelated, as on OpenGL. The game's Vulkan renderer binds them linear and picks the texel in
     its own shaders (2026-12-16).

@@ -89,6 +89,13 @@ within ten blocks is not. Wait for the weather: rain comes and goes over several
 Below about four frames a second the game's own rain fog overshoots after entering a biome where it rains (`fogStart` was seen at -1600), and
 everything stands in fog by day. That is the slow machine, not the pack.
 
+## Sea, near and far
+
+With Scoria. A flat world whose water goes from y 31 to 62, a slab of stone above it (`/fill -60 180 60 59 182 179 stone`, in parts), render
+distance 4, `time set 6000`, seen from `0.5 97 -30 0 20`. No line may show in the water's surface at the render distance, 64 blocks ahead, and
+the bed must be there under the island. Compare with the same view at render distance 10. For switching between packs:
+`final;pack:<another>;final`, whose last picture must look as when the game starts with that pack.
+
 ## Switching and close-ups
 
 Any change to how terrain is built or drawn: views `final;off;final;on;final` (the `off` and `on`

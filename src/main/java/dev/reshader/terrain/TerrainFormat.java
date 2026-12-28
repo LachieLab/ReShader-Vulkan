@@ -41,6 +41,8 @@ public final class TerrainFormat {
 	/** Whether chunk meshes are currently built in the extended format. */
 	private static volatile boolean active;
 	private static volatile boolean wanted;
+	/** Whether what the pack in use has told the meshes, such as its block ids, has changed since they were built. */
+	private static volatile boolean outdated;
 
 	private TerrainFormat() {
 	}
@@ -54,12 +56,19 @@ public final class TerrainFormat {
 		wanted = extended;
 	}
 
+	/** Requests that all chunk meshes are built again, since they hold what another pack said about blocks. */
+	public static void requestRebuild() {
+		outdated = true;
+	}
+
 	/**
-	 * Applies a pending request. Returns true when the format changed, in which case the caller
-	 * has to discard every chunk mesh and the buffers they live in.
+	 * Applies a pending request. Returns true when the format changed or the meshes are out of date, in
+	 * which case the caller has to discard every chunk mesh and the buffers they live in.
 	 */
 	public static boolean applyRequest() {
-		if (wanted == active) return false;
+		boolean rebuild = outdated && active;
+		outdated = false;
+		if (wanted == active) return rebuild;
 		active = wanted;
 		return true;
 	}
