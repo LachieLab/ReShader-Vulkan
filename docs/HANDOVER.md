@@ -14,7 +14,7 @@ the game's Vulkan and OpenGL backends, in place of Iris. It ships a light pack o
 public API so mods that talk to Iris keep working. The target it is measured against is the
 [Visually Cinematic](https://github.com/CaptinBanana/Visually-Cinematic) modpack, where it has to
 replace Iris and Complementary, and it has to stay compatible with other mods in general. OpenGL
-support was asked for on 2026-12-23 and is on the branch `feat/opengl-support`. The order of work the owner set is:
+support was asked for on 2026-12-23 and is on `main` since 2026-12-28. The order of work the owner set is:
 working first, then fast.
 
 | Where | What |
@@ -44,19 +44,16 @@ working first, then fast.
   - Pumice has coloured block light: lights once seen are remembered in a grid around the player
     and colour their surroundings from out of view too (2026-12-16). On lavapipe it costs about a
     tenth of the frame rate; on a graphics card that is not measured.
-  - Packs run on OpenGL as well, with and without `GL_ARB_clip_control` (branch
-    `feat/opengl-support`, 2026-12-23). On `main`, shaders stay off on any backend but Vulkan, with
-    a message on `K` and on the pack screen.
+  - Packs run on OpenGL as well, with and without `GL_ARB_clip_control` (2026-12-23). In alpha.7,
+    shaders stay off on any backend but Vulkan, with a message on `K` and on the pack screen.
   - Pumice works out the light of a frame once, in its `shaders.properties` (`pumice*`), and its finished image
-    passes from the last composite program to `final` in `colortex3` (branch `perf/pumice`, on top of
-    `feat/scoria-terrain`, 2026-12-23). The picture is meant to be the same.
+    passes from the last composite program to `final` in `colortex3` (2026-12-23). The picture is meant to be the same.
   - Chunk sections no light from the sky falls on stay out of the shadow map, for packs that ask for it with
-    `reshader.shadowSunlessTerrain=false`; Pumice does (branch `perf/shadow-map`, on top of `perf/pumice`, 2026-12-23).
+    `reshader.shadowSunlessTerrain=false`; Pumice does (2026-12-23).
     The mesher finds out which they are (`TerrainContext.seesSky`), with and without Sodium. `-Prs.shadow.sunless=true`
     draws them all the same, to compare.
-  - Packs light the distant terrain of Scoria, land and water, on both backends (branch
-    `feat/scoria-terrain`, on top of `feat/opengl-support`, 2026-12-23). It takes a Scoria with
-    `dev.scoria.api.DistantTerrain` (Scoria's branch `feat/shader-pack-hook`); an older one is drawn as it
+  - Packs light the distant terrain of Scoria, land and water, on both backends (2026-12-23). It takes a
+    Scoria with `dev.scoria.api.DistantTerrain`, which came to Scoria the same day; an older one is drawn as it
     was before, with its own shaders. The shader code that unpacks Scoria's vertices is handed over by
     Scoria at run time and is not in this repository, because Scoria's is private.
     `-Dreshader.scoria.off=true` (`-Prs.scoria.off=true`) switches it off.
@@ -69,7 +66,8 @@ working first, then fast.
   A jar built from `main` now is still named `…alpha.7…` although it differs from the released one.
 - Published releases, all pre-releases: alpha.1, alpha.3, alpha.4, alpha.5, alpha.7. alpha.2 and
   alpha.6 were never published; alpha.7 contains all of alpha.6.
-- Branches: `main`, and since 2026-12-23 one named branch per feature or fix, at the owner's ask. A `<alpha.N>-release-files` branch exists only between steps 6 and 8 of a
+- Branches: `main`, and since 2026-12-23 one named branch per feature or fix, at the owner's ask. Those of
+  2026-12-23 (`feat/opengl-support`, `feat/scoria-terrain`, `perf/pumice`, `perf/shadow-map`) are all in `main`. A `<alpha.N>-release-files` branch exists only between steps 6 and 8 of a
   release.
 - Issues: none open. Issue 1 is closed; its record is `docs/issues/0001-startup-freeze-amd-vulkan.md`.
 - No GitHub Actions workflow.

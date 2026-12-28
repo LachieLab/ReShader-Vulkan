@@ -5,6 +5,16 @@ rule are in [`CLAUDE.md`](../CLAUDE.md). Releases have their own notes in `docs/
 state of things now is in [`HANDOVER.md`](HANDOVER.md). Entries before 2026-12-10 were not kept; for
 those, read `git log` and the release notes.
 
+## 2026-12-28: The branches of 23 December are on `main`
+*Where: cloud session. Commit: this one, on `main`. Documents only.*
+
+- **What and why.** The owner asked for the merge. `main` went forward from `7675adc` to `1ef9a86`, the tip of
+  `perf/shadow-map`, without a merge commit: OpenGL support, Scoria's distant terrain lit by packs, the passes on Pumice and on the
+  shadow map. `HANDOVER.md` no longer calls them branches. No release was made.
+- **Checked.** That `main` had nothing the branch lacked. `./gradlew build` had passed on `e7c6cbd` (76 tests, 1 skipped, 0 failed); only
+  documents changed since, so it was not run again.
+- **Not checked.** The owner has not yet said how it looks in play. What else is untested is in `HANDOVER.md`.
+
 ## 2026-12-23: Speed on a real graphics card, on Vulkan and OpenGL
 *Where: owner's computer (hidden runs) and cloud session. Commit: this one, on `perf/shadow-map`. Documents only.*
 
