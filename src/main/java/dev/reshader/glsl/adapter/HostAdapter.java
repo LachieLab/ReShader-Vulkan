@@ -71,6 +71,10 @@ public final class HostAdapter implements VertexAdapter {
 		public boolean scoria;
 		/** Distant terrain: the pack's id of water where this is drawn as water, else -1. */
 		public int waterId = -1;
+		/** What the pack calls leaves and small plants, for distant terrain; -1 when it has no name for them. */
+		public int leavesId = -1, plantId = -1;
+		/** Whether the pack has a shadow map, for distant terrain. */
+		public boolean shadowMap;
 		/** Sodium terrain: the camera's position within its block is subtracted in the shader (Sodium 0.9.4 and later). */
 		public boolean sodiumCameraOffset;
 		/** Sodium terrain: the time each section appeared can be read, as Sodium does to fade new ones in. */

@@ -352,9 +352,14 @@ void main() {
     float direct = foliage ? 0.83 : ndl;
 
     vec3 sun = lightColor();
+    // Light passes through leaves, but the sides of a tree turned away from it lie in the tree's own shadow, where the shadow map no longer says so too.
+    float beyond = 1.0;
+    #ifdef HAS_BLOCK_ID
+        if (abs(blockId - float(ID_LEAVES)) < 0.5) beyond = 0.85 * smoothstep(-0.1, 0.6, dot(surfaceNormal, lightDir));
+    #endif
     // Where the sun does not shine on a side there is no shadow to look for: turned away from it, or it is not up.
     vec3 shadow = vec3(0.0);
-    if ((direct > 0.0 || water) && sun.r > 0.0) shadow = shadowLight(playerPos, mat3(gbufferModelViewInverse) * normal, foliage ? 1.0 : ndl, levels.y);
+    if ((direct > 0.0 || water) && sun.r > 0.0) shadow = shadowLight(playerPos, mat3(gbufferModelViewInverse) * normal, foliage ? 1.0 : ndl, levels.y, beyond);
     vec3 fromSky = skyLightColor() * skyAccess(levels.y);
     vec3 fromBlocks = blockLightColor(levels.x, playerPos + mat3(gbufferModelViewInverse) * normal * 0.5);
     #ifdef GB_HAND

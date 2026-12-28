@@ -96,6 +96,13 @@ distance 4, `time set 6000`, seen from `0.5 97 -30 0 20`. No line may show in th
 the bed must be there under the island. Compare with the same view at render distance 10. For switching between packs:
 `final;pack:<another>;final`, whose last picture must look as when the game starts with that pack.
 
+## Shadows past the render distance
+
+With Scoria 0.1.18 or newer, render distance 6, detail reach 3, a wood with meadows between, from 40 blocks above the ground, pitch 20: `time set` 3000, 11000,
+18000, then 6000 with `/weather rain`. Trees past 96 blocks must have shadows as the near ones do, with no line where they begin, no
+stripes on open ground and no black sides. Then fly on in steps of 8 blocks at 11000: no shadow may appear at once. Also with Complementary, whose
+map reaches 192 blocks.
+
 ## Dark places and lit hands
 
 For how dark the dark is, with an iron pickaxe in hand and `--username Tester`, so that the arm keeps its skin. A closed stone room without a light

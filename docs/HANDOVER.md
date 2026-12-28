@@ -33,8 +33,8 @@ working first, then fast.
 
 ## State
 
-- Version in `gradle.properties`: `0.1.20`, a test build: 0.1.11 (fog, water of other mods, Pumice's new water), the four fixes below (0.1.12), steadier water reflections (0.1.13), darker caves, nights and hands in Pumice (0.1.14), darker indoor shadows and shorter torch light there (0.1.15), no more block faces that pass for the next block (0.1.17), steady shadows in Pumice (0.1.18), and softer, warmer light with a glow there. 0.1.19 is another branch, not in this one. The last release is 0.1.5
-  (2026-12-28). 0.1.6, 0.1.9 and 0.1.16 were never built. All branches named below are in `main`.
+- Version in `gradle.properties`: `0.1.22`, a test build: 0.1.11 (fog, water of other mods, Pumice's new water), the four fixes below (0.1.12), steadier water reflections (0.1.13), darker caves, nights and hands in Pumice (0.1.14), darker indoor shadows and shorter torch light there (0.1.15), no more block faces that pass for the next block (0.1.17), steady shadows in Pumice (0.1.18), shadows of distant terrain (0.1.19), and softer, warmer light with a glow in Pumice (0.1.20). The last release is 0.1.5
+  (2026-12-28). 0.1.6, 0.1.9, 0.1.16 and 0.1.21 were never built. All branches named below are in `main`.
 - New since 0.1.5, on `fix/end-flash-darkens-bsl`, `fix/depth-of-field-blurs-everything`, `fix/dull-copper-bulbs-and-jigsaws` and
   `fix/pumice-missing-light-blocks`, one on top of the other: packs get `endFlashPosition`, `centerDepthSmooth` and `atlasSize`, which were always zero.
   Pumice knows all copper lanterns, lit candles (10018), the Nether portal and the lava cauldron as lights.
@@ -45,6 +45,10 @@ working first, then fast.
   Complementary. Nothing in the shadow lookup may depend on the pixel of the screen, or the shimmer is back.
 - New since 0.1.5, on `feat/pumice-soft-light-and-glow`: Pumice's block light is weaker, warmer and levels off beside a light, ceilings get less of it
   (`blockShade`), and light blocks have a wide glow (`lib/glow.glsl`, tiles in `colortex2`, added in `program/tonemap.glsl`). The owner asked for a strong one.
+- New since 0.1.5, on `feat/shadows-of-distant-terrain`: Scoria's distant terrain is drawn into the shadow map (`WorldPipeline.renderShadows`,
+  `ScoriaCompat.prepareShadows` and `drawShadows`), only the sides turned away from the light. Beyond the map and the render distance
+  `rs_distantShade` in `ScoriaAdapter` dims it by the shade Scoria worked out. Needs Scoria 0.1.18; with an older one all is as before.
+  Pumice's shadows reach 192 blocks at 2048 (High: 256 at 3072) and fade from 45 % of the way out.
 - In Pumice's `colortex1` the normal of water is in world space (`encodeWaterNormal`), that of everything else in view space (`encodeNormal`).
 - Geometry programs cannot read `colortex0` to `3`: `ShaderTranslator` (`NOT_READ_BY_GEOMETRY`) takes those names for something else there, without
   a warning. A pack has to use `colortex4` and up.
@@ -205,6 +209,8 @@ speed runs of Pumice on it, on Vulkan and OpenGL, with and without Scoria (2026-
   in the Nether after the falloff change, and under water; the darker light of 0.1.14 and 0.1.15 on a real display.
 - Pumice's softer light and glow of 0.1.20 on a graphics card: the look on a real display, the glow while moving, what it costs.
 - Pumice's steady shadows on a graphics card: their look while walking, and what they cost.
+- Shadows of distant terrain in motion on a graphics card, and what Pumice's farther shadow map costs there (the shadows themselves cost
+  5 to 7 % of a frame on an RTX 5090 at 4K, with the map at 128 blocks).
 - Pumice's water reflections since 0.1.13 on a graphics card, above all while the camera turns, and what they cost there.
 - The speed of Pumice on a real graphics card with Sodium, on AMD or Intel, or while moving.
 - OpenGL on a real card other than that RTX 5090, on a real old driver, with any pack but Pumice, in the Nether and

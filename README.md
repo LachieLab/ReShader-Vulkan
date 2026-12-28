@@ -53,7 +53,7 @@ settings made for it, and the choice of it, go on to the new file. To change the
 under another name first: the bundled file is put back whenever it differs from the one inside
 the mod.
 
-Pumice draws soft, coloured shadows that hold still and fall straight down at noon (*Sun Angle* tilts them), a sky and fog built from the game's own colours (so
+Pumice draws soft, coloured shadows, 192 blocks out by default (*Shadow Distance*) and fading over the last half of that, that hold still and fall straight down at noon (*Sun Angle* tilts them), a sky and fog built from the game's own colours (so
 biomes, weather and other mods' changes carry through), clear water that mirrors the world, waving plants,
 warm block light with a held-light effect, coloured light around lights that are not warm (soul
 fire, redstone, copper, sea lanterns), glowing light sources, new chunks that come out of
@@ -159,8 +159,9 @@ switch one of the two off.
 
 Distant terrain drawn by Scoria is lit by the pack too, with Scoria 0.1.7 or newer (not public
 yet). Its land goes through the pack's terrain programs and its water through the pack's water
-program, and packs are told a `far` that lies where the distant terrain ends. Not there yet: distant
-terrain does not cast shadows (so the bed of the sea is a little brighter beyond the render distance), ice and stained glass in the distance are treated as water, and a pack's
+program, and packs are told a `far` that lies where the distant terrain ends. With Scoria 0.1.18 or
+newer it also casts shadows into the pack's shadow map, is dimmed past the end of that map where hills and trees hide the sun, and its leaves are
+lit as leaves. Not there yet: ice and stained glass in the distance are treated as water, and a pack's
 own programs for distant terrain (`dh_terrain` and the like) are not used. Seen working with Pumice, Complementary
 Reimagined, BSL and MakeUp UltraFast.
 

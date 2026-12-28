@@ -1312,6 +1312,11 @@ public final class WorldPipeline implements AutoCloseable {
 		} else if (layout.contains("DynamicTransforms")) {
 			config.transform = HostAdapter.Transform.DYNAMIC;
 			config.scoria = ProgramMapping.isScoria(vertex);
+			if (config.scoria) {
+				config.leavesId = BlockIds.block(Blocks.OAK_LEAVES.defaultBlockState());
+				config.plantId = BlockIds.block(Blocks.SHORT_GRASS.defaultBlockState());
+				config.shadowMap = this.shadowSettings != null;
+			}
 			if (config.scoria && info.source.getLocation().getPath().contains("translucent")) config.waterId = BlockIds.block(Blocks.WATER.defaultBlockState());
 		} else if (elements.contains("ChunkPosition")) {
 			config.transform = HostAdapter.Transform.TERRAIN_INSTANCED;
@@ -1888,6 +1893,7 @@ public final class WorldPipeline implements AutoCloseable {
 		} else {
 			this.shadowSectionCount = 0;
 		}
+		boolean distant = terrain && ScoriaCompat.prepareShadows(this.uniforms.shadowProjection.mul(shadowView, this.cullMatrix), (float) Math.min(maxDistance, settings.distance * 2.0));
 		Profile.end(Profile.SHADOW_PREPARE, started);
 		long rest = Profile.start();
 		long terrainTime = 0L;
@@ -1906,6 +1912,7 @@ public final class WorldPipeline implements AutoCloseable {
 			RenderSystem.bindDefaultUniforms(pass);
 			started = Profile.start();
 			if (terrain) scene.reshader$drawShadowTerrain(pass, false);
+			if (distant) ScoriaCompat.drawShadows(pass);
 			long between = Profile.start();
 			if (entities) scene.reshader$drawShadowFeatures(pass, false);
 			terrainTime += between - started;

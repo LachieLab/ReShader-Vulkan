@@ -5,6 +5,13 @@ rule are in [`CLAUDE.md`](../CLAUDE.md). Releases have their own notes in `docs/
 state of things now is in [`HANDOVER.md`](HANDOVER.md). Entries before 2026-12-10 were not kept; for
 those, read `git log` and the release notes.
 
+## 2026-12-28: The softer light and the shadows of distant terrain, together
+*Where: cloud session. Commit: this one, the merge of `feat/shadows-of-distant-terrain` (b24f7bf) into `feat/pumice-soft-light-and-glow`.*
+
+- **What and why.** 0.1.19 and 0.1.20 were made side by side; the owner's game needs both. Version `0.1.22` (0.1.21 is a number another branch took).
+- **Checked.** Vulkan on software drivers: small room, hall, midnight and noon give the numbers of 0.1.20. `./gradlew build`: 81 tests, 1 skipped, 0 failed.
+- **Not checked.** The scene of the distant shadows with this merge, a real card, and all that the two entries below leave open.
+
 ## 2026-12-28: Pumice's lights are softer and warmer, with a glow
 *Where: cloud session. Commit: this one, on `feat/pumice-soft-light-and-glow` (on `fix/pumice-steady-shadows` 3dbfa4a).*
 
@@ -30,6 +37,23 @@ those, read `git log` and the release notes.
   Nether with lava, glowstone and a soul torch looked at. OpenGL: small room and hall, the same numbers as on Vulkan. *Bloom Strength* at 0, 100 and
   300 % in the hall, set in the pack's saved settings, and both option pages looked at. `./gradlew build`: 81 tests, 1 skipped, 0 failed.
 - **Not checked.** A real card, the speed, a moving camera, Sodium, the End, under water, profiles other than the default, a wide lava sea.
+
+## 2026-12-28: Distant terrain casts shadows, and Pumice's reach farther
+*Where: cloud session; speed on the owner's computer. Commit: this one, on `feat/shadows-of-distant-terrain` (on `fix/pumice-steady-shadows` 3dbfa4a).*
+
+- **What and why.** The owner: shadows "pop in and it looks terrible", with Pumice and Complementary, at render distance 10 on a server. Land past the render
+  distance cast nothing, and Pumice's shadow map ended at 128 blocks, within the game's own chunks. Scoria's distant terrain is now drawn into the shadow map
+  (needs Scoria 0.1.18), its leaves and plants carry the pack's ids, and past the map it is dimmed by the shade Scoria worked out (`rs_distantShade`).
+  Pumice: 192 blocks at 2048 by default and in Medium, 256 at 3072 in High; the map fades out from 45 % of the way instead of 86 %; past it the sides of leaves
+  turned away from the sun are dark (`beyond` in `shadowLight`), or woods there were flat and bright. Version `0.1.19`.
+- **Checked.** Software drivers, Pumice, the new scene of `VISUAL-TESTS.md`, render distance 6. Mean brightness of a wood 130 to 180 blocks away, of 255, against
+  the game's own chunks there (render distance 11): 3000 88 before, 89 now, 87 the game's; 11000 65, 65, 65; 18000 19, 18, 18. Before the change to
+  leaves it was 93, 87 and 22. No shadow appears at once in steps of 4 blocks forward. OpenGL gives the same picture. Complementary Reimagined r5.10.1 on
+  Vulkan looks right. By an earlier trial: BSL, Pumice with Sodium 0.9.4 at render distance 10, and Pumice with Sodium on a dedicated server.
+  On an RTX 5090 at 3840 by 2160, by that trial with Pumice's map still at 128 blocks: 502 and 518 frames a second in two places, 499 and 521
+  without any of it; few runs, as other work was on the card. `./gradlew build`: 81 tests, 1 skipped, 0 failed.
+- **Not checked.** What the larger map costs on a real card. Motion on a real card. Rain (on software drivers the game's fog covers everything). MakeUp. The Low
+  and High profiles. An older Scoria with this version: the calls are looked for and left out if missing, but that was not run.
 
 ## 2026-12-28: Pumice's shadows hold still and fall straight down at noon
 *Where: cloud session. Commit: this one, on `fix/pumice-steady-shadows` (on `fix/glowing-wall-blocks` 7e74246).*

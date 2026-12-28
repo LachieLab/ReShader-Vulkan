@@ -58,9 +58,14 @@ public final class ScoriaAdapter implements VertexAdapter {
 		sb.append("const int rs_RenderStage = ").append(this.c.renderStage).append(";\n");
 	}
 
-	private static void matrixInit(StringBuilder sb, Set<String> used) {
-		sb.append("\trs_ModelViewMatrix = ${frame:rsViewBob} * ModelViewMat;\n");
-		sb.append("\trs_ProjectionMatrix = RS_TO_GL_CLIP * (ProjMat * ${frame:rsViewBobInverse});\n");
+	private void matrixInit(StringBuilder sb, Set<String> used) {
+		if (this.c.shadow) {
+			sb.append("\trs_ModelViewMatrix = ${frame:rsShadowFromView} * ModelViewMat;\n");
+			sb.append("\trs_ProjectionMatrix = ${frame:shadowProjection};\n");
+		} else {
+			sb.append("\trs_ModelViewMatrix = ${frame:rsViewBob} * ModelViewMat;\n");
+			sb.append("\trs_ProjectionMatrix = RS_TO_GL_CLIP * (ProjMat * ${frame:rsViewBobInverse});\n");
+		}
 		sb.append("\trs_NormalMatrix = mat3(rs_ModelViewMatrix);\n");
 		if (used.contains("rs_ModelViewMatrixInverse")) sb.append("\trs_ModelViewMatrixInverse = inverse(rs_ModelViewMatrix);\n");
 		if (used.contains("rs_ProjectionMatrixInverse")) sb.append("\trs_ProjectionMatrixInverse = inverse(rs_ProjectionMatrix);\n");
@@ -80,9 +85,36 @@ public final class ScoriaAdapter implements VertexAdapter {
 		return sb.toString();
 	}
 
+	/** Whether Scoria says which blocks are leaves and how much shade there is: later versions do. */
+	private boolean says(String function) {
+		return this.source.vertex().contains(function + "(");
+	}
+
+	/**
+	 * How much darker a corner is for the hills and trees between it and the sun or moon, which Scoria knows without a shadow map. Only as
+	 * far as the pack's own shadow map does not reach: it comes in slowly over the outer half of the map, and without a map from the
+	 * game's render distance on; and nowhere before that. The pack takes it for the colour of the block, so it also dims the light of the sky: hence never all of
+	 * it, less at night, and little in rain and while the sun is low, when a pack has soft shadows or none.
+	 */
+	private static final String SHADE = """
+		float rs_distantShade(mat4 shadowView, mat4 shadowClip, float sunAngle, float rain) {
+			vec3 toLight = vec3(shadowView[0][2], shadowView[1][2], shadowView[2][2]);
+			float strength = (sunAngle < 0.5 ? 0.6 : 0.4) * mix(0.35, 1.0, smoothstep(0.02, 0.35, toLight.y)) * (1.0 - 0.7 * rain);
+		#if RS_SHADOW_MAP
+			vec2 inMap = abs((shadowClip * (shadowView * vec4(scoria_position, 1.0))).xy);
+			strength *= smoothstep(0.45, 0.97, max(inMap.x, inMap.y));
+		#endif
+			// The game's own terrain has none of it: it comes in slowly from where that ends.
+			float begins = float(scoria_camera.w) * 16.0;
+			strength *= smoothstep(0.8 * begins, 2.0 * begins, length(scoria_position));
+			return pow(1.0 - strength * (1.0 - scoria_shade(toLight)), 1.0 / 2.2);
+		}
+		""";
+
 	@Override
 	public String vertexFunctions() {
-		return this.source.vertex();
+		if (this.c.shadow || !this.says("scoria_shade")) return this.source.vertex();
+		return this.source.vertex() + "\n#define RS_SHADOW_MAP " + (this.c.shadowMap ? 1 : 0) + "\n" + SHADE;
 	}
 
 	/**
@@ -112,7 +144,18 @@ public final class ScoriaAdapter implements VertexAdapter {
 		// What is seen through is water as far as a pack is told: distant terrain does not say which block it is.
 		boolean water = this.c.waterId != -1;
 		// The second number is the kind of block, 1 for a fluid, as in TerrainContext.renderType.
+		if (this.c.shadow) {
+			// Only the sides turned away from the light: whatever a ray passes through it leaves by one of them, and the wide sides of
+			// distant ground, bent as packs bend their shadow maps, would throw shadows on themselves.
+			String plant = this.says("scoria_kind") ? "scoria_kind() != 2 && " : "";
+			sb.append("\tif (").append(plant).append("(mat3(${frame:shadowModelView}) * rs_Normal).z > 0.0) rs_unwanted = true;\n");
+		} else if (!water && this.says("scoria_shade")) {
+			sb.append("\trs_Color.rgb *= rs_distantShade(${frame:shadowModelView}, ${frame:shadowProjection}, ${frame:sunAngle}, ${frame:rainStrength});\n");
+		}
 		sb.append("\trs_mc_Entity = vec4(").append(this.c.waterId).append(water ? ".0, 1.0, 0.0, 1.0);\n" : ".0, 0.0, 0.0, 1.0);\n");
+		if (!water && this.says("scoria_kind")) {
+			sb.append("\trs_mc_Entity.x = scoria_kind() == 1 ? ").append(this.c.leavesId).append(".0 : scoria_kind() == 2 ? ").append(this.c.plantId).append(".0 : -1.0;\n");
+		}
 		// In 64ths of a block, from the corner to the middle of its block: the surface of water lies 25 above that.
 		sb.append(water ? "\trs_at_midBlock = vec4(0.0, -25.0, 0.0, 0.0);\n" : "\trs_at_midBlock = vec4(0.0);\n");
 		if (this.entityColorVarying) sb.append("\trs_EntityColor = vec4(0.0);\n");
@@ -143,6 +186,8 @@ public final class ScoriaAdapter implements VertexAdapter {
 	public String fragmentInit(Set<String> used) {
 		StringBuilder sb = new StringBuilder(512);
 		sb.append("\tscoria_leaveToTheGame();\n");
+		// The game's own blocks are in the shadow map already.
+		if (this.c.shadow) sb.append("\tif (scoria_gameDrawsAt(scoria_block())) discard;\n");
 		for (String u : used) {
 			if (u.startsWith("rs_ModelView") || u.startsWith("rs_Projection") || u.startsWith("rs_NormalMatrix") || u.startsWith("rs_TextureMatrix")) {
 				matrixInit(sb, used);
