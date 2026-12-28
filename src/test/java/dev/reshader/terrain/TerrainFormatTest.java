@@ -37,4 +37,18 @@ class TerrainFormatTest {
 		assertEquals(false, seesSky(0, 0));
 		assertEquals(false, seesSky(240, 0));
 	}
+
+	@Test
+	void meshesAreBuiltAgainOnceForAnotherPack() {
+		TerrainFormat.request(true);
+		assertEquals(true, TerrainFormat.applyRequest());
+		assertEquals(false, TerrainFormat.applyRequest());
+		TerrainFormat.requestRebuild();
+		assertEquals(true, TerrainFormat.applyRequest());
+		assertEquals(false, TerrainFormat.applyRequest());
+		TerrainFormat.request(false);
+		assertEquals(true, TerrainFormat.applyRequest());
+		TerrainFormat.requestRebuild();
+		assertEquals(false, TerrainFormat.applyRequest());
+	}
 }

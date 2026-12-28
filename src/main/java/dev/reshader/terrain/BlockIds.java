@@ -4,11 +4,14 @@ import dev.reshader.pack.IdMap;
 import it.unimi.dsi.fastutil.objects.Reference2IntOpenHashMap;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.resources.Identifier;
+import net.minecraft.tags.FluidTags;
 import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.level.block.Block;
+import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.block.state.properties.Property;
+import net.minecraft.world.level.material.FluidState;
 
 import java.util.Map;
 import java.util.Optional;
@@ -79,9 +82,25 @@ public final class BlockIds {
 		return property.getName(state.getValue(property));
 	}
 
+	/** The ids of all block states, as chunk meshes were built with them: equal to a later one if no block's id has changed. */
+	public static Object blocks() {
+		return blocks;
+	}
+
 	/** The pack id of a block state, or -1. */
 	public static int block(BlockState state) {
 		return blocks.getInt(state);
+	}
+
+	/**
+	 * The pack id of a fluid, or -1. Water of another mod that the pack does not name is the game's water to it, or its
+	 * waves and reflections would stop where that mod's rivers and lakes begin; lava likewise.
+	 */
+	public static int fluid(FluidState state) {
+		int id = block(state.createLegacyBlock());
+		if (id != -1) return id;
+		if (state.is(FluidTags.WATER)) return block(Blocks.WATER.defaultBlockState());
+		return state.is(FluidTags.LAVA) ? block(Blocks.LAVA.defaultBlockState()) : -1;
 	}
 
 	public static int item(Item item) {

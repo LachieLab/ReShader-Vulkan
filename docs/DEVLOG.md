@@ -5,6 +5,34 @@ rule are in [`CLAUDE.md`](../CLAUDE.md). Releases have their own notes in `docs/
 state of things now is in [`HANDOVER.md`](HANDOVER.md). Entries before 2026-12-10 were not kept; for
 those, read `git log` and the release notes.
 
+## 2026-12-28: 0.1.8 is on `main`
+*Where: cloud session. Commit: this one, the merge of `fix/modded-water-under-packs`.*
+
+- **What and why.** The owner asked for the merge. No release was made; the last one is 0.1.5.
+- **Checked.** `./gradlew build` on the merge passes, and the jar is the same as the test build 0.1.8.
+- **Not checked.** 0.1.8 on a real card.
+
+## 2026-12-28: Water in the distance and of other mods looks like the pack's water
+*Where: cloud session. Commit: this one, on `fix/modded-water-under-packs` (on `main` 96e1175).*
+
+- **What and why.** The owner's screenshots (Complementary, Scoria 0.1.7, render distance 10) showed flat blue patches in the water near the
+  player, and a hard line in the sea at the render distance. Three causes:
+  - Streams Reflowing has a water block of its own, which no pack lists. Water and lava a pack does not name now get the id of the game's
+    (`BlockIds.fluid`).
+  - `ScoriaAdapter` told packs less about distant water than chunk meshes tell them about near water: the tangent's handedness was the other
+    way round, which turned the waves, and the place in the atlas, the kind of block and the offset to its middle were made up. They now match.
+  - Block ids are part of the chunk meshes, and switching from one pack straight to another kept the meshes. Water near the player then kept
+    the last pack's id until its chunk was built again. `setPack` now has the meshes built again when ids or `oldLighting` differ
+    (`TerrainFormat.requestRebuild`); loading the same pack again does not.
+- **Checked.** Software drivers, Scoria 0.1.8, a flat sea with an island above it (now in `VISUAL-TESTS.md`), render distance 4. Streams' water
+  with Complementary, Vulkan with Sodium and OpenGL without: like the game's water. The line with Complementary: gone on both. Complementary
+  to BSL in one run, Vulkan with Sodium and OpenGL without: BSL's water near the player was flat bright blue before, and now looks as it does when the
+  game starts with BSL. BSL and Pumice at render distances 4 and 10, Vulkan without Sodium: no line in the surface. `./gradlew build` passes.
+  Version `0.1.8`; 0.1.6 and 0.1.7 are set aside for other work.
+- **Not checked.** A real card; MakeUp's water; the time a pack switch takes with a large render distance.
+- **Left open.** Distant terrain casts no shadows, so with shadows on the sea bed is brighter beyond the render distance; with Pumice at render distance 4
+  it shows as a paler area up to the end of the shadow map. The darkness under an island has a soft edge near the player and a hard one in the distance.
+
 ## 2026-12-28: Release 0.1.5
 *Where: cloud session, published from the owner's computer. Commit: this one, on `main`.*
 

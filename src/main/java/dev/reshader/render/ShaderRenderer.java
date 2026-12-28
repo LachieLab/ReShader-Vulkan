@@ -111,8 +111,12 @@ public final class ShaderRenderer {
 			failure = "it needs " + inWords(newPack.missingFeatures()) + ", which the game's Vulkan renderer does not offer";
 			ReShader.LOGGER.warn("Shader pack {} is not used: {}", newPack.name(), failure);
 		}
+		Object oldIds = BlockIds.blocks();
+		boolean oldShading = flatBlockShading;
 		loadIds(newPack);
 		flatBlockShading = isEnabled() && !newPack.directives().flag("oldLighting", false);
+		// Both are part of the chunk meshes, which would go on telling this pack what the last one called water.
+		if (flatBlockShading != oldShading || !BlockIds.blocks().equals(oldIds)) TerrainFormat.requestRebuild();
 		TerrainFormat.request(isEnabled());
 	}
 

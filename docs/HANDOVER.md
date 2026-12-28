@@ -33,8 +33,8 @@ working first, then fast.
 
 ## State
 
-- Version in `gradle.properties`: `0.1.5`. That is also the last release (2026-12-28).
-- New in 0.1.5 since alpha.7, the release before it:
+- Version in `gradle.properties`: `0.1.8`, a test build. The last release is `0.1.5` (2026-12-28).
+- New since alpha.7, the release before it; what says 0.1.8 is not in a release yet:
   - Pumice has the mod's version: `Pumice-<version>.zip`, in the jar and in the shaderpacks folder.
     The mod removes the copy an earlier version installed and hands its settings and selection on.
   - Pumice's tone curve is gentler: softer texture contrast, lighter shadows (2026-12-15).
@@ -59,6 +59,8 @@ working first, then fast.
     `-Dreshader.scoria.off=true` (`-Prs.scoria.off=true`) switches it off.
   - Switching shaders on or off in a world (`K`, the pack screen) keeps the terrain. Before, the
     world lost all its terrain until it was reloaded (2026-12-16).
+    Switching from one pack to another builds the chunk meshes again if the packs' block ids differ, since the ids are in them (0.1.8, 2026-12-28).
+  - Water and lava of other mods get the pack's id for the game's own, unless the pack names them (`BlockIds.fluid`, 0.1.8, 2026-12-28).
   - Pack programs read block and entity textures nearest-filtered, so close-up textures stay
     pixelated, as on OpenGL. The game's Vulkan renderer binds them linear and picks the texel in
     its own shaders (2026-12-16).
