@@ -5,6 +5,23 @@ rule are in [`CLAUDE.md`](../CLAUDE.md). Releases have their own notes in `docs/
 state of things now is in [`HANDOVER.md`](HANDOVER.md). Entries before 2026-12-10 were not kept; for
 those, read `git log` and the release notes.
 
+## 2026-12-28: Swinging doors and other moving blocks are no longer too bright
+*Where: cloud session. Commit: this one, on `fix/moving-blocks-too-bright` (on top of `fix/crash-after-panorama-capture`).*
+
+- **What and why.** In the owner's screenshots a dark oak door turned bright orange while it swung (mod Fancy World Animations,
+  Complementary) and was dark again once it stood still. Blocks drawn outside chunk meshes come in the game's block format, which has no
+  normal, so ReShader told the pack that every face looks straight up, and a wall was lit like a floor. Such meshes now carry their normals
+  in the lowest bits of the vertex positions (`HiddenNormals`, written in `BufferBuilderMixin` when a mesh is complete, read in
+  `HostAdapter`). The format is not extended, because other mods build and draw these meshes with their own code. Without a pack
+  nothing is written.
+- **Checked.** Software drivers, Complementary, Fancy World Animations 1.3.12 with its doors slowed down, Sodium 0.9.3, Scoria 0.1.3,
+  LambDynamicLights 4.13.1. Vulkan, a double door with a lantern behind it at night: before, the swinging leaf is bright orange
+  beside the dark one; after, both look alike through the whole swing, at night and by day. OpenGL after the change: the same. A block of
+  falling sand (OpenGL) has a lit top and darker sides. Two new tests; `./gradlew build` passes. Version `0.1.4`, for test builds.
+- **Not checked.** A real card, blocks pushed by pistons, packs other than Complementary, speed. The falling sand was not looked at before
+  the change.
+- **Left open.** Moving blocks still have no block id, tangent or sprite centre, so a pack's glow, waving or bump maps do not follow them.
+
 ## 2026-12-28: No crash on leaving a world with Immersive Panoramas
 *Where: cloud session. Commit: this one, on `fix/crash-after-panorama-capture` (on top of `fix/pumice-light-colour-flicker`).*
 

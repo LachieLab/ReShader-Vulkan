@@ -1,10 +1,16 @@
 package dev.reshader.mixin;
 
+import com.llamalad7.mixinextras.injector.ModifyReturnValue;
 import com.mojang.blaze3d.vertex.BufferBuilder;
+import com.mojang.blaze3d.vertex.DefaultVertexFormat;
+import com.mojang.blaze3d.vertex.MeshData;
+import com.mojang.renderpearl.api.pipeline.PrimitiveTopology;
 import com.mojang.renderpearl.api.vertex.VertexFormat;
+import dev.reshader.terrain.HiddenNormals;
 import dev.reshader.terrain.TerrainBuilderExt;
 import dev.reshader.terrain.TerrainContext;
 import dev.reshader.terrain.TerrainFormat;
+import org.lwjgl.system.MemoryUtil;
 import org.spongepowered.asm.mixin.Final;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.Shadow;
@@ -58,5 +64,14 @@ public class BufferBuilderMixin implements TerrainBuilderExt {
 			TerrainFormat.finishQuad(this.vertexPointer - 3L * this.vertexSize, context, this.reshader$normalMissing);
 			this.reshader$normalMissing = false;
 		}
+	}
+
+	/** Blocks drawn outside chunk meshes: done when the mesh is complete, whichever way its vertices were written. */
+	@ModifyReturnValue(method = "storeMesh", at = @At("RETURN"))
+	private MeshData reshader$hideNormals(MeshData mesh) {
+		if (mesh != null && this.format == DefaultVertexFormat.BLOCK && TerrainFormat.isActive() && mesh.drawState().primitiveTopology() == PrimitiveTopology.QUADS) {
+			HiddenNormals.hide(MemoryUtil.memAddress(mesh.vertexBuffer()), mesh.drawState().vertexCount(), this.vertexSize);
+		}
+		return mesh;
 	}
 }

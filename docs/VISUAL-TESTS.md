@@ -94,6 +94,13 @@ A room of stone with only torches and lanterns, seen from many places in quick s
 25 times `/tp @s <x> 120 <z> <yaw> <pitch>;final;gbuffers:0`, within two or three blocks of `238.5 120 185`, yaw -35 to 35. The walls
 must stay the same warm grey in every shot: no red, blue or green patches.
 
+## Blocks that move
+
+A double dark oak door in a stone wall, a lantern behind it, `time set 18000`, with Fancy World Animations and
+`{"door_speed":"0.2","door_easing":"LINEAR"}` in `config/fwa.json`. Open one leaf and take a picture every few ticks: the leaf that swings
+must be about as bright as the one that stands. Without the mod: `/summon falling_block ~ ~ ~2 {NoGravity:1b,Time:-32000}`, whose
+sides must be darker than its top.
+
 ## Speed
 
 To see what a change costs, run the same views twice with `-Prs.dev.profile=true` and

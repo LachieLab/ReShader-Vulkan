@@ -33,7 +33,7 @@ working first, then fast.
 
 ## State
 
-- Version in `gradle.properties`: `0.1.3`, a test build. The last release is `0.1.0-alpha.7`.
+- Version in `gradle.properties`: `0.1.4`, a test build. The last release is `0.1.0-alpha.7`.
 - `main` is **ahead of alpha.7**; these are not in any release yet:
   - Pumice has the mod's version: `Pumice-<version>.zip`, in the jar and in the shaderpacks folder.
     The mod removes the copy an earlier version installed and hands its settings and selection on.

@@ -1312,6 +1312,8 @@ public final class WorldPipeline implements AutoCloseable {
 		config.lines = source.getPrimitiveTopology() == PrimitiveTopology.LINES;
 		config.overlay = elements.contains("UV1") && layout.contains("Sampler1") && !defines.flags().contains("NO_OVERLAY");
 		config.modelOffset = shader.equals("core/block") || shader.equals("core/world_border");
+		config.hiddenNormal = config.transform == HostAdapter.Transform.DYNAMIC && !config.scoria && !elements.contains("Normal")
+			&& source.getVertexFormatBinding(0) == DefaultVertexFormat.BLOCK && source.getPrimitiveTopology() == PrimitiveTopology.QUADS;
 		boolean sodium = config.transform == HostAdapter.Transform.SODIUM;
 		String albedo = sodium ? "u_BlockTex" : "Sampler0";
 		String lightmap = sodium ? "u_LightTex" : "Sampler2";

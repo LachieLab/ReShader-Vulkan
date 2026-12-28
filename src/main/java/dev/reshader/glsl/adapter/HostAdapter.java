@@ -2,6 +2,7 @@ package dev.reshader.glsl.adapter;
 
 import dev.reshader.glsl.ClipSpace;
 import dev.reshader.glsl.VertexAdapter;
+import dev.reshader.terrain.HiddenNormals;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -43,6 +44,8 @@ public final class HostAdapter implements VertexAdapter {
 		public int renderStage;
 		/** Constant normal used when the format has none. */
 		public String defaultNormal = "vec3(0.0, 1.0, 0.0)";
+		/** The format has no normal, and the positions have it in their lowest bits, see {@link HiddenNormals}. */
+		public boolean hiddenNormal;
 		/** Draw from the shadow light's point of view instead of the camera's. */
 		public boolean shadow;
 		/**
@@ -214,7 +217,12 @@ public final class HostAdapter implements VertexAdapter {
 		sb.append("const int rs_RenderStage = ").append(this.c.renderStage).append(";\n");
 		if (!this.usesEntityColorVarying(used, used)) sb.append("vec4 rs_EntityColor = vec4(0.0);\n");
 		if (this.c.lines) sb.append("vec4 rs_lineEnd;\n");
+		if (this.c.hiddenNormal) sb.append(HiddenNormals.GLSL);
 		return sb.toString();
+	}
+
+	private String missingNormal() {
+		return this.c.hiddenNormal ? "rs_hiddenNormal(Position)" : this.c.defaultNormal;
 	}
 
 	private String positionExpr() {
@@ -237,8 +245,8 @@ public final class HostAdapter implements VertexAdapter {
 			sb.append("\trs_Vertex = vec4(").append(this.positionExpr()).append(", 1.0);\n");
 		}
 
-		sb.append("\trs_Normal = ").append(this.has("Normal") && !this.c.lines ? "Normal" : this.c.defaultNormal).append(";\n");
-		sb.append("\trs_vaNormal = ").append(this.has("Normal") ? "Normal" : this.c.defaultNormal).append(";\n");
+		sb.append("\trs_Normal = ").append(this.has("Normal") && !this.c.lines ? "Normal" : this.missingNormal()).append(";\n");
+		sb.append("\trs_vaNormal = ").append(this.has("Normal") ? "Normal" : this.missingNormal()).append(";\n");
 
 		String color = this.has("Color") ? "Color" : "vec4(1.0)";
 		if (this.c.colorModulator && !this.terrain()) color = color + " * ColorModulator";
