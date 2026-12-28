@@ -13,7 +13,7 @@ those, read `git log` and the release notes.
   only the flame glows. Version `0.1.12`, with the three fixes below.
 - **Checked.** Vulkan, software drivers, the new scene of `VISUAL-TESTS.md`, before and after. `./gradlew build`: 81 tests, 1 skipped, 0 failed.
 - **Not checked.** OpenGL, a real card, `EMISSIVE_STRENGTH` other than the default. Of the wax colours only white, yellow and red were looked at.
-- **Left open.** The green light of copper lanterns lies in patches with an edge, as it did before: the grid takes the colour from what is seen of the lantern, and
+- **Left open.** The wax of a yellow candle glows with its flame, being yellow too. The green light of copper lanterns lies in patches with an edge, as it did before: the grid takes the colour from what is seen of the lantern, and
   its frame is orange.
 
 ## 2026-12-28: Lit copper bulbs and jigsaws glow in Complementary
