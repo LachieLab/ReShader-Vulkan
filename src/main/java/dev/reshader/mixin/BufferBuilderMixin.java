@@ -18,6 +18,7 @@ import org.spongepowered.asm.mixin.Unique;
 import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
+import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 
 /** Fills the extended terrain attributes of chunk meshes as their quads are completed. */
 @Mixin(BufferBuilder.class)
@@ -41,12 +42,24 @@ public class BufferBuilderMixin implements TerrainBuilderExt {
 
 	@Unique
 	private TerrainContext reshader$context;
+	/**
+	 * The block the quad being written belongs to. A quad is only known to be complete once the next vertex begins or
+	 * the mesh is built, and by then the mesher may have gone on to another block.
+	 */
+	@Unique
+	private TerrainContext reshader$quadContext;
 	@Unique
 	private boolean reshader$normalMissing;
 
 	@Override
 	public void reshader$setContext(TerrainContext context) {
 		this.reshader$context = this.format == TerrainFormat.EXTENDED ? context : null;
+		this.reshader$quadContext = this.reshader$context == null ? null : new TerrainContext();
+	}
+
+	@Inject(method = "beginVertex", at = @At("RETURN"))
+	private void reshader$beginQuad(CallbackInfoReturnable<Long> cir) {
+		if (this.reshader$context != null && (this.vertices & 3) == 1) this.reshader$quadContext.takeBlock(this.reshader$context);
 	}
 
 	@Inject(method = "endLastVertex", at = @At("HEAD"))
@@ -61,7 +74,8 @@ public class BufferBuilderMixin implements TerrainBuilderExt {
 		}
 
 		if ((this.vertices & 3) == 0) {
-			TerrainFormat.finishQuad(this.vertexPointer - 3L * this.vertexSize, context, this.reshader$normalMissing);
+			TerrainFormat.finishQuad(this.vertexPointer - 3L * this.vertexSize, this.reshader$quadContext, this.reshader$normalMissing);
+			if (this.reshader$quadContext.seesSky) context.seesSky = true;
 			this.reshader$normalMissing = false;
 		}
 	}

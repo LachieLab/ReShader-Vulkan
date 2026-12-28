@@ -33,7 +33,7 @@ working first, then fast.
 
 ## State
 
-- Version in `gradle.properties`: `0.1.15`, a test build: 0.1.11 (fog, water of other mods, Pumice's new water), the four fixes below (0.1.12), steadier water reflections (0.1.13) darker caves, nights and hands in Pumice (0.1.14), and darker indoor shadows and shorter torch light there. The last release is 0.1.5
+- Version in `gradle.properties`: `0.1.17`, a test build: 0.1.11 (fog, water of other mods, Pumice's new water), the four fixes below (0.1.12), steadier water reflections (0.1.13), darker caves, nights and hands in Pumice (0.1.14), darker indoor shadows and shorter torch light there (0.1.15), and no more block faces that pass for the next block. The last release is 0.1.5
   (2026-12-28). 0.1.6 and 0.1.9 were never built. All branches named below are in `main`.
 - New since 0.1.5, on `fix/end-flash-darkens-bsl`, `fix/depth-of-field-blurs-everything`, `fix/dull-copper-bulbs-and-jigsaws` and
   `fix/pumice-missing-light-blocks`, one on top of the other: packs get `endFlashPosition`, `centerDepthSmooth` and `atlasSize`, which were always zero.
@@ -199,7 +199,6 @@ speed runs of Pumice on it, on Vulkan and OpenGL, with and without Scoria (2026-
   walking and turning, placing and breaking lights, the option off, the Nether and the End.
 - Pumice's gentler tone curve and faster block-light falloff on a real display, in a natural cave,
   in the Nether after the falloff change, and under water; the darker light of 0.1.14 and 0.1.15 on a real display.
-- Why single wall faces glow like a lamp under packs, in the same places at every start (seen with Pumice and Complementary, 2026-12-28).
 - Pumice's water reflections since 0.1.13 on a graphics card, above all while the camera turns, and what they cost there.
 - The speed of Pumice on a real graphics card with Sodium, on AMD or Intel, or while moving.
 - OpenGL on a real card other than that RTX 5090, on a real old driver, with any pack but Pumice, in the Nether and

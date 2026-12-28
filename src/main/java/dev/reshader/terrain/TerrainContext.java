@@ -17,6 +17,17 @@ public final class TerrainContext {
 	/** Whether light from the sky falls on anything of the mesh being built, or there is water at it. */
 	public boolean seesSky;
 
+	/** Takes over which block it is; {@link #seesSky} belongs to the whole mesh and starts out unset. */
+	public void takeBlock(TerrainContext other) {
+		this.blockId = other.blockId;
+		this.renderType = other.renderType;
+		this.emission = other.emission;
+		this.centerX = other.centerX;
+		this.centerY = other.centerY;
+		this.centerZ = other.centerZ;
+		this.seesSky = false;
+	}
+
 	public static TerrainContext current() {
 		return CURRENT.get();
 	}

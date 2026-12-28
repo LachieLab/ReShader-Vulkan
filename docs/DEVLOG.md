@@ -5,6 +5,19 @@ rule are in [`CLAUDE.md`](../CLAUDE.md). Releases have their own notes in `docs/
 state of things now is in [`HANDOVER.md`](HANDOVER.md). Entries before 2026-12-10 were not kept; for
 those, read `git log` and the release notes.
 
+## 2026-12-28: Single block faces no longer glow like a lamp
+*Where: cloud session. Commit: this one, on `fix/glowing-wall-blocks` (on `fix/pumice-darker-indoors` 8221452).*
+
+- **What and why.** Left open by the entry below, and the owner asked for the fix. Without Sodium, `BufferBuilderMixin` fills in what packs want to know
+  of a quad once its fourth vertex is done, which the game's mesh builder only says when the next vertex begins. By then the mesher has gone on, so
+  the last face of every block carried the id, the light and the centre of the block meshed after it: the last wall block before a torch in the same row
+  glowed like the torch. The builder now notes the block when a quad begins. Version `0.1.17` (0.1.16 is another branch).
+- **Checked.** Software drivers. The cobblestone in the room with one torch and the faces in the wide room glow before, and none does after: Pumice on Vulkan and
+  OpenGL, Complementary Reimagined r5.10.1 on Vulkan, Pumice with Sodium 0.9.3. Noon by the river, after only: grass, leaves and water look right.
+  `./gradlew build`: 81 tests, 1 skipped, 0 failed.
+- **Not checked.** A real card. Whether Sodium was ever affected: it hands over whole quads, so it should not have been, but it was not run before the change.
+  Other blocks whose last face was wrong, such as one next to leaves or grass that swayed with them.
+
 ## 2026-12-28: Pumice's indoor shadows are darker and torch light is shorter
 *Where: cloud session. Commit: this one, on `fix/pumice-darker-indoors` (on `main` c662705).*
 
