@@ -5,6 +5,15 @@ rule are in [`CLAUDE.md`](../CLAUDE.md). Releases have their own notes in `docs/
 state of things now is in [`HANDOVER.md`](HANDOVER.md). Entries before 2026-12-10 were not kept; for
 those, read `git log` and the release notes.
 
+## 2026-12-28: BSL no longer goes dark during a flash in the End
+*Where: cloud session. Commit: this one, on `fix/end-flash-darkens-bsl` (on `feat/pumice-clear-water` c6ed479).*
+
+- **What and why.** Found by reading the code: `endFlashPosition` was offered to packs and never filled. BSL normalizes it, and a direction of no
+  length made its light shafts not a number. It is now where the game draws the flash, in view space like the sun (`FrameUniforms.endFlashPosition`).
+- **Checked.** Vulkan, software drivers, BSL, the End, 14 shots over one flash. Mean brightness of 255: from 37 down to 19 during the flash before, 35.6 to 36.9 now.
+  Two new unit tests for the direction.
+- **Not checked.** Whether light of a pack's own falls from the right side during a flash; other packs in the End; OpenGL; a real card.
+
 ## 2026-12-28: Pumice's water looks much more like Complementary's
 *Where: cloud session. Commit: this one, on `feat/pumice-clear-water` (on `feat/pumice-fog-at-the-edge` 5dca1f9).*
 

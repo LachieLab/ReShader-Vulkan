@@ -171,6 +171,14 @@ public final class FrameUniforms implements AutoCloseable {
 		return true;
 	}
 
+	/** The place of the End's flash in view space, 100 away like the sun's; the angles in degrees, turned as the game's sky does. */
+	static Vector3f endFlashPosition(Matrix4fc modelView, float xAngle, float yAngle) {
+		return new Matrix4f(modelView)
+			.rotateY((float) Math.toRadians(180.0 - yAngle))
+			.rotateX((float) Math.toRadians(-90.0 - xAngle))
+			.transformDirection(new Vector3f(0.0f, 100.0f, 0.0f));
+	}
+
 	public void update(GameRenderer gameRenderer, Matrix4f gameProjection, int width, int height) {
 		Minecraft mc = Minecraft.getInstance();
 		LevelRenderState levelState = gameRenderer.gameRenderState().levelRenderState;
@@ -300,6 +308,9 @@ public final class FrameUniforms implements AutoCloseable {
 		this.put("fogShape", 0);
 		this.put("cloudHeight", levelState.cloudHeight);
 		this.put("endFlashIntensity", sky.endFlashIntensity);
+		// Where the game draws the flash in the sky of the End. Without a flash it is a direction all the same: packs normalize it.
+		Vector3f flash = endFlashPosition(this.modelView, sky.endFlashXAngle, sky.endFlashYAngle);
+		this.put("endFlashPosition", flash.x, flash.y, flash.z);
 
 		FogType fogType = camera.fogType;
 		this.put("isEyeInWater", fogType == FogType.WATER ? 1 : fogType == FogType.LAVA ? 2 : fogType == FogType.POWDER_SNOW ? 3 : 0);
