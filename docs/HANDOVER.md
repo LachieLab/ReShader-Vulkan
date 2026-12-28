@@ -33,7 +33,7 @@ working first, then fast.
 
 ## State
 
-- Version in `gradle.properties`: `0.1.23`, a test build: 0.1.11 (fog, water of other mods, Pumice's new water), the four fixes below (0.1.12), steadier water reflections (0.1.13), darker caves, nights and hands in Pumice (0.1.14), darker indoor shadows and shorter torch light there (0.1.15), no more block faces that pass for the next block (0.1.17), steady shadows in Pumice (0.1.18), shadows of distant terrain (0.1.19), softer, warmer light with a glow in Pumice (0.1.20; 0.1.22 is these two together), and Pumice's own clouds, rain sky and night sky (0.1.23). The last release is 0.1.5
+- Version in `gradle.properties`: `0.1.24`, a test build: 0.1.11 (fog, water of other mods, Pumice's new water), the four fixes below (0.1.12), steadier water reflections (0.1.13), darker caves, nights and hands in Pumice (0.1.14), darker indoor shadows and shorter torch light there (0.1.15), no more block faces that pass for the next block (0.1.17), steady shadows in Pumice (0.1.18), shadows of distant terrain (0.1.19), softer, warmer light with a glow in Pumice (0.1.20; 0.1.22 is these two together), Pumice's own clouds, rain sky and night sky (0.1.23), and its sunset, End sky and Nether air (0.1.24). The last release is 0.1.5
   (2026-12-28). 0.1.6, 0.1.9, 0.1.16 and 0.1.21 were never built. All branches named below are in `main`.
 - New since 0.1.5, on `fix/end-flash-darkens-bsl`, `fix/depth-of-field-blurs-everything`, `fix/dull-copper-bulbs-and-jigsaws` and
   `fix/pumice-missing-light-blocks`, one on top of the other: packs get `endFlashPosition`, `centerDepthSmooth` and `atlasSize`, which were always zero.
@@ -58,6 +58,9 @@ working first, then fast.
 - New since 0.1.5, on `feat/pumice-clouds-and-rain-sky`: Pumice hides the game's clouds (`clouds=off`) and draws its own in `program/deferred.glsl`
   (`lib/clouds.glsl`), from the game's texture. `cloudTime`, which was always zero, now says how far the clouds have drifted, and `reshaderClouds` is 1
   while the game draws clouds (`GameClouds`): 0 with *Clouds* off, in dimensions without them and where another mod draws its own.
+- New since 0.1.5, on `feat/pumice-sunset-end-nether`: the horizon under a low sun has colours of its own in Pumice (`pumiceBand` towards the sun,
+  `pumiceAway` opposite, by the height of the sun, in `shaders.properties`); the glow of the End's sky is mostly kept out of its fog (`endVeil`), or the
+  pillars turn pale; in the Nether lava and fire shine through the fog (`burning` in `program/gbuffers.glsl`).
 - The game's clouds are drawn with the game's own shader; `gbuffers_clouds` of a pack is not used. What is drawn that late (the clouds of
   Better Clouds) Pumice puts into the fog of rain in `program/tonemap.glsl`, its last composite program and the one that always runs.
 - Pumice's fog takes the colour of the sky only where there is light from the sky, at the spot or at the camera (`fogOpen` in `lib/fog.glsl`).
@@ -215,6 +218,7 @@ speed runs of Pumice on it, on Vulkan and OpenGL, with and without Scoria (2026-
 - Pumice's steady shadows on a graphics card: their look while walking, and what they cost.
 - Shadows of distant terrain in motion on a graphics card, and what Pumice's farther shadow map costs there (the shadows themselves cost
   5 to 7 % of a frame on an RTX 5090 at 4K, with the map at 128 blocks).
+- Pumice's sunset, End sky and Nether air of 0.1.24 on a real display, in biomes other than those of the scene, and with Scoria.
 - Pumice's clouds on a graphics card: their look while they drift and the camera moves, and what they cost.
 - Pumice's water reflections since 0.1.13 on a graphics card, above all while the camera turns, and what they cost there.
 - The speed of Pumice on a real graphics card with Sodium, on AMD or Intel, or while moving.

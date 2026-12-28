@@ -75,6 +75,10 @@ vec3 fogColorAt(vec3 playerPos) {
     vec3 dir = normalize(playerPos);
     if (isEyeInWater == 1) return underwaterColor(dir);
     if (isEyeInWater != 0) return pumiceFog * (isEyeInWater == 2 ? 2.0 : 1.0);
+#ifdef END
+    // The glow stands far behind the islands; before them there is only a little of it.
+    return endHaze(dir) + endVeil(dir) * 0.3;
+#else
     // Haze in front of a mountain has the colour of the horizon. What is at the very end has the sky right behind it
     // and has to be lost in it.
     float atEnd = smoothstep(0.6, 0.95, length(playerPos.xz) / terrainEnd(playerPos.xz));
@@ -82,6 +86,7 @@ vec3 fogColorAt(vec3 playerPos) {
     atEnd = max(atEnd, smoothstep(0.6, 0.95, 1.0 - exp(-length(playerPos) * pumiceRainFog)));
     dir.y *= dir.y > 0.0 ? mix(0.35, 1.0, atEnd) : atEnd;
     return skyGradient(normalize(dir));
+#endif
 }
 
 vec3 applyFog(vec3 color, vec3 playerPos) {

@@ -5,6 +5,21 @@ rule are in [`CLAUDE.md`](../CLAUDE.md). Releases have their own notes in `docs/
 state of things now is in [`HANDOVER.md`](HANDOVER.md). Entries before 2026-12-10 were not kept; for
 those, read `git log` and the release notes.
 
+## 2026-12-29: Pumice's sunset, the sky of the End and the air of the Nether
+*Where: cloud session. Commit: this one, on `feat/pumice-sunset-end-nether` (on `feat/pumice-clouds-and-rain-sky` e70e8d0, 0.1.23).*
+
+- **What and why.** Left open by the entry below; the owner saw pictures of a trial next to Complementary (compared by picture only) and asked for all three.
+  - A low sun: the horizon goes from pale over gold and orange to rose by the height of the sun, stronger towards it than opposite. Once it has set, only a
+    band above the land glows, where before everything stood in orange fog. The light on the ground turns warm earlier in the afternoon.
+  - The End: a violet glow over the horizon with faint rays, and stars. Its light is a little weaker and more violet.
+  - The Nether: the air glows in the colour of the biome's fog, more low down than overhead, and far lava and fire shine through it.
+- **Checked.** Software drivers, 1280 by 720: the scenes "Sky, clouds and weather" and "The Nether and the End" on Vulkan, the first on OpenGL as well, the
+  second with Sodium 0.9.4. The second ran on OpenGL as a trial with the same colours. Land at noon, 5th / 50th / 95th percentile: 160 / 172 / 183 before
+  and after. Speed on lavapipe over ten views at sunset, in the Nether and the End, two runs each: 4.3 and 5.3 frames a second before, 5.0 and 5.1 after, less than
+  runs differ by. `./gradlew build`: 81 tests, 1 skipped, 0 failed.
+- **Not checked.** A real card, a sunset in rain, Scoria's distant terrain with these colours, the flash in the End, dimensions of other mods.
+- **Left open.** Late afternoon is still less warm on the ground than in Complementary.
+
 ## 2026-12-28: Pumice draws its own clouds, and rain, night and caves have the right colour
 *Where: cloud session. Commit: this one, on `feat/pumice-clouds-and-rain-sky` (on `feat/pumice-soft-light-and-glow` f3e973c, 0.1.22).*
 

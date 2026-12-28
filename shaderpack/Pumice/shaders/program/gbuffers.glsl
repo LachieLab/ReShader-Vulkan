@@ -142,6 +142,11 @@ uniform int renderStage;
 #include "/lib/fog.glsl"
 #include "/lib/shadow.glsl"
 
+#ifdef NETHER
+    // How much of what is drawn is lava, fire or the like.
+    float burning = 0.0;
+#endif
+
 // The light map coordinates as block light and sky light, 0 to 1.
 vec2 lightLevels() {
     return clamp((lmCoord - 1.0 / 32.0) * (32.0 / 30.0), 0.0, 1.0);
@@ -386,6 +391,9 @@ void main() {
             float shine = 1.0 + 2.2 * EMISSIVE_STRENGTH;
             // Lava glows all over, but its bright veins far more than its crust.
             if (abs(blockId - float(ID_LAVA)) < 0.5) shine *= mix(0.4, 1.8, smoothstep(0.38, 0.72, luma(color.rgb)));
+            #ifdef NETHER
+                burning = glow;
+            #endif
             lit = mix(lit, albedo * shine, glow * min(EMISSIVE_STRENGTH * 4.0, 1.0));
             // Coloured light finds lights by these blocks. A warm one is known by its kind; of any other it takes
             // the colour from the texels that glow; a red or blue flame is bright in one channel only.
@@ -471,6 +479,10 @@ void main() {
     #endif
     if (hasSkylight == 1) fogOpen = max(smoothstep(0.0, 0.5, levels.y), smoothstep(0.0, 0.5, float(eyeBrightnessSmooth.y) / 240.0));
     color.rgb = applyFog(lit, playerPos);
+    #ifdef NETHER
+        // Lava and fire shine through the smoke, though not at the very end of the world.
+        color.rgb = mix(color.rgb, lit, 0.5 * burning * (1.0 - smoothstep(0.7, 1.0, dist / far)));
+    #endif
     #ifdef GB_HAND
         color.rgb = lit;
         material = MAT_HAND;

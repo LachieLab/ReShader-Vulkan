@@ -72,7 +72,12 @@ void main() {
 
         // The game drew the sun, moon and stars on black; the sky goes behind them.
         #ifdef END
+            // Stars, one in every few hundred cells of the sky.
+            vec3 cell = floor(direction * 110.0);
+            float star = fract(sin(dot(cell, vec3(12.99, 78.23, 37.72))) * 43758.5453);
+            float middle = length(direction * 110.0 - cell - 0.5);
             vec3 sky = skyGradient(direction) + color;
+            sky += vec3(0.75, 0.62, 1.0) * step(0.994, star) * (1.0 - smoothstep(0.05, 0.35, middle)) * smoothstep(0.0, 0.3, direction.y);
         #else
             vec3 sky = skyGradient(direction) + color * smoothstep(-0.03, 0.1, direction.y);
         #endif

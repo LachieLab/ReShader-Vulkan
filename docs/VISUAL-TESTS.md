@@ -92,6 +92,17 @@ Look at: whether clouds are lit from the side of the sun, fade into the haze and
 the clouds as well (y 230, looking down). Once with the game's *Clouds* off, once with Better Clouds: there must be none of Pumice's.
 In a sealed dark cave there must be no blue haze and no edge in it.
 
+## The Nether and the End
+
+In the world of the test harness (warped forest over a lava sea, a glowstone ceiling, soul sand valley, crimson fires, basalt deltas; the End from its ring of pillars):
+
+```
+/execute in minecraft:the_nether run tp @s 185.5 78.5 -90.5 30 5;gbuffers:0;gbuffers:0;gbuffers:0;final;/execute in minecraft:the_nether run tp @s 39.5 87.5 8.5 30 5;gbuffers:0;gbuffers:0;final;/execute in minecraft:the_nether run tp @s -329.5 37.5 371.5 -30 0;gbuffers:0;gbuffers:0;gbuffers:0;final;/execute in minecraft:the_nether run tp @s 87.5 70.5 29.5 120 5;gbuffers:0;gbuffers:0;gbuffers:0;final;/execute in minecraft:the_nether run tp @s 257.5 60.5 -52.5 60 0;gbuffers:0;gbuffers:0;gbuffers:0;final;/execute in minecraft:the_end run tp @s 50 75 0 90 5;gbuffers:0;gbuffers:0;gbuffers:0;final;/execute in minecraft:the_end run tp @s 20 66 20 135 -5;gbuffers:0;final;/execute in minecraft:the_end run tp @s 50 75 0 -90 -20;final;/execute in minecraft:overworld run tp @s 300.5 121 182.5
+```
+
+Look at: whether the air has the colour of the biome and is brighter low down than overhead, whether far lava still glows, whether pillars in the End
+stand out dark against the sky, and whether the glow of that sky has a seam anywhere all round.
+
 ## Fog at the end of the terrain, and in rain
 
 In clear weather at noon, from 30 blocks above the land, pitch 8, several directions: the land must melt into the sky, with no pale rim, no hard

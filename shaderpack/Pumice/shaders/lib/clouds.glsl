@@ -45,9 +45,9 @@ vec4 cloudsAt(vec3 dir, float scene) {
     // The rim, where little cloud lies ahead, lets light through.
     float rim = 1.0 - smoothstep(0.0, 0.5, cloudInside(at + dir * 5.0));
     float day = smoothstep(-0.2, 0.1, pumiceSunHeight);
-    vec3 color = pumiceSkyLight * mix(0.12, 0.78 + 0.32 * up, day) + pumiceLight * (0.06 + 0.16 * up + 0.14 * open + 0.12 * rim);
+    vec3 color = pumiceSkyLight * (1.0 - 0.6 * pumiceDusk) * mix(0.12, 0.78 + 0.32 * up, day) + pumiceLight * (0.06 + 0.16 * up + 0.14 * open + 0.12 * rim);
     // After sunset the clouds still catch the light that has left the ground.
-    color += vec3(1.0, 0.36, 0.15) * pumiceDusk * (0.10 + 0.18 * up + 0.1 * rim);
+    color += vec3(1.0, 0.44, 0.24) * pumiceDusk * (0.18 + 0.20 * up + 0.16 * rim);
     float away = 1.0 - exp(-t * t / 360000.0);
     away = max(away, 1.0 - exp(-t * pumiceRainFog));
     return vec4(mix(color, skyGradient(dir), away), 0.92);
