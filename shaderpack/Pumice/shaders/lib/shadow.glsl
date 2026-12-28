@@ -17,8 +17,9 @@ vec3 distortShadow(vec3 clip) {
 }
 
 #ifdef SHADOW_LOOKUP
-// Light reaching a point, 0 to 1 per channel. playerPos is relative to the camera in world axes.
-vec3 shadowLight(vec3 playerPos, vec3 worldNormal, float ndl, float skyLight) {
+// Light reaching a point, 0 to 1 per channel. playerPos is relative to the camera in world axes. Past the shadow map, beyond is how much
+// of the light the thing itself lets through to the point.
+vec3 shadowLight(vec3 playerPos, vec3 worldNormal, float ndl, float skyLight, float beyond) {
     // Without sky light there is no sun to speak of; this also stops leaks deep underground.
 #if !defined SHADOWS || defined NETHER
     return vec3(smoothstep(0.55, 0.95, skyLight));
@@ -34,8 +35,9 @@ vec3 shadowLight(vec3 playerPos, vec3 worldNormal, float ndl, float skyLight) {
     clip += mat3(shadowProjection) * (mat3(shadowModelView) * offset);
 
     float edge = max(abs(clip.x), abs(clip.y));
-    float inside = 1.0 - smoothstep(0.86, 0.98, edge);
-    if (inside <= 0.0 || abs(clip.z) >= 1.0) return vec3(smoothstep(0.55, 0.95, skyLight));
+    // Slowly, over the outer half, so that no edge of shadows moves along with the player.
+    float inside = 1.0 - smoothstep(0.45, 0.97, edge);
+    if (inside <= 0.0 || abs(clip.z) >= 1.0) return vec3(beyond * smoothstep(0.55, 0.95, skyLight));
 
     vec3 pos = distortShadow(clip) * 0.5 + 0.5;
     float bias = 0.00012;
@@ -70,7 +72,7 @@ vec3 shadowLight(vec3 playerPos, vec3 worldNormal, float ndl, float skyLight) {
         light *= texture2D(shadowcolor0, pos.xy).rgb;
     }
 #endif
-    return mix(vec3(smoothstep(0.55, 0.95, skyLight)), light, inside) * open;
+    return mix(vec3(beyond * smoothstep(0.55, 0.95, skyLight)), light, inside) * open;
 #endif
 }
 #endif

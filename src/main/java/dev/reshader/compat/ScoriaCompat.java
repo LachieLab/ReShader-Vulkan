@@ -4,6 +4,7 @@ import com.mojang.renderpearl.api.commands.RenderPass;
 import dev.reshader.ReShader;
 import dev.reshader.render.ShaderRenderer;
 import net.fabricmc.loader.api.FabricLoader;
+import org.joml.Matrix4f;
 
 import java.lang.invoke.MethodHandle;
 import java.lang.invoke.MethodHandles;
@@ -23,7 +24,7 @@ public final class ScoriaCompat {
 
 	private static final ScoriaCompat INSTANCE = find();
 
-	private final MethodHandle drawSeenThrough, reach, reachAround;
+	private final MethodHandle drawSeenThrough, reach, reachAround, prepareShadows, drawShadows;
 	private final List<String> varyings;
 	private final String vertexSource, fragmentSource;
 
@@ -38,6 +39,15 @@ public final class ScoriaCompat {
 			ReShader.LOGGER.info("This Scoria only says how far its terrain goes at most: the fog at its end is the same all round");
 		}
 		this.reachAround = around;
+		MethodHandle prepare = null, draw = null;
+		try {
+			prepare = lookup.findStatic(api, "prepareShadows", MethodType.methodType(boolean.class, Matrix4f.class, float.class));
+			draw = lookup.findStatic(api, "drawShadows", MethodType.methodType(void.class, RenderPass.class));
+		} catch (NoSuchMethodException e) {
+			ReShader.LOGGER.info("This Scoria's distant terrain casts no shadows");
+		}
+		this.prepareShadows = prepare;
+		this.drawShadows = draw;
 		this.varyings = (List<String>) lookup.findStatic(api, "varyings", MethodType.methodType(List.class)).invokeExact();
 		this.vertexSource = (String) lookup.findStatic(api, "vertexSource", MethodType.methodType(String.class)).invokeExact();
 		this.fragmentSource = (String) lookup.findStatic(api, "fragmentSource", MethodType.methodType(String.class)).invokeExact();
@@ -102,6 +112,24 @@ public final class ScoriaCompat {
 		if (INSTANCE == null) return false;
 		try {
 			return (boolean) INSTANCE.drawSeenThrough.invokeExact(pass);
+		} catch (Throwable t) {
+			throw new IllegalStateException(t);
+		}
+	}
+
+	/** Gets ready to draw distant terrain into the shadow map, with no pass open; false when there is nothing to draw. */
+	public static boolean prepareShadows(Matrix4f light, float distance) {
+		if (INSTANCE == null || INSTANCE.drawShadows == null) return false;
+		try {
+			return (boolean) INSTANCE.prepareShadows.invokeExact(light, distance);
+		} catch (Throwable t) {
+			throw new IllegalStateException(t);
+		}
+	}
+
+	public static void drawShadows(RenderPass pass) {
+		try {
+			INSTANCE.drawShadows.invokeExact(pass);
 		} catch (Throwable t) {
 			throw new IllegalStateException(t);
 		}

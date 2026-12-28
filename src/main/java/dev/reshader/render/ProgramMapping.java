@@ -133,7 +133,8 @@ public final class ProgramMapping {
 		} else if (isSodiumTerrain(pipeline, vertex)) {
 			// Sodium draws the same layers as the game's terrain pipelines, under the same names.
 			shader = "core/terrain";
-		} else if (isScoria(vertex) && phase != Phase.SHADOW) {
+		} else if (isScoria(vertex)) {
+			if (phase == Phase.SHADOW) return location.contains("translucent") ? null : new Target(ProgramId.SHADOW_CUTOUT, STAGE_TERRAIN_CUTOUT);
 			return location.contains("translucent") ? new Target(ProgramId.WATER, STAGE_TERRAIN_TRANSLUCENT) : new Target(ProgramId.TERRAIN_SOLID, STAGE_TERRAIN_SOLID);
 		} else {
 			return null;
