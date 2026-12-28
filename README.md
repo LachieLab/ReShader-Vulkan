@@ -152,7 +152,8 @@ Distant terrain drawn by Scoria is lit by the pack too, with a Scoria that has t
 0.1.0-beta.2). Its land goes through the pack's terrain programs and its water through the pack's water
 program, and packs are told a `far` that lies where the distant terrain ends. Not there yet: distant
 terrain does not cast shadows, ice and stained glass in the distance are treated as water, and a pack's
-own programs for distant terrain (`dh_terrain` and the like) are not used.
+own programs for distant terrain (`dh_terrain` and the like) are not used. Seen working with Pumice, Complementary
+Reimagined and BSL; with MakeUp UltraFast its fog sometimes hides distant terrain altogether.
 
 ## Performance
 

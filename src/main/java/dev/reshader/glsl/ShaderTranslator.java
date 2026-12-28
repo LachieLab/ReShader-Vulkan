@@ -1689,6 +1689,7 @@ public final class ShaderTranslator {
 		sb.append(adapterDecls);
 		sb.append('\n');
 
+		if (adapter.readsAlbedo()) st.samplerDecls.putIfAbsent(adapter.albedoSampler(), "sampler2D");
 		for (Map.Entry<String, String> s : st.samplerDecls.entrySet()) {
 			sb.append("uniform ").append(s.getValue()).append(' ').append(s.getKey()).append(";\n");
 			result.samplers.putIfAbsent(s.getKey(), s.getValue());

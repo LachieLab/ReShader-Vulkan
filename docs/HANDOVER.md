@@ -174,7 +174,8 @@ speed runs of Pumice on it, on Vulkan and OpenGL, with and without Scoria (2026-
 - The speed of Pumice on a real graphics card with Sodium, on AMD or Intel, or while moving.
 - OpenGL on a real card other than that RTX 5090, on a real old driver, with any pack but Pumice, in the Nether and
   the End.
-- Distant terrain of Scoria with any pack but Pumice, on a server, in the Nether and the End.
+- Distant terrain of Scoria with packs other than Pumice, Complementary Reimagined and BSL, on a server, in the Nether and the End.
+  With MakeUp UltraFast it vanishes in fog on some starts of the game, for a reason not found (2026-12-28, see the DEVLOG).
 - The instance packs (`.mrpack`): never imported into a launcher after being repacked.
 - Anything on AMD beyond one reporter's logs.
 

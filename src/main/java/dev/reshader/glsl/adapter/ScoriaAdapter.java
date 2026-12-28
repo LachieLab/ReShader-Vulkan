@@ -38,6 +38,11 @@ public final class ScoriaAdapter implements VertexAdapter {
 	}
 
 	@Override
+	public boolean readsAlbedo() {
+		return true;
+	}
+
+	@Override
 	public String albedoRead() {
 		return "scoria_texel()";
 	}
@@ -66,7 +71,7 @@ public final class ScoriaAdapter implements VertexAdapter {
 	@Override
 	public String vertexDecls(Set<String> used) {
 		StringBuilder sb = new StringBuilder(8192);
-		sb.append(BLOCKS).append("uniform sampler2D Sampler0;\n");
+		sb.append(BLOCKS);
 		sb.append("bool rs_unwanted;\n");
 		sb.append(HostAdapter.matrixGlobals());
 		sb.append(HostAdapter.VERTEX_GLOBALS);

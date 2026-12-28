@@ -50,6 +50,11 @@ public interface VertexAdapter {
 		return "";
 	}
 
+	/** Whether the adapter's own functions read the {@link #albedoSampler}, in both stages: it is then declared whether the pack does so or not. */
+	default boolean readsAlbedo() {
+		return false;
+	}
+
 	/** What takes the place of every read of the {@link #albedoSampler} in the pack's fragment stage, or null to leave them. */
 	default String albedoRead() {
 		return null;

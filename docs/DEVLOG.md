@@ -5,6 +5,21 @@ rule are in [`CLAUDE.md`](../CLAUDE.md). Releases have their own notes in `docs/
 state of things now is in [`HANDOVER.md`](HANDOVER.md). Entries before 2026-12-10 were not kept; for
 those, read `git log` and the release notes.
 
+## 2026-12-28: Packs other than Pumice light Scoria's distant terrain
+*Where: cloud session. Commit: this one, on `fix/distant-terrain-in-other-packs`.*
+
+- **What and why.** The owner saw a clear circle around the player inside which Complementary lit the world, and none of its light
+  beyond. The log of his game said why: `'Sampler0' : redefinition`, and distant terrain fell back to its own shaders. `ScoriaAdapter`
+  declared the block texture in the vertex stage, and so did the translator wherever the pack's vertex program reads that texture
+  itself. Now only the translator declares it, asked by the adapter (`VertexAdapter.readsAlbedo`).
+- **Checked.** Reproduced first, on Vulkan and OpenGL, with Complementary Reimagined r5.10.1. After the change, software drivers, Scoria
+  `827b706`, render distance 4: Complementary and BSL 10.1.10 light distant land and water like the near ones, by day and at sunset, with
+  and without Sodium 0.9.3; Pumice looks as before. No compile error in any run.
+- **Not checked.** A real card, the Nether and the End, a server.
+- **Left open.** MakeUp UltraFast 9.6b: on some starts of the game its fog covers distant terrain fully from the render distance on, on
+  others it does not, same world and place, both backends. Its colour buffers hold the right terrain colour in a good run; no bad run
+  was caught in that view. Not the value of `mc_chunkFade`: with 1 in place of -1 it still happened.
+
 ## 2026-12-28: The branches of 23 December are on `main`
 *Where: cloud session. Commit: this one, on `main`. Documents only.*
 
