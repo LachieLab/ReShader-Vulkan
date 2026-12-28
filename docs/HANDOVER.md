@@ -62,6 +62,7 @@ working first, then fast.
   - Pack programs read block and entity textures nearest-filtered, so close-up textures stay
     pixelated, as on OpenGL. The game's Vulkan renderer binds them linear and picks the texel in
     its own shaders (2026-12-16).
+  - The sky below the horizon is drawn while a pack is on (`SkyRendererMixin`), so the pack's sky program colours it (2026-12-28).
   - The "Shader Packs..." button in Video Settings no longer doubles when the GUI scale changes.
   A jar built from `main` now is still named `…alpha.7…` although it differs from the released one.
 - Published releases, all pre-releases: alpha.1, alpha.3, alpha.4, alpha.5, alpha.7. alpha.2 and

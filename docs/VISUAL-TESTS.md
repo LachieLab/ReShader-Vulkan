@@ -74,6 +74,11 @@ Rain (`/weather rain`), the Nether (`/execute in minecraft:the_nether run tp @s 
 (`/execute in minecraft:the_end run tp @s 20 70 0 90 10`). A run that visits another dimension
 leaves the player there; the scenes above start by going back to the overworld for that reason.
 
+## Horizon
+
+`time set 12500` in clear weather, from a high place, looking away from the sun and across it: yaw 180 and -60, pitch 5 and 20. Between
+the pack's sky and the land there must be no strip or slanted edge of another colour.
+
 ## Switching and close-ups
 
 Any change to how terrain is built or drawn: views `final;off;final;on;final` (the `off` and `on`

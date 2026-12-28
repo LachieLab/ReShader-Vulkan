@@ -1190,6 +1190,10 @@ public final class WorldPipeline implements AutoCloseable {
 			source.getShaders().get(ShaderType.FRAGMENT), phase, outcome);
 	}
 
+	Vector4f fogColor() {
+		return this.uniforms.fogColor;
+	}
+
 	float sunPathRotation() {
 		return this.uniforms.sunPathRotation;
 	}

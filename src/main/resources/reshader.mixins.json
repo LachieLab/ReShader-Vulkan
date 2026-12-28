@@ -28,6 +28,7 @@
 		"SectionCompilerMixin",
 		"SectionCompilerResultsMixin",
 		"SectionRenderDispatcherMixin",
+		"SkyRendererMixin",
 		"VulkanCommandEncoderAccessor",
 		"VulkanFeatureSetsMixin",
 		"VulkanGpuSurfaceMixin",

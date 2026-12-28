@@ -28,6 +28,7 @@ import net.minecraft.client.renderer.item.ItemStackRenderState;
 import net.minecraft.world.item.BlockItem;
 import net.minecraft.world.item.ItemStack;
 import org.joml.Matrix4f;
+import org.joml.Vector4f;
 import org.joml.Vector4fc;
 
 import java.nio.file.Files;
@@ -85,6 +86,11 @@ public final class ShaderRenderer {
 
 	public static boolean isRenderingWorld() {
 		return frame != null;
+	}
+
+	/** The colour of the game's fog this frame; only while {@link #isRenderingWorld()}. */
+	public static Vector4f fogColor() {
+		return frame.fogColor();
 	}
 
 	public static ShaderPack pack() {

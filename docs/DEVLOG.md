@@ -5,6 +5,17 @@ rule are in [`CLAUDE.md`](../CLAUDE.md). Releases have their own notes in `docs/
 state of things now is in [`HANDOVER.md`](HANDOVER.md). Entries before 2026-12-10 were not kept; for
 those, read `git log` and the release notes.
 
+## 2026-12-28: No strip of the wrong colour at the horizon
+*Where: cloud session. Commit: this one, on `fix/sky-below-the-horizon` (on top of `fix/distant-terrain-in-other-packs`).*
+
+- **What and why.** In the owner's screenshots a pale strip lay between Complementary's sky and the sea, worst at sunset. The game draws
+  its sky as a disc that ends a little above the horizon; below it shows the colour the picture was cleared to. The pack's sky program never
+  ran there. While a pack is on, `SkyRendererMixin` now closes the sky from the rim of that disc downwards with a cone in the colour of
+  the fog, through the same pipeline and so the same program. Without a pack nothing changes.
+- **Checked.** The strip was there without Scoria as well. Before and after at sunset (`time set 12500`) and by day, Vulkan and OpenGL,
+  software drivers: gone with Complementary; BSL, MakeUp and Pumice show no edge in the sky.
+- **Not checked.** A real card, view from below the horizon height (the game's dark disc), rain, blindness.
+
 ## 2026-12-28: Packs other than Pumice light Scoria's distant terrain
 *Where: cloud session. Commit: this one, on `fix/distant-terrain-in-other-packs`.*
 
