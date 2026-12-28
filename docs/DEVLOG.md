@@ -5,6 +5,14 @@ rule are in [`CLAUDE.md`](../CLAUDE.md). Releases have their own notes in `docs/
 state of things now is in [`HANDOVER.md`](HANDOVER.md). Entries before 2026-12-10 were not kept; for
 those, read `git log` and the release notes.
 
+## 2026-12-28: Lit copper bulbs and jigsaws glow in Complementary
+*Where: cloud session. Commit: this one, on `fix/dull-copper-bulbs-and-jigsaws` (on `fix/depth-of-field-blurs-everything`).*
+
+- **What and why.** Found by reading the code: `atlasSize` was never filled, and packs that find a texel's place in its block by it got nothing. It is the
+  size of the atlas of blocks now, for every program.
+- **Checked.** Vulkan, software drivers, Complementary Reimagined r5.10.1 at noon: jigsaws and copper bulbs, dull before, glow.
+- **Not checked.** Entities, whose textures are of another size, for which the pack format gives that size; OpenGL; a real card; other packs.
+
 ## 2026-12-28: Depth of field focuses on what is looked at
 *Where: cloud session. Commit: this one, on `fix/depth-of-field-blurs-everything` (on `fix/end-flash-darkens-bsl`).*
 

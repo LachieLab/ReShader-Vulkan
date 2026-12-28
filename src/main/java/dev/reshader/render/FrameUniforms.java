@@ -2,6 +2,7 @@ package dev.reshader.render;
 
 import com.mojang.blaze3d.systems.RenderSystem;
 import com.mojang.renderpearl.api.buffers.GpuBuffer;
+import com.mojang.renderpearl.api.textures.GpuTexture;
 import dev.reshader.compat.ScoriaCompat;
 import dev.reshader.terrain.BlockIds;
 import dev.reshader.glsl.ClipSpace;
@@ -15,6 +16,7 @@ import net.minecraft.client.renderer.GameRenderer;
 import net.minecraft.client.renderer.state.level.CameraRenderState;
 import net.minecraft.client.renderer.state.level.LevelRenderState;
 import net.minecraft.client.renderer.state.level.SkyRenderState;
+import net.minecraft.client.renderer.texture.TextureAtlas;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Holder;
 import net.minecraft.world.effect.MobEffectInstance;
@@ -255,6 +257,9 @@ public final class FrameUniforms implements AutoCloseable {
 		this.put("viewWidth", (float) width);
 		this.put("viewHeight", (float) height);
 		this.put("aspectRatio", (float) width / (float) height);
+		// Of the atlas of blocks, for every program: a texture of an entity's own is not told apart.
+		GpuTexture atlas = mc.getTextureManager().getTexture(TextureAtlas.LOCATION_BLOCKS).getTexture();
+		this.put("atlasSize", atlas.getWidth(0), atlas.getHeight(0));
 		this.put("pixelSizeX", 1.0f / width);
 		this.put("pixelSizeY", 1.0f / height);
 		this.put("near", 0.05f);
