@@ -33,7 +33,7 @@ working first, then fast.
 
 ## State
 
-- Version in `gradle.properties`: `0.1.13`, a test build: 0.1.11 (fog, water of other mods, Pumice's new water), the four fixes below (0.1.12) and steadier water reflections. The last release is 0.1.5
+- Version in `gradle.properties`: `0.1.14`, a test build: 0.1.11 (fog, water of other mods, Pumice's new water), the four fixes below (0.1.12), steadier water reflections (0.1.13) and darker caves, nights and hands in Pumice. The last release is 0.1.5
   (2026-12-28). 0.1.6 is kept for darker caves in Pumice, which this build does not have; 0.1.9 was never built.
 - New since 0.1.5, on `fix/end-flash-darkens-bsl`, `fix/depth-of-field-blurs-everything`, `fix/dull-copper-bulbs-and-jigsaws` and
   `fix/pumice-missing-light-blocks`, one on top of the other: packs get `endFlashPosition`, `centerDepthSmooth` and `atlasSize`, which were always zero.
@@ -55,6 +55,8 @@ working first, then fast.
   - Pumice's tone curve is gentler: softer texture contrast, lighter shadows (2026-12-15).
   - Pumice's block light falls off somewhat faster, towards a pool of light around a torch; the
     owner set the amount (torch room of the cave scene at a middle brightness of 64) (2026-12-15).
+  - Pumice's caves, unlit places, nights and lit hands are darker, close to Complementary's; noon is as it was, and is to stay so, at the
+    owner's word (2026-12-28).
   - Issue 1 write-up: the problem came with Vulkan, with or without ReShader.
   - Pumice has coloured block light: lights once seen are remembered in a grid around the player
     and colour their surroundings from out of view too (2026-12-16). On lavapipe it costs about a
@@ -196,7 +198,7 @@ speed runs of Pumice on it, on Vulkan and OpenGL, with and without Scoria (2026-
 - Pumice's coloured light anywhere but on lavapipe, in still shots and with the camera moved from place to place: its cost on a graphics card,
   walking and turning, placing and breaking lights, the option off, the Nether and the End.
 - Pumice's gentler tone curve and faster block-light falloff on a real display, in a natural cave,
-  in the Nether after the falloff change, and under water.
+  in the Nether after the falloff change, and under water; the darker light of 0.1.14 on a real display.
 - Pumice's water reflections since 0.1.13 on a graphics card, above all while the camera turns, and what they cost there.
 - The speed of Pumice on a real graphics card with Sodium, on AMD or Intel, or while moving.
 - OpenGL on a real card other than that RTX 5090, on a real old driver, with any pack but Pumice, in the Nether and

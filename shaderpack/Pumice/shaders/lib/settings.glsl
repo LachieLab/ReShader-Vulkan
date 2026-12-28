@@ -138,6 +138,9 @@ const bool shadowtex1Nearest = true;
 // The colour kept in the grid for lights that are warm by their kind (ID_WARM, candles, fire, lava).
 #define WARM_LIGHT vec3(1.0, 0.6, 0.2)
 
+// How much of the light of blocks and of the night sky reaches the player's hands.
+#define HAND_LIGHT 0.4
+
 // How much of the bloom is added to the image, by level.
 #if BLOOM_LEVEL == 1
     #define BLOOM_AMOUNT 0.4

@@ -180,7 +180,7 @@ vec3 blockLightColor(float level, vec3 spot) {
 #endif
     // Bright close to a light and falling away quickly, so a light makes a pool rather than an evenly lit room.
     float square = level * level;
-    return tint * (square * square * 2.65 + square * 0.32 + level * 0.05);
+    return tint * (square * square * level * 3.0 + square * 0.12 + level * 0.03);
 }
 
 // The game shades the faces of a block by direction; with a pack that is left to the shaders.
@@ -189,7 +189,7 @@ float faceShade(vec3 worldNormal) {
 }
 
 vec3 minimumLight() {
-    return vec3(0.016, 0.017, 0.02) * MIN_LIGHT + vec3(0.30) * nightVision;
+    return vec3(0.008, 0.0085, 0.01) * MIN_LIGHT + vec3(0.30) * nightVision;
 }
 
 #ifdef GB_WATER
@@ -345,7 +345,16 @@ void main() {
     // Where the sun does not shine on a side there is no shadow to look for: turned away from it, or it is not up.
     vec3 shadow = vec3(0.0);
     if ((direct > 0.0 || water) && sun.r > 0.0) shadow = shadowLight(playerPos, mat3(gbufferModelViewInverse) * normal, foliage ? 1.0 : ndl, levels.y, gl_FragCoord.xy);
-    vec3 ambient = skyLightColor() * skyAccess(levels.y) + blockLightColor(levels.x, playerPos + mat3(gbufferModelViewInverse) * normal * 0.5) + minimumLight();
+    vec3 fromSky = skyLightColor() * skyAccess(levels.y);
+    vec3 fromBlocks = blockLightColor(levels.x, playerPos + mat3(gbufferModelViewInverse) * normal * 0.5);
+    #ifdef GB_HAND
+        // Hands are close and pale, and with all of the light of a torch or the night they would outshine the world
+        // behind them. By day, under the open sky, they are lit like everything else.
+        float day = hasSkylight == 1 ? smoothstep(-0.1, 0.2, pumiceSunHeight) : 0.0;
+        if (hasSkylight == 1) fromSky *= mix(HAND_LIGHT, 1.0, day);
+        fromBlocks *= mix(HAND_LIGHT, 1.0, day * skyAccess(levels.y));
+    #endif
+    vec3 ambient = fromSky + fromBlocks + minimumLight();
     vec3 light = sun * shadow * direct + ambient * faceShade(worldNormal);
     vec3 lit = albedo * light;
 

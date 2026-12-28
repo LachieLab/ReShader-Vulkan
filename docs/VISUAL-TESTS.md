@@ -96,6 +96,14 @@ distance 4, `time set 6000`, seen from `0.5 97 -30 0 20`. No line may show in th
 the bed must be there under the island. Compare with the same view at render distance 10. For switching between packs:
 `final;pack:<another>;final`, whose last picture must look as when the game starts with that pack.
 
+## Dark places and lit hands
+
+For how dark the dark is, with an iron pickaxe in hand and `--username Tester`, so that the arm keeps its skin. A closed stone room without a light
+(`/fill 258 118 178 270 126 190 stone;/fill 260 120 180 268 124 188 air`, seen from `264.5 120 181.5 0 5`); a wide one with few torches
+(`/fill 228 118 178 256 126 206 stone;/fill 230 120 180 254 124 204 air`, torches at `242 120 187`, `232 120 194`, `250 120 192`,
+`244 120 200` and `238 120 202`, seen from `252.5 120 202.5 135 5` and `242.5 120 185.2 0 8`); a rainy night on grass, a block from a torch;
+and noon, which must not change. The arm by a torch must not outshine the ground next to it.
+
 ## Switching and close-ups
 
 Any change to how terrain is built or drawn: views `final;off;final;on;final` (the `off` and `on`

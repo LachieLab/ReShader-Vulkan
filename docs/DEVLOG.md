@@ -5,6 +5,29 @@ rule are in [`CLAUDE.md`](../CLAUDE.md). Releases have their own notes in `docs/
 state of things now is in [`HANDOVER.md`](HANDOVER.md). Entries before 2026-12-10 were not kept; for
 those, read `git log` and the release notes.
 
+## 2026-12-28: Pumice's caves, dark spots, nights and lit hands are darker
+*Where: cloud session. Commit: this one, on `fix/pumice-darker-caves` (on `fix/pumice-steady-reflections` fccb9b3).*
+
+- **What and why.** The owner and a friend found Pumice too bright next to Complementary: "daytime brightness is fine as is - it's just dark spots and
+  torch-lit caves aren't dark enough". Block light carried too far, so its curve falls off faster (`blockLightColor`); the light left where none reaches
+  is half of what it was (`minimumLight`); the night sky gives three quarters of its light (`shaders.properties`); hands take 0.4 of
+  the light of blocks and of the night sky (`HAND_LIGHT`), but all of it by day under the open sky. Version `0.1.14`.
+- **Checked.** Software drivers, 1280 by 720, with the Punchy mod's arms, Complementary Reimagined r5.10.1 for reference, all in ReShader. Vulkan, brightness of
+  the picture left of the hand, 5th / 50th / 95th percentile of 255, and the red of the arm:
+
+  | | 0.1.13 | 0.1.14 | Complementary |
+  |---|---|---|---|
+  | Noon | 40 / 128 / 189, arm 139 | 39 / 128 / 189, arm 140 | 38 / 141 / 209, arm 115 |
+  | Stone room, no light | 4 / 8 / 13, arm 11 | 2 / 5 / 7, arm 7 | 4 / 8 / 12, arm 8 |
+  | Stone room, five torches | 15 / 46 / 102, arm 24 | 9 / 31 / 90, arm 10 | 8 / 32 / 90, arm 11 |
+  | Rainy night, by a torch | 28 / 38 / 61, arm 119 | 26 / 36 / 51, arm 74 | 16 / 35 / 48, arm 67 |
+
+  OpenGL, before and after: torch room middle 61 to 45, arm by a torch 122 to 74; clear night middle 36 to 32; Nether middle 13 to 12.
+  `./gradlew build`: 81 tests, 1 skipped, 0 failed.
+- **Not checked.** A real card; Sodium; Scoria's distant terrain at night; the End; dusk and dawn; the scenes 1 and 2 of `VISUAL-TESTS.md` (the new scene there was
+  used instead). `MIN_LIGHT` and `EXPOSURE` other than the default.
+- **Left open.** Unlit stone is now a little darker than in Complementary; Cave Brightness 2.0 gives the old level.
+
 ## 2026-12-28: Pumice's water reflections hold still while the camera turns
 *Where: cloud session. Commit: this one, on `fix/pumice-steady-reflections` (on `fix/pumice-missing-light-blocks` 2198c06).*
 
