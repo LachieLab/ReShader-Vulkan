@@ -5,6 +5,18 @@ rule are in [`CLAUDE.md`](../CLAUDE.md). Releases have their own notes in `docs/
 state of things now is in [`HANDOVER.md`](HANDOVER.md). Entries before 2026-12-10 were not kept; for
 those, read `git log` and the release notes.
 
+## 2026-12-28: Release 0.1.5
+*Where: cloud session, published from the owner's computer. Commit: this one, on `main`.*
+
+- **What and why.** The owner asked for a pre-release of the newest build. It is the test build 0.1.5 as it was handed out, under the
+  same number; only documents changed since. Notes: `docs/releases/v0.1.5.md`. `README.md` and `docs/INSTALL.md` say beta in place of alpha.
+- **Checked.** `./gradlew build` on this commit: 78 tests, 1 skipped, 0 failed; the jar is the same, byte for byte, as the test build
+  (sha256 `425d073f…`). In each instance pack only the ReShader jar and the version strings differ from alpha.7's.
+- **Not checked.** The two instance packs were made from those of alpha.7 and not imported into a launcher. The Visually Cinematic one has
+  not been started with this version.
+- **Left open.** Steps 6 and 7 of `RELEASING.md` were skipped: the branch only carries files to whoever publishes, and they went to
+  the owner's computer directly.
+
 ## 2026-12-28: The fixes of today are on `main`
 *Where: cloud session. Commit: this one, on `main`. Documents only.*
 

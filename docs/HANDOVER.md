@@ -5,7 +5,7 @@ in the cloud or on the owner's computer. It is kept current by the rule in [`CLA
 a change that makes anything on this page untrue corrects the page in the same commit. What was done
 and when is in [`DEVLOG.md`](DEVLOG.md), newest first.
 
-Last checked against the repository and GitHub: 2026-12-23.
+Last checked against the repository and GitHub: 2026-12-28.
 
 ## The project in one paragraph
 
@@ -33,8 +33,8 @@ working first, then fast.
 
 ## State
 
-- Version in `gradle.properties`: `0.1.5`, a test build. The last release is `0.1.0-alpha.7`.
-- `main` is **ahead of alpha.7**; these are not in any release yet:
+- Version in `gradle.properties`: `0.1.5`. That is also the last release (2026-12-28).
+- New in 0.1.5 since alpha.7, the release before it:
   - Pumice has the mod's version: `Pumice-<version>.zip`, in the jar and in the shaderpacks folder.
     The mod removes the copy an earlier version installed and hands its settings and selection on.
   - Pumice's tone curve is gentler: softer texture contrast, lighter shadows (2026-12-15).
@@ -71,9 +71,9 @@ working first, then fast.
   - The shadow map is drawn before Scoria's distant terrain on every start (`LevelRendererMixin`, `order = 500`) (2026-12-28).
   - Torches, lanterns and other warm lights keep one colour in Pumice while the player moves (2026-12-28).
   - The "Shader Packs..." button in Video Settings no longer doubles when the GUI scale changes.
-  Every build handed out has a number of its own, `0.1.1`, `0.1.2` and so on, in
+- Every build handed out has a number of its own, `0.1.1`, `0.1.2` and so on, in
   `gradle.properties` and so in the file name (the owner's rule, 2026-12-28); a build that changes the code takes the next.
-- Published releases, all pre-releases: alpha.1, alpha.3, alpha.4, alpha.5, alpha.7. alpha.2 and
+- Published releases, all pre-releases: alpha.1, alpha.3, alpha.4, alpha.5, alpha.7, 0.1.5. alpha.2 and
   alpha.6 were never published; alpha.7 contains all of alpha.6.
 - Branches: `main`, and since 2026-12-23 one named branch per feature or fix, at the owner's ask. Those of
   2026-12-23 (`feat/opengl-support`, `feat/scoria-terrain`, `perf/pumice`, `perf/shadow-map`) and of 2026-12-28 (`fix/...`) are all in `main`. A `<alpha.N>-release-files` branch exists only between steps 6 and 8 of a
@@ -103,7 +103,7 @@ Ask before doing either.
    pushed (on push to such a branch, with `permissions: contents: write`, read the version from the
    jar's name and run `gh release create`). Nothing is committed.
 2. **When to cut a version.** alpha.5, alpha.6 and alpha.7 were cut without being asked for, because
-   a fix was ready. Since then changes have gone to `main` unreleased. Until the owner says
+   a fix was ready; 0.1.5 was asked for. Until the owner says
    otherwise: do not cut a version unasked.
 
 ## Releasing

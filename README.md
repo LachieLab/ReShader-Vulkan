@@ -6,7 +6,7 @@ ReShader loads Iris/OptiFine-format shader packs and drives them through Mojang'
 RenderPearl rendering API, so it works on either backend and alongside Sodium. (Iris has
 run on Vulkan as well since its version 1.12.3; ReShader is an independent implementation.)
 
-Status: **alpha**. It runs the packs listed below and the modpack it was built for. It has been run
+Status: **beta**. It runs the packs listed below and the modpack it was built for. It has been run
 on software Vulkan and OpenGL drivers and, on both, one NVIDIA card, and started on one AMD card. A [startup problem on that AMD card](docs/issues/0001-startup-freeze-amd-vulkan.md)
 (a freeze, later a flashing screen) went away when the driver's shader cache was reset in AMD's software.
 
@@ -150,8 +150,8 @@ detect it simply see that Iris is absent.
 Sodium is supported (terrain is drawn by Sodium, shaded by the pack). So is Better Clouds; with a pack that draws clouds of its own,
 switch one of the two off.
 
-Distant terrain drawn by Scoria is lit by the pack too, with a Scoria that has the interface for it (newer than its
-0.1.0-beta.2). Its land goes through the pack's terrain programs and its water through the pack's water
+Distant terrain drawn by Scoria is lit by the pack too, with Scoria 0.1.7 or newer (not public
+yet). Its land goes through the pack's terrain programs and its water through the pack's water
 program, and packs are told a `far` that lies where the distant terrain ends. Not there yet: distant
 terrain does not cast shadows, ice and stained glass in the distance are treated as water, and a pack's
 own programs for distant terrain (`dh_terrain` and the like) are not used. Seen working with Pumice, Complementary
