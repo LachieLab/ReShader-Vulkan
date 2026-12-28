@@ -5,6 +5,15 @@ rule are in [`CLAUDE.md`](../CLAUDE.md). Releases have their own notes in `docs/
 state of things now is in [`HANDOVER.md`](HANDOVER.md). Entries before 2026-12-10 were not kept; for
 those, read `git log` and the release notes.
 
+## 2026-12-28: The fixes of today are on `main`
+*Where: cloud session. Commit: this one, on `main`. Documents only.*
+
+- **What and why.** The owner asked for the merge and for a pre-release. `main` went forward from `12bdb7d` to `20bc53f`, without a merge
+  commit: versions 0.1.1 to 0.1.5, seven branches, the last of them `fix/makeup-fog-on-distant-terrain`. The pre-release is made separately.
+- **Checked.** That `main` had nothing the branch lacked. `./gradlew build` had passed on `20bc53f`; only documents changed since, so it
+  was not run again.
+- **Not checked.** 0.1.5 on a real card.
+
 ## 2026-12-28: MakeUp's fog no longer hides Scoria's distant terrain on some starts
 *Where: cloud session. Commit: this one, on `fix/makeup-fog-on-distant-terrain` (on top of `fix/moving-blocks-too-bright`).*
 

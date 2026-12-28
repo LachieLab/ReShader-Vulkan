@@ -65,13 +65,18 @@ working first, then fast.
   - The sky below the horizon is drawn while a pack is on (`SkyRendererMixin`), so the pack's sky program colours it (2026-12-28).
   - The pack's deferred programs run right at the end of `executeSolid`, before what other mods add there; the clouds of Better
     Clouds are see-through for a pack that way (2026-12-28). `clouds=off` in a pack does not hide them.
+  - The frame also ends when the world is drawn without the hands, so Immersive Panoramas no longer crashes the game (2026-12-28).
+  - Blocks drawn outside chunk meshes (swinging doors, falling sand) carry their normals in the lowest bits of their positions
+    (`HiddenNormals`), so packs light them by the way they face (2026-12-28).
+  - The shadow map is drawn before Scoria's distant terrain on every start (`LevelRendererMixin`, `order = 500`) (2026-12-28).
+  - Torches, lanterns and other warm lights keep one colour in Pumice while the player moves (2026-12-28).
   - The "Shader Packs..." button in Video Settings no longer doubles when the GUI scale changes.
   Every build handed out has a number of its own, `0.1.1`, `0.1.2` and so on, in
   `gradle.properties` and so in the file name (the owner's rule, 2026-12-28); a build that changes the code takes the next.
 - Published releases, all pre-releases: alpha.1, alpha.3, alpha.4, alpha.5, alpha.7. alpha.2 and
   alpha.6 were never published; alpha.7 contains all of alpha.6.
 - Branches: `main`, and since 2026-12-23 one named branch per feature or fix, at the owner's ask. Those of
-  2026-12-23 (`feat/opengl-support`, `feat/scoria-terrain`, `perf/pumice`, `perf/shadow-map`) are all in `main`. A `<alpha.N>-release-files` branch exists only between steps 6 and 8 of a
+  2026-12-23 (`feat/opengl-support`, `feat/scoria-terrain`, `perf/pumice`, `perf/shadow-map`) and of 2026-12-28 (`fix/...`) are all in `main`. A `<alpha.N>-release-files` branch exists only between steps 6 and 8 of a
   release.
 - Issues: none open. Issue 1 is closed; its record is `docs/issues/0001-startup-freeze-amd-vulkan.md`.
 - No GitHub Actions workflow.
