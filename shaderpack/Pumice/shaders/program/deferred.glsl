@@ -1,7 +1,7 @@
 /*
     Pumice - deferred
 
-    Runs once the solid world is drawn: paints the sky behind it and, optionally, darkens creases.
+    Runs once the solid world is drawn: puts fog on it, paints the sky behind it and, optionally, darkens creases.
 */
 
 #include "/lib/settings.glsl"
@@ -25,6 +25,7 @@ uniform float blindness;
 uniform float darknessFactor;
 uniform int isEyeInWater;
 uniform int hasSkylight;
+uniform ivec2 eyeBrightnessSmooth;
 uniform sampler2D colortex7;
 uniform vec3 cameraPosition;
 uniform float cloudTime;
@@ -85,16 +86,24 @@ void main() {
         else if (isEyeInWater != 0) sky = pumiceFog * (isEyeInWater == 2 ? 2.0 : 1.0);
         color = sky * (1.0 - max(blindness, darknessFactor));
     }
-#ifdef SSAO
+#if defined SSAO || !defined NETHER
     else {
         vec4 data = texture2D(colortex1, texCoord);
-        if (data.b > MAT_DRY - 0.05 && data.b < MAT_SOLID + 0.05) {
-            vec3 position = viewPosition(texCoord, depth);
-            float occlusion = ambientOcclusion(position, decodeNormal(data.rg));
-            // Fog was already added to the colour and hides the detail anyway.
-            vec3 playerPos = mat3(gbufferModelViewInverse) * position;
-            color *= mix(1.0, occlusion, 0.8 * (1.0 - fogAmount(playerPos)));
+        vec3 position = viewPosition(texCoord, depth);
+        vec3 playerPos = (gbufferModelViewInverse * vec4(position, 1.0)).xyz;
+    #ifdef SSAO
+        if ((data.b > MAT_DRY - 0.05 && data.b < MAT_SOLID + 0.05) || abs(data.b - MAT_PLANT) < 0.05) {
+            // Fog hides the detail anyway.
+            color *= mix(1.0, ambientOcclusion(position, decodeNormal(data.rg)), 0.8 * (1.0 - fogAmount(playerPos)));
         }
+    #endif
+    #ifndef NETHER
+        // The fog on solid blocks (see FOG_LATER). Everything else, creatures, water and the hand, has its own already.
+        if (data.b > MAT_SOLID - 0.05 && abs(data.b - MAT_HAND) > 0.05) {
+            if (hasSkylight == 1) fogOpen = max(smoothstep(0.0, 0.5, data.a), smoothstep(0.0, 0.5, float(eyeBrightnessSmooth.y) / 240.0));
+            color = applyFog(color, playerPos);
+        }
+    #endif
     }
 #endif
 

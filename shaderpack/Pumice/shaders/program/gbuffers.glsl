@@ -18,6 +18,11 @@
 #if defined GB_TEXTURED || defined GB_CLOUDS || defined GB_WEATHER
     #define LIT_SIMPLE
 #endif
+// The fog on solid blocks is left to the deferred program, which works it out once for every pixel that is seen; here it would be
+// worked out for all that lies hidden behind it as well. In the Nether glowing blocks shine through it, so there it stays here.
+#if defined GB_TERRAIN && !defined NETHER
+    #define FOG_LATER
+#endif
 #if defined GB_TERRAIN || defined GB_WATER
     #define HAS_BLOCK_ID
     #if defined CHUNK_FADE && defined IRIS_FEATURE_FADE_VARIABLE
@@ -194,6 +199,8 @@ vec2 lightLevels() {
 
 // The light of blocks at a spot half a block off the surface there.
 vec3 blockLightColor(float level, vec3 spot) {
+    // Most of what is seen by day has none.
+    if (level <= 0.0) return vec3(0.0);
     vec3 tint = mix(vec3(1.0, 0.82, 0.70), vec3(1.0, 0.39, 0.20), clamp(BLOCKLIGHT_WARMTH * 0.6, 0.0, 1.0));
 #ifdef LIGHT_LOOKUP
     // The colour the remembered lights around this spot have: the grid of the last frame, which
@@ -342,7 +349,7 @@ void main() {
     vec2 levels = lightLevels();
     vec3 surfaceNormal = normal;
     vec3 worldNormal = mat3(gbufferModelViewInverse) * normal;
-    vec3 lightDir = normalize(shadowLightPosition);
+    vec3 lightDir = shadowLightPosition * 0.01;
     float dist = length(viewPos);
     float material = MAT_SOLID;
 
@@ -378,7 +385,7 @@ void main() {
     #if defined GB_ENTITIES || defined GB_BLOCK
         material = MAT_DRY;
     #elif defined HAS_BLOCK_ID
-        if (foliage) material = MAT_DRY;
+        if (foliage) material = MAT_PLANT;
     #endif
 
     float ndl = max(dot(surfaceNormal, lightDir), 0.0);
@@ -518,8 +525,14 @@ void main() {
         float shown = mix(1.0, chunkFade, smoothstep(12.0, 40.0, dist));
         if (shown < 1.0) lit = mix(fogColorAt(playerPos), lit, shown);
     #endif
-    if (hasSkylight == 1) fogOpen = max(smoothstep(0.0, 0.5, levels.y), smoothstep(0.0, 0.5, float(eyeBrightnessSmooth.y) / 240.0));
-    color.rgb = applyFog(lit, playerPos);
+    #ifndef FOG_LATER
+        if (hasSkylight == 1) fogOpen = max(smoothstep(0.0, 0.5, levels.y), smoothstep(0.0, 0.5, float(eyeBrightnessSmooth.y) / 240.0));
+    #endif
+    #ifdef FOG_LATER
+        color.rgb = lit;
+    #else
+        color.rgb = applyFog(lit, playerPos);
+    #endif
     #ifdef NETHER
         // Lava and fire shine through the smoke, though not at the very end of the world.
         color.rgb = mix(color.rgb, lit, mix(0.5, 0.8, burningLava) * burning * (1.0 - smoothstep(0.7, 1.0, dist / far)));

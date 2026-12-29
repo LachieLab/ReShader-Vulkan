@@ -27,6 +27,8 @@ vec3 shadowLight(vec3 playerPos, vec3 worldNormal, float ndl, float skyLight, fl
     float open = smoothstep(0.0, 0.12, skyLight);
     if (open <= 0.0) return vec3(0.0);
     vec3 clip = (shadowProjection * (shadowModelView * vec4(playerPos, 1.0))).xyz;
+    // Most of the distant land lies outside the shadow map altogether.
+    if (max(abs(clip.x), abs(clip.y)) > 1.0) return vec3(beyond * smoothstep(0.55, 0.95, skyLight));
     float stretch = shadowStretch(clip.xy);
 
     // Step off the surface by about a texel, more so where the light grazes it.

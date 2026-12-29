@@ -5,6 +5,29 @@ rule are in [`CLAUDE.md`](../CLAUDE.md). Releases have their own notes in `docs/
 state of things now is in [`HANDOVER.md`](HANDOVER.md). Entries before 2026-12-10 were not kept; for
 those, read `git log` and the release notes.
 
+## 2026-12-30: Pumice shades land faster: fog on solid blocks once for every pixel
+*Where: cloud session, measured on the owner's computer. Commit: this one, on `perf/pumice-faster-land-shading` (on `fix/general-heading-with-reeses-options` b36c3cb, 0.1.28).*
+
+- **What and why.** The owner's play instance ran at about 6.4 ms a frame at 4K with Pumice, and with plain land shading 1.8 ms less. He asked for a
+  trial with the same look and more speed, saw the numbers and said yes. Version 0.1.29.
+  - The fog of solid blocks moved from `program/gbuffers.glsl` to `program/deferred.glsl` (`FOG_LATER`). There it is worked out once for each pixel
+    that is seen; before, also for all land drawn and then hidden behind nearer land, which from high up is most of it. Not in the Nether, where
+    glowing blocks shine through the fog, and not for creatures, block entities, water, clouds and the hand, which are as before.
+  - Plants have a material of their own, `MAT_PLANT`, so that the deferred program can tell solid blocks (fog still to come) from `MAT_DRY` things
+    (fog already on). Ambient occlusion counts plants in as before.
+  - Block light returns at once where the level is nought, and the shadow lookup where the spot lies outside the shadow map sideways, before
+    the work for the texel offset. The direction of the light is no longer normalised for every pixel (`shadowLightPosition` has length 100).
+- **Checked.** The owner's computer, RTX 5090, 4K, hidden, his modpack copy with Scoria 0.1.22, ReShader 0.1.27 and Sodium 0.9.3, 60 s a run, the two packs
+  in turns. These runs had the mist and picture trials of two other threads under both packs, which are not in this commit. High view at noon:
+  7.06, 6.97, 7.01 ms before and 5.72, 5.64, 5.64 ms after (142 and 176 frames a second). In a forest on the ground: 2.99 and 2.83 ms before, 2.85 and 2.64 after,
+  which is within what two runs of one pack differ by. Pictures there: no difference seen in land, plants, shadows and water. Software driver, this commit
+  against 0.1.28, the same view pixel by pixel: noon from high up and on the ground, dusk, midnight, rain, under water, the Darkness effect, the Nether,
+  the End: differences only where clouds, leaves, rain or creatures had moved, as much as between two runs of one pack. No shader errors.
+  `./gradlew build`: 82 tests, 1 skipped, 0 failed.
+- **Not checked.** This commit by itself on a real card (the measured packs had the other trials in them). The scenes of `VISUAL-TESTS.md` as written there; the views above
+  stand in for them. Ambient occlusion on (it is off by default), other options off their defaults, blindness, lava and powder snow from inside, a cave,
+  chunks fading in, Sodium absent on a real card, Scoria 0.1.28.
+
 ## 2026-12-30: "General" shows in Reese's Sodium Options too
 *Where: cloud session. Commit: this one, on `fix/general-heading-with-reeses-options` (on `feat/sodium-settings-one-group` c93531b, 0.1.27).*
 

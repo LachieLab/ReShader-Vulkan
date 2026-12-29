@@ -119,6 +119,7 @@ const bool shadowtex1Nearest = true;
 #define MAT_WATER  0.6
 #define MAT_LAVA   0.7
 #define MAT_HAND   0.8
+#define MAT_PLANT  0.9
 
 // Block ids from block.properties
 #define ID_PLANT      10001
