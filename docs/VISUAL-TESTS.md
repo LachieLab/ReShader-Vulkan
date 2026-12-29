@@ -164,6 +164,25 @@ View `235.5 120 186.5 0 5`; then a torch and a lantern on open grass at midnight
 a glowstone block and a soul torch before it. Look at: whether every halo is brightest at its light and fades without an edge (a flat disc of fog means it levels
 off too early); whether its colour is that of the light; whether noon stays as it is; whether lava shows bright veins and does not fog the picture.
 
+## Lava, light on blocks, and puddles
+
+Lamps on a stone floor with a wall behind them, in the world of the test harness (go to `340.5 121 160.5 0 14` first):
+
+```
+/fill 322 119 150 358 119 184 stone_bricks;/fill 322 120 150 358 137 184 air;/setblock 336 120 172 lantern;/setblock 344 120 174 glowstone;/setblock 340 120 178 soul_lantern;/fill 330 120 180 350 124 180 polished_deepslate;/setblock 348 120 170 campfire
+```
+
+At midnight from `340.5 120 162.5 0 8` and along the wall from `330.5 120 179.2 -80 5`; at noon, which must not change; then in rain by day and at night from
+`340.5 120 168 40 8`. In the Nether, fire next to lava:
+
+```
+/execute in minecraft:the_nether run fill -8 69 -4 8 69 24 polished_blackstone_bricks;/execute in minecraft:the_nether run fill -8 70 -4 8 78 24 air;/execute in minecraft:the_nether run fill -7 69 9 -2 69 15 lava;/execute in minecraft:the_nether run fill 2 69 9 7 69 15 netherrack;/execute in minecraft:the_nether run fill 2 70 9 7 70 15 fire
+```
+
+from `0.5 70 0.5 0 10` there. The light on the blocks comes from a grid that fills a block a frame: with a software driver give it `viewTicks` 40 and a few views before the
+picture. Puddles take seconds to form. Look at: whether lava glows more than fire; whether the streaks run from the light towards the eye and end softly; whether puddles
+mirror the wall and the lamps clearly, lie in patches, and are nowhere under a roof, on leaves or in a dry biome.
+
 ## Switching and close-ups
 
 Any change to how terrain is built or drawn: views `final;off;final;on;final` (the `off` and `on`

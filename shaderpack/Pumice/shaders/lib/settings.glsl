@@ -26,10 +26,15 @@ const bool  shadowHardwareFiltering = false;
 #define COLORED_LIGHT_STRENGTH 1.0 // [0.5 0.75 1.0]
 #define BLOCKLIGHT_WARMTH 1.0 // [0.0 0.5 1.0 1.5]
 #define EMISSIVE_STRENGTH 1.0 // [0.0 0.5 0.75 1.0 1.25 1.5 2.0]
+#define LIGHT_SHEEN
 //#define ORE_GLOW
 #define ORE_GLOW_LEVEL 3 // [1 2 3 4 5]
 #define MIN_LIGHT 1.0 // [0.0 0.5 1.0 1.5 2.0 3.0]
 //#define SSAO
+
+// How long it takes for the ground to be half wet or half dry, in ticks.
+const float wetnessHalflife = 200.0;
+const float drynessHalflife = 900.0;
 
 const float ambientOcclusionLevel = 1.0; // [0.0 0.25 0.5 0.75 1.0]
 
@@ -47,6 +52,7 @@ const float ambientOcclusionLevel = 1.0; // [0.0 0.25 0.5 0.75 1.0]
 #define WATER_REFLECTIONS
 #define WATER_SSR
 #define WATER_FOAM
+#define RAIN_PUDDLES
 #define WATER_OPACITY 1.0 // [0.5 0.75 1.0 1.25 1.5]
 
 // How steep the ripples are; not an option.
@@ -62,7 +68,7 @@ const float ambientOcclusionLevel = 1.0; // [0.0 0.25 0.5 0.75 1.0]
 // ---------------------------------------------------------------- Image
 
 #define BLOOM
-#define BLOOM_STRENGTH 100 // [0 10 20 30 40 50 60 70 80 90 100 110 120 130 140 150 175 200 225 250 275 300 350 400]
+#define BLOOM_STRENGTH 80 // [0 10 20 30 40 50 60 70 80 90 100 110 120 130 140 150 175 200 225 250 275 300 350 400]
 #define GLOW_THRESHOLD 1.6 // [0.6 0.8 1.0 1.3 1.6 2.0 2.5 3.0 4.0]
 #define ANTI_ALIASING 2 // [0 1 2 3 4]
 #define AA_SENSITIVITY 2 // [1 2 3]
@@ -105,11 +111,13 @@ const bool shadowtex1Nearest = true;
 
 // Materials written to colortex1.b
 #define MAT_NONE   0.0
+#define MAT_DRY    0.1
 #define MAT_SOLID  0.2
 #define MAT_LAMP   0.3
 #define MAT_LIGHT  0.4
 #define MAT_WARM   0.5
 #define MAT_WATER  0.6
+#define MAT_LAVA   0.7
 #define MAT_HAND   0.8
 
 // Block ids from block.properties
@@ -140,6 +148,9 @@ const bool shadowtex1Nearest = true;
 
 // How much of the light of blocks and of the night sky reaches the player's hands.
 #define HAND_LIGHT 0.4
+
+// How strong the light is that a surface throws back.
+#define SHEEN 3.2
 
 // How much of the bloom is added to the image: the slider is in percent.
 #define BLOOM_AMOUNT (float(BLOOM_STRENGTH) * 0.01)

@@ -5,6 +5,24 @@ rule are in [`CLAUDE.md`](../CLAUDE.md). Releases have their own notes in `docs/
 state of things now is in [`HANDOVER.md`](HANDOVER.md). Entries before 2026-12-10 were not kept; for
 those, read `git log` and the release notes.
 
+## 2026-12-29: Pumice's lava glows, blocks throw back light, and rain leaves puddles
+*Where: cloud session. Commit: this one, on `feat/pumice-lava-glow-and-puddles` (on `fix/far-land-missing-with-some-packs` e487381, 0.1.25).*
+
+- **What and why.** The owner played 0.1.24: lava does not seem to glow and should do so more than fire; bloom a fifth weaker by default; light should
+  reflect off blocks seen from a sharp angle; rain should leave patchy puddles with clear reflections. He saw pictures of a trial and said yes.
+  - Lava: the glow took what is brighter than a limit by luma, and orange has little of that. Lava now counts by its red, shines more through
+    the Nether's fog, and is not bleached by its own glow. Fire burns less brightly and stays orange.
+  - *Bloom Strength* is 80 % by default instead of 100 %. What a player has saved stays.
+  - *Light Reflections* (`LIGHT_SHEEN`): the mirrored ray is followed through the grid of coloured light. Following it over the screen was tried first and
+    dropped: hard edges, and streaks all over distant blocks in fog.
+  - *Puddles* (`RAIN_PUDDLES`): wet, darker ground and puddles in the composite program, with the reflections water has.
+- **Checked.** Software drivers, 1280 by 720, before and after: the scenes "Lava, light on blocks, and puddles" and the lava views of "The Nether and the End" on Vulkan; the finished pack
+  on Vulkan with Sodium 0.9.4 and on OpenGL (rain, leaves in it, fire and lava), and with both new options, coloured light and *World Reflection* off. That was on top of 0.1.24;
+  0.1.25 changes only how Scoria's terrain is drawn. No puddles in a dry biome or on leaves. With Scoria 0.1.20 on 0.1.25: rain, a clear day from above and a lava lake.
+  Speed on lavapipe, frames a second before and after: beside lava 6.2 and 5.1, lamps at night 3.1 and 3.2, rain 3.2 and 2.8, noon 3.5 and 3.3 (the last two before
+  the sheen was made cheaper). `./gradlew build`: 82 tests, 1 skipped, 0 failed.
+- **Not checked.** A real card, puddles on distant terrain, movement, a natural landscape in rain, a walk from a dry biome into a wet one.
+- **Left open.** Puddles go by the biome the camera is in: from a desert none are seen in the wet land next to it. The game's rain splashes are still blue.
 ## 2026-12-29: Distant terrain is there in packs that use the game's own projection
 *Where: cloud session. Commit: this one, on `fix/far-land-missing-with-some-packs` (on `feat/pumice-sunset-end-nether` 40afd19, 0.1.24).*
 

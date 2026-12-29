@@ -82,7 +82,8 @@ void main() {
             for (int x = 0; x < 4; x++) {
                 ivec2 at = base + ivec2(x, y) * 2;
                 float material = texelFetch(colortex1, at, 0).b;
-                if (material > MAT_LAMP - 0.05 && material < MAT_WARM + 0.05) {
+                bool lava = abs(material - MAT_LAVA) < 0.05;
+                if ((material > MAT_LAMP - 0.05 && material < MAT_WARM + 0.05) || lava) {
                     // Any part of a light block says where a light is; only what glows says what colour.
                     result.a += distanceAt(at, size);
                     lamps += 1.0;

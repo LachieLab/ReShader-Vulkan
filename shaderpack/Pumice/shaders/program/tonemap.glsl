@@ -11,6 +11,7 @@
 in vec2 texCoord;
 
 uniform sampler2D colortex0;
+uniform sampler2D colortex1;
 uniform sampler2D colortex2;
 uniform float viewWidth;
 uniform float viewHeight;
@@ -98,7 +99,9 @@ void main() {
     // By day, out in the open, the eye hardly sees it.
     if (hasSkylight == 1) glow *= 1.0 - 0.8 * smoothstep(-0.1, 0.2, pumiceSunHeight) * float(eyeBrightnessSmooth.y) / 240.0;
     // Partly a haze in the air, partly light on what is there.
-    color = color * (1.0 + glow * GLOW_CAST) + glow * GLOW_HAZE;
+    // Lava is lit from within already; more light on it would only bleach it.
+    float lights = abs(texture2D(colortex1, texCoord).b - MAT_LAVA) < 0.05 ? 0.2 * GLOW_CAST : GLOW_CAST;
+    color = color * (1.0 + glow * lights) + glow * GLOW_HAZE;
 #endif
 
     color = gentle(color * EXPOSURE);

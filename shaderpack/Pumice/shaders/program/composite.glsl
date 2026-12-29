@@ -33,74 +33,29 @@ uniform float fogStart;
 uniform float fogEnd;
 uniform float blindness;
 uniform float darknessFactor;
+uniform vec3 cameraPosition;
+uniform float frameTimeCounter;
+uniform float pumiceWet; // how wet the ground is, where it rains rather than snows
 
 #include "/lib/sky.glsl"
 #include "/lib/fog.glsl"
 #include "/lib/shadow.glsl"
+#include "/lib/puddles.glsl"
 
 vec3 viewPosition(vec2 uv, float depth) {
     vec4 p = gbufferProjectionInverse * vec4(uv * 2.0 - 1.0, depth * 2.0 - 1.0, 1.0);
     return p.xyz / p.w;
 }
 
-#ifdef WATER_SSR
-// Follows a ray through the scene; returns how surely it hit something, and where on screen.
-float traceReflection(vec3 origin, vec3 direction, out vec2 hit) {
-    float stride = 0.3 + 0.01 * length(origin);
-    vec3 position = origin + direction * stride * 0.5;
-    vec3 last = origin;
-    bool inFront = true;
-    hit = vec2(0.0);
-
-    for (int i = 0; i < 32; i++) {
-        vec4 clip = gbufferProjection * vec4(position, 1.0);
-        if (clip.w <= 0.0) return 0.0;
-        vec2 uv = clip.xy / clip.w * 0.5 + 0.5;
-        if (uv.x < 0.0 || uv.x > 1.0 || uv.y < 0.0 || uv.y > 1.0) return 0.0;
-
-        float behind = viewPosition(uv, texture2D(depthtex1, uv).r).z - position.z;
-        if (behind > 0.0 && (inFront || behind < stride * 1.6 + 0.4)) {
-            // Between this step and the last one, close in on where the ray went in.
-            vec3 before = last;
-            vec3 after = position;
-            float gap = behind;
-            hit = uv;
-            for (int j = 0; j < 6; j++) {
-                vec3 middle = (before + after) * 0.5;
-                clip = gbufferProjection * vec4(middle, 1.0);
-                uv = clip.xy / clip.w * 0.5 + 0.5;
-                float depth = viewPosition(uv, texture2D(depthtex1, uv).r).z - middle.z;
-                if (depth > 0.0) {
-                    after = middle;
-                    gap = depth;
-                    hit = uv;
-                } else {
-                    before = middle;
-                }
-            }
-            // A ray that only passed behind something nearer is still far behind it here, and goes on.
-            if (gap < 0.4 + 0.02 * length(after)) {
-                // Reflections fade towards the screen's edges, where there is nothing left to show.
-                vec2 border = smoothstep(vec2(0.0), vec2(0.12), hit) * (1.0 - smoothstep(vec2(0.88), vec2(1.0), hit));
-                return border.x * border.y;
-            }
-        }
-        inFront = behind <= 0.0;
-        last = position;
-        stride *= 1.13;
-        position += direction * stride;
-    }
-    return 0.0;
-}
-#endif
+#include "/lib/trace.glsl"
 
 void main() {
     vec3 color = texture2D(colortex0, texCoord).rgb;
     float depth = texture2D(depthtex0, texCoord).r;
     vec3 position = viewPosition(texCoord, depth);
 
-#ifdef WATER_SSR
     vec4 data = texture2D(colortex1, texCoord);
+#ifdef WATER_SSR
     if (abs(data.b - MAT_WATER) < 0.05 && isEyeInWater == 0) {
         vec3 surfaceNormal = mat3(gbufferModelView) * decodeWaterNormal(data.rg);
         vec3 view = normalize(position);
@@ -108,7 +63,7 @@ void main() {
         float fresnel = waterFresnel(max(dot(-view, surfaceNormal), 0.0));
 
         vec2 hit;
-        float found = traceReflection(position, reflected, hit);
+        float found = traceReflection(position, reflected, 32, 1.13, hit);
         if (found > 0.0) {
             // The water was drawn mirroring the sky; swap that for what the ray found.
             vec3 worldReflected = mat3(gbufferModelViewInverse) * reflected;
@@ -116,6 +71,35 @@ void main() {
             vec3 mirror = skyGradient(worldReflected) * smoothstep(0.15, 0.85, data.a);
             color += (texture2D(colortex0, hit).rgb - mirror) * fresnel * found * (1.0 - fogAmount(mat3(gbufferModelViewInverse) * position));
             color = max(color, vec3(0.0));
+        }
+    }
+#endif
+
+#if defined RAIN_PUDDLES && !defined NETHER && !defined END
+    if (pumiceWet > 0.01 && abs(data.b - MAT_SOLID) < 0.05 && isEyeInWater == 0 && data.a > 0.9) {
+        vec3 up = mat3(gbufferModelViewInverse) * decodeNormal(data.rg);
+        if (up.y > 0.99) {
+            vec3 away = mat3(gbufferModelViewInverse) * position;
+            float dist = length(away);
+            // The spots are for the ground close by: far off they would only flicker.
+            vec2 place = (gbufferModelViewInverse[3].xyz + away + cameraPosition).xz;
+            float open = pumiceWet * smoothstep(0.9, 0.96, data.a);
+            float puddle = puddleAt(place, open) * (1.0 - smoothstep(70.0, 130.0, dist));
+            float clear = 1.0 - fogAmount(away);
+            // Wet ground is darker, and under water darker still.
+            color *= mix(1.0, mix(0.72, 0.38, puddle), open * clear);
+            if (puddle > 0.0) {
+                vec3 surface = puddleNormal(place, dist);
+                vec3 view = away / dist;
+                vec3 reflected = reflect(view, surface);
+                reflected.y = abs(reflected.y);
+                vec3 mirror = skyGradient(reflected);
+                vec2 hit;
+                float found = traceReflection(position, mat3(gbufferModelView) * reflected, 32, 1.13, hit);
+                if (found > 0.0) mirror = mix(mirror, texture2D(colortex0, hit).rgb, found);
+                float facing = max(dot(-view, surface), 0.0);
+                color = mix(color, mirror, (0.16 + 0.84 * pow(1.0 - facing, 2.0)) * puddle * clear);
+            }
         }
     }
 #endif

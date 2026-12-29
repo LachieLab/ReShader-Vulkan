@@ -34,8 +34,14 @@ vec3 gatherLights(ivec2 texel, ivec2 last) {
         for (int x = 0; x < 8; x++) {
             ivec2 at = min(texel * 8 + ivec2(x, y), last);
             float material = texelFetch(colortex1, at, 0).b;
-            if (material < MAT_LIGHT - 0.05 || material > MAT_WARM + 0.05) continue;
+            bool lava = abs(material - MAT_LAVA) < 0.05;
+            if ((material < MAT_LIGHT - 0.05 || material > MAT_WARM + 0.05) && !lava) continue;
             vec3 seen = min(texelFetch(colortex0, at, 0).rgb, vec3(8.0));
+            if (lava) {
+                // Lava is orange: by its luma it would hardly count, and it glows more than any fire.
+                sum += vec3(1.0, 0.36, 0.10) * max(seen.r - 0.3, 0.0) * 1.7;
+                continue;
+            }
             float strength = max(luma(seen) - 0.45, 0.0);
             vec3 hue = seen / max(max(seen.r, max(seen.g, seen.b)), 1.0e-4);
             hue = material > MAT_WARM - 0.05 ? vec3(1.0, 0.48, 0.20) : hue * hue;

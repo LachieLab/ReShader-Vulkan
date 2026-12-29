@@ -145,6 +145,7 @@ uniform int renderStage;
 #ifdef NETHER
     // How much of what is drawn is lava, fire or the like.
     float burning = 0.0;
+    float burningLava = 0.0;
 #endif
 
 // The light map coordinates as block light and sky light, 0 to 1.
@@ -161,6 +162,33 @@ vec2 lightLevels() {
 
     vec3 gridAt(vec2 xz, float layer) {
         return texture2D(colortex5, (xz + vec2(mod(layer, 8.0), floor(layer / 8.0)) * vec2(GRID_SIZE.xz)) / vec2(512.0, 256.0)).rgb;
+    }
+#endif
+
+#if defined LIGHT_SHEEN && defined LIGHT_LOOKUP
+    // What a surface that is looked along throws back of the lights around it. The mirrored ray is followed through the
+    // grid of remembered lights, where colour gets weaker with every block from a light: so the nearer the ray comes
+    // to one, the more there is. It is soft, as on rough stone, and knows of lights that are out of view.
+    vec3 lightSheen(vec3 spot, vec3 ray) {
+        vec3 size = vec3(GRID_SIZE);
+        vec3 from = spot + cameraPositionFract + vec3(cameraPositionInt - previousCameraPositionInt) + size * 0.5;
+        vec3 best = vec3(0.0);
+        float most = 0.0;
+        float way = 0.5;
+        for (int i = 0; i < 10; i++) {
+            vec3 at = from + ray * way;
+            if (any(lessThan(at, vec3(1.0))) || any(greaterThan(at, size - 1.0))) break;
+            float layer = at.y - 0.5;
+            vec3 seen = mix(gridAt(at.xz, floor(layer)), gridAt(at.xz, floor(layer) + 1.0), fract(layer));
+            float amount = max(seen.r, max(seen.g, seen.b));
+            // Further off the streak is wider and weaker.
+            float shine = pow(amount, 11.0 / (1.0 + way * 0.06)) / (1.0 + way * 0.07);
+            // The nearest light says how much, all of them which colour, so that two colours meet without an edge.
+            best += seen * seen * shine;
+            most = max(most, shine);
+            way += 0.7 + way * 0.24;
+        }
+        return best / max(max(best.r, max(best.g, best.b)), 1.0e-5) * most;
     }
 #endif
 
@@ -211,16 +239,6 @@ vec3 minimumLight() {
 }
 
 #ifdef GB_WATER
-// A smooth random height, one bump to a unit.
-float bumps(vec2 p) {
-    vec2 cell = floor(p);
-    vec2 f = p - cell;
-    f = f * f * (3.0 - 2.0 * f);
-    vec4 corner = vec4(cell, cell + 1.0);
-    vec4 h = fract(sin(mod(corner.xzxz * 127.1 + corner.yyww * 311.7, 6283.1853)) * 4375.85);
-    return mix(mix(h.x, h.y, f.x), mix(h.z, h.w, f.x), f.y);
-}
-
 // Height of the water surface around a point; only its slope is used. Two layers of ripples drift across
 // each other, so the surface stays nearly flat and never repeats.
 float waterHeight(vec2 p) {
@@ -356,6 +374,13 @@ void main() {
         }
     #endif
 
+    // No puddles on leaves and plants, on creatures and on things.
+    #if defined GB_ENTITIES || defined GB_BLOCK
+        material = MAT_DRY;
+    #elif defined HAS_BLOCK_ID
+        if (foliage) material = MAT_DRY;
+    #endif
+
     float ndl = max(dot(surfaceNormal, lightDir), 0.0);
     // Light passes through plants and leaves.
     float direct = foliage ? 0.83 : ndl;
@@ -382,6 +407,18 @@ void main() {
     vec3 light = sun * shadow * direct + (fromSky + minimumLight()) * faceShade(worldNormal) + fromBlocks * blockShade(worldNormal);
     vec3 lit = albedo * light;
 
+    #if defined LIGHT_SHEEN && defined LIGHT_LOOKUP && defined GB_TERRAIN
+        if (!foliage && levels.x > 0.05) {
+            vec3 view = playerPos / dist;
+            float facing = max(dot(-view, worldNormal), 0.0);
+            float sheen = (pow(1.0 - facing, 3.0) - 0.05) * smoothstep(0.15, 0.55, levels.x) * (1.0 - smoothstep(20.0, 30.0, dist));
+            // In daylight it is not seen.
+            if (hasSkylight == 1) sheen *= 1.0 - 0.9 * smoothstep(-0.1, 0.2, pumiceSunHeight) * skyAccess(levels.y);
+            // It keeps some of the grain of the surface.
+            if (sheen > 0.05) lit += lightSheen(playerPos + worldNormal * 0.5, reflect(view, worldNormal)) * sheen * (0.35 + 2.0 * luma(albedo)) * SHEEN;
+        }
+    #endif
+
     #ifdef GB_TERRAIN
         if (blockId > float(ID_LAVA) - 0.5 && blockId < float(ID_SOUL_FIRE) + 0.5) {
             // Light sources glow by themselves, their brightest texels the most.
@@ -390,14 +427,18 @@ void main() {
             if (abs(blockId - float(ID_CANDLE)) < 0.5) glow *= smoothstep(0.25, 0.45, color.r - color.b);
             float shine = 1.0 + 2.2 * EMISSIVE_STRENGTH;
             // Lava glows all over, but its bright veins far more than its crust.
-            if (abs(blockId - float(ID_LAVA)) < 0.5) shine *= mix(0.4, 1.8, smoothstep(0.38, 0.72, luma(color.rgb)));
+            if (abs(blockId - float(ID_LAVA)) < 0.5) shine *= mix(0.5, 1.9, smoothstep(0.38, 0.72, luma(color.rgb)));
+            // Fire is thin: it burns less brightly than lava, and keeps its colour instead of turning white.
+            if (abs(blockId - float(ID_FIRE)) < 0.5) shine *= 0.55;
             #ifdef NETHER
                 burning = glow;
+                if (abs(blockId - float(ID_LAVA)) < 0.5) burningLava = 1.0;
             #endif
             lit = mix(lit, albedo * shine, glow * min(EMISSIVE_STRENGTH * 4.0, 1.0));
             // Coloured light finds lights by these blocks. A warm one is known by its kind; of any other it takes
             // the colour from the texels that glow; a red or blue flame is bright in one channel only.
-            if (blockId < float(ID_EMISSIVE) - 0.5) material = MAT_WARM;
+            if (abs(blockId - float(ID_LAVA)) < 0.5) material = MAT_LAVA;
+            else if (blockId < float(ID_EMISSIVE) - 0.5) material = MAT_WARM;
             else material = max(glow, smoothstep(0.55, 0.85, max(color.r, max(color.g, color.b)))) > 0.5 ? MAT_LIGHT : MAT_LAMP;
         }
         #ifdef ORE_GLOW
@@ -481,7 +522,7 @@ void main() {
     color.rgb = applyFog(lit, playerPos);
     #ifdef NETHER
         // Lava and fire shine through the smoke, though not at the very end of the world.
-        color.rgb = mix(color.rgb, lit, 0.5 * burning * (1.0 - smoothstep(0.7, 1.0, dist / far)));
+        color.rgb = mix(color.rgb, lit, mix(0.5, 0.8, burningLava) * burning * (1.0 - smoothstep(0.7, 1.0, dist / far)));
     #endif
     #ifdef GB_HAND
         color.rgb = lit;

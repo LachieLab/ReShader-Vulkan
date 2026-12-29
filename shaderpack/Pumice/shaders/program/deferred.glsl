@@ -88,7 +88,7 @@ void main() {
 #ifdef SSAO
     else {
         vec4 data = texture2D(colortex1, texCoord);
-        if (abs(data.b - MAT_SOLID) < 0.05) {
+        if (data.b > MAT_DRY - 0.05 && data.b < MAT_SOLID + 0.05) {
             vec3 position = viewPosition(texCoord, depth);
             float occlusion = ambientOcclusion(position, decodeNormal(data.rg));
             // Fog was already added to the colour and hides the detail anyway.

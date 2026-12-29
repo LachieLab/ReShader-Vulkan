@@ -65,3 +65,13 @@ float orderedPattern(vec2 p) {
 float pixelNoise(vec2 p) {
     return fract(52.9829189 * fract(dot(p, vec2(0.06711056, 0.00583715))));
 }
+
+// A smooth random height, one bump to a unit.
+float bumps(vec2 p) {
+    vec2 cell = floor(p);
+    vec2 f = p - cell;
+    f = f * f * (3.0 - 2.0 * f);
+    vec4 corner = vec4(cell, cell + 1.0);
+    vec4 h = fract(sin(mod(corner.xzxz * 127.1 + corner.yyww * 311.7, 6283.1853)) * 4375.85);
+    return mix(mix(h.x, h.y, f.x), mix(h.z, h.w, f.x), f.y);
+}
