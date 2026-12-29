@@ -120,6 +120,11 @@ distance 4, `time set 6000`, seen from `0.5 97 -30 0 20`. No line may show in th
 the bed must be there under the island. Compare with the same view at render distance 10. For switching between packs:
 `final;pack:<another>;final`, whose last picture must look as when the game starts with that pack.
 
+## Distant land in every pack
+
+With Scoria, render distance 6, islands and hills past it, by day, from 40 blocks above the ground: once with each pack to be judged, I Like Vanilla among them,
+which multiplies by `gbufferProjection` itself. No land may be missing, black or lost in fog that the land next to it is not in. Then walk with view bobbing on.
+
 ## Shadows past the render distance
 
 With Scoria 0.1.18 or newer, render distance 6, detail reach 3, a wood with meadows between, from 40 blocks above the ground, pitch 20: `time set` 3000, 11000,

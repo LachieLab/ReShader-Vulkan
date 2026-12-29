@@ -5,6 +5,21 @@ rule are in [`CLAUDE.md`](../CLAUDE.md). Releases have their own notes in `docs/
 state of things now is in [`HANDOVER.md`](HANDOVER.md). Entries before 2026-12-10 were not kept; for
 those, read `git log` and the release notes.
 
+## 2026-12-29: Distant terrain is there in packs that use the game's own projection
+*Where: cloud session. Commit: this one, on `fix/far-land-missing-with-some-packs` (on `feat/pumice-sunset-end-nether` 40afd19, 0.1.24).*
+
+- **What and why.** With I Like Vanilla, Scoria's distant land was missing or black; seen in test pictures, and the owner asked for the fix. Scoria draws what is
+  solid into a depth of its own, with a near plane of 1 block, and turns it into the game's afterwards. The projection it hands over says so, but this pack
+  multiplies by `gbufferProjection`, which is the game's with a near plane of 0.05. Its land was then read as some 16 to 20 times too far off, and the pack's fog
+  painted sky over it. `ScoriaAdapter.vertexPost` now works out the depth of every corner anew, from its `w` and the projection handed over, whichever
+  the pack used. The projection also holds the swaying of the view, so the slope is taken from whole rows of it. Not in the shadow map, which has no perspective.
+- **Checked.** Software drivers, 960 by 540, Scoria 0.1.20, render distance 6, a flat sea with islands, from 104 and 72 blocks up, before and after, on Vulkan: with I Like
+  Vanilla 1.5.0b the islands and the sea bed are there where they were missing or black; Complementary Reimagined r5.10.1, MakeUp UltraFast 9.6b, BSL 10.1.10 and Pumice
+  look the same, but for what Scoria had read by then. I Like Vanilla also on OpenGL, and on Vulkan walking with view bobbing on.
+  `./gradlew build`: 82 tests, 1 skipped, 0 failed; one new, for the depth while the view sways.
+- **Not checked.** A real card, Sodium, OpenGL without clip control, the Nether and the End, other packs that use `gbufferProjection`, speed. The scenes of
+  `VISUAL-TESTS.md` without distant terrain were not run: only the shader code for Scoria's terrain changed.
+
 ## 2026-12-29: Pumice's sunset, the sky of the End and the air of the Nether
 *Where: cloud session. Commit: this one, on `feat/pumice-sunset-end-nether` (on `feat/pumice-clouds-and-rain-sky` e70e8d0, 0.1.23).*
 

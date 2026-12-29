@@ -9,6 +9,7 @@ import dev.reshader.glsl.adapter.ScoriaAdapter;
 import dev.reshader.uniform.BuiltinUniforms;
 import org.joml.Matrix4f;
 import org.joml.Vector3f;
+import org.joml.Vector4f;
 import org.junit.jupiter.api.Test;
 
 import java.util.List;
@@ -523,6 +524,19 @@ class ShaderTranslatorTest {
 			void scoria_leaveToTheGame() { if (scoria_flags == 1u) discard; }
 			vec4 scoria_texel() { return texture(Sampler0, scoria_place) * texelFetch(Sampler1, ivec2(0), 0); }
 			""");
+
+	/** The depth {@code ScoriaAdapter} works out from {@code w} alone is the projection's own, with the view swaying as well. */
+	@Test
+	void distantTerrainKeepsItsDepthWhileTheViewSways() {
+		Matrix4f sway = new Matrix4f().translate(0.05f, -0.08f, 0.0f).rotateZ(0.02f).rotateX(0.03f);
+		Matrix4f projection = ClipSpace.toGl().mul(new Matrix4f().setPerspective(1.2f, 1.5f, 6000.0f, 1.0f, true), new Matrix4f()).mul(sway);
+		Vector4f depth = projection.getRow(2, new Vector4f()), away = projection.getRow(3, new Vector4f());
+		float slope = (depth.x * away.x + depth.y * away.y + depth.z * away.z) / (away.x * away.x + away.y * away.y + away.z * away.z);
+		for (float x : new float[]{-300.0f, 0.0f, 300.0f}) {
+			Vector4f corner = projection.transform(new Vector4f(x, 60.0f, -500.0f, 1.0f));
+			assertEquals(corner.z, slope * corner.w + depth.w - slope * away.w, 1.0e-3f);
+		}
+	}
 
 	@Test
 	void distantTerrainGivesThePackItsOwnTexture() {

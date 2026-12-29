@@ -33,7 +33,7 @@ working first, then fast.
 
 ## State
 
-- Version in `gradle.properties`: `0.1.24`, a test build: 0.1.11 (fog, water of other mods, Pumice's new water), the four fixes below (0.1.12), steadier water reflections (0.1.13), darker caves, nights and hands in Pumice (0.1.14), darker indoor shadows and shorter torch light there (0.1.15), no more block faces that pass for the next block (0.1.17), steady shadows in Pumice (0.1.18), shadows of distant terrain (0.1.19), softer, warmer light with a glow in Pumice (0.1.20; 0.1.22 is these two together), Pumice's own clouds, rain sky and night sky (0.1.23), and its sunset, End sky and Nether air (0.1.24). The last release is 0.1.5
+- Version in `gradle.properties`: `0.1.25`, a test build: 0.1.11 (fog, water of other mods, Pumice's new water), the four fixes below (0.1.12), steadier water reflections (0.1.13), darker caves, nights and hands in Pumice (0.1.14), darker indoor shadows and shorter torch light there (0.1.15), no more block faces that pass for the next block (0.1.17), steady shadows in Pumice (0.1.18), shadows of distant terrain (0.1.19), softer, warmer light with a glow in Pumice (0.1.20; 0.1.22 is these two together), Pumice's own clouds, rain sky and night sky (0.1.23), its sunset, End sky and Nether air (0.1.24), and distant terrain at the right depth in packs that use `gbufferProjection` (0.1.25). The last release is 0.1.5
   (2026-12-28). 0.1.6, 0.1.9, 0.1.16 and 0.1.21 were never built. All branches named below are in `main`.
 - New since 0.1.5, on `fix/end-flash-darkens-bsl`, `fix/depth-of-field-blurs-everything`, `fix/dull-copper-bulbs-and-jigsaws` and
   `fix/pumice-missing-light-blocks`, one on top of the other: packs get `endFlashPosition`, `centerDepthSmooth` and `atlasSize`, which were always zero.
@@ -49,6 +49,9 @@ working first, then fast.
   `ScoriaCompat.prepareShadows` and `drawShadows`), only the sides turned away from the light. Beyond the map and the render distance
   `rs_distantShade` in `ScoriaAdapter` dims it by the shade Scoria worked out. Needs Scoria 0.1.18; with an older one all is as before.
   Pumice's shadows reach 192 blocks at 2048 (High: 256 at 3072) and fade from 45 % of the way out.
+- New since 0.1.5, on `fix/far-land-missing-with-some-packs`: Scoria draws solid distant terrain with a near plane of its own, and says so in the
+  projection it hands over. A pack that multiplies by `gbufferProjection` itself has the game's, so `ScoriaAdapter.vertexPost` works out the depth of
+  every corner anew from its `w` and Scoria's projection.
 - In Pumice's `colortex1` the normal of water is in world space (`encodeWaterNormal`), that of everything else in view space (`encodeNormal`).
 - Geometry programs cannot read `colortex0` to `3`: `ShaderTranslator` (`NOT_READ_BY_GEOMETRY`) takes those names for something else there, without
   a warning. A pack has to use `colortex4` and up.
@@ -224,7 +227,7 @@ speed runs of Pumice on it, on Vulkan and OpenGL, with and without Scoria (2026-
 - The speed of Pumice on a real graphics card with Sodium, on AMD or Intel, or while moving.
 - OpenGL on a real card other than that RTX 5090, on a real old driver, with any pack but Pumice, in the Nether and
   the End.
-- Distant terrain of Scoria with packs other than Pumice, Complementary Reimagined, BSL and MakeUp UltraFast, on a server, in the
+- Distant terrain of Scoria with packs other than Pumice, Complementary Reimagined, BSL, MakeUp UltraFast and I Like Vanilla, on a server, in the
   Nether and the End.
 - The instance packs (`.mrpack`): never imported into a launcher after being repacked.
 - Anything on AMD beyond one reporter's logs.

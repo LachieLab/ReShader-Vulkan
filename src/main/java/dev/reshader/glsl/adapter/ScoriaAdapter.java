@@ -162,10 +162,25 @@ public final class ScoriaAdapter implements VertexAdapter {
 		return sb.toString();
 	}
 
+	/**
+	 * Scoria draws what is solid into a depth of its own, with another near plane than the game's, and turns it into the game's afterwards. Its
+	 * projection says so, but some packs multiply by {@code gbufferProjection} themselves, which is the game's. So the depth is
+	 * worked out anew from how far off the corner is, whichever of the two the pack took. In a perspective the depth is a line in {@code w};
+	 * its slope is taken from whole rows, because the projection also holds the swaying of the view. A pack that draws without
+	 * perspective is left alone.
+	 */
+	private static final String OWN_DEPTH = """
+			if (gl_Position.w != 1.0) {
+				vec4 rs_depthRow = transpose(rs_ProjectionMatrix)[2], rs_awayRow = transpose(rs_ProjectionMatrix)[3];
+				float rs_slope = dot(rs_depthRow.xyz, rs_awayRow.xyz) / dot(rs_awayRow.xyz, rs_awayRow.xyz);
+				gl_Position.z = rs_slope * gl_Position.w + rs_depthRow.w - rs_slope * rs_awayRow.w;
+			}
+		""";
+
 	@Override
 	public String vertexPost(Set<String> used) {
 		// Every corner on one point outside the view: nothing of the side is drawn.
-		return "\tif (rs_unwanted) gl_Position = vec4(2.0, 2.0, 2.0, 1.0);\n";
+		return (this.c.shadow ? "" : OWN_DEPTH) + "\tif (rs_unwanted) gl_Position = vec4(2.0, 2.0, 2.0, 1.0);\n";
 	}
 
 	@Override
