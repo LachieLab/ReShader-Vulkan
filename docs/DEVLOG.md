@@ -5,6 +5,16 @@ rule are in [`CLAUDE.md`](../CLAUDE.md). Releases have their own notes in `docs/
 state of things now is in [`HANDOVER.md`](HANDOVER.md). Entries before 2026-12-10 were not kept; for
 those, read `git log` and the release notes.
 
+## 2026-12-29: ReShader has a "General" page in Sodium's video settings
+*Where: cloud session. Commit: this one, on `feat/sodium-settings-one-group` (on `feat/pumice-lava-glow-and-puddles` e2b8887, 0.1.26).*
+
+- **What and why.** The owner wants each of our mods to have one named sub-section there, as Sodium's own General and Quality. ReShader had only a link,
+  "Shader Packs...", straight to its screen. It is now a page "General" with that as its one line, so there is one more click to the pack screen.
+  A switch for shaders was tried on the page and left out: switched off in the pack screen, Sodium went on showing it on. Version 0.1.27.
+- **Checked.** Software drivers, with Scoria 0.1.22: the page shows and opens the pack screen, and its Done leads back, on Vulkan with Sodium 0.9.4
+  and on OpenGL with 0.9.2. `./gradlew build`: 82 tests, 1 skipped, 0 failed.
+- **Not checked.** A real card, Sodium 0.9.3, other languages (there is only English). The scenes of `VISUAL-TESTS.md`: nothing that draws the world changed.
+
 ## 2026-12-29: Pumice's lava glows, blocks throw back light, and rain leaves puddles
 *Where: cloud session. Commit: this one, on `feat/pumice-lava-glow-and-puddles` (on `fix/far-land-missing-with-some-packs` e487381, 0.1.25).*
 

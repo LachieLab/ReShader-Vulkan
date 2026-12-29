@@ -61,7 +61,7 @@ both.
 | `R` | reloads the current pack |
 
 All three can be changed under *Options → Controls → Key Binds*. The shader pack screen is also
-reached from Sodium's video settings and from Mod Menu.
+reached from Sodium's video settings (*ReShader → General*) and from Mod Menu.
 
 ## Coming from Iris
 

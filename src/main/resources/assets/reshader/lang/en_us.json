@@ -9,6 +9,8 @@
 	"reshader.message.disabled": "Shaders off",
 
 	"options.reshader.shaderPackSelection": "Shader Packs...",
+	"options.reshader.sodium.general": "General",
+	"options.reshader.sodium.shaderPacks.tooltip": "Switch shaders on and off, choose a shader pack and change its settings.",
 	"options.reshader.shaderPackSelection.title": "Shader Packs",
 	"options.reshader.shaders": "Shaders: %s",
 	"options.reshader.packSettings": "Pack Settings...",
