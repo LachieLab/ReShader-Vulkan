@@ -5,6 +5,18 @@ rule are in [`CLAUDE.md`](../CLAUDE.md). Releases have their own notes in `docs/
 state of things now is in [`HANDOVER.md`](HANDOVER.md). Entries before 2026-12-10 were not kept; for
 those, read `git log` and the release notes.
 
+## 2026-12-30: "General" shows in Reese's Sodium Options too
+*Where: cloud session. Commit: this one, on `fix/general-heading-with-reeses-options` (on `feat/sodium-settings-one-group` c93531b, 0.1.27).*
+
+- **What and why.** The owner, in his modpack: the "General" of 0.1.27 was not there. Reese's Sodium Options 2.2.6 draws Sodium's screen there, and it lists
+  no pages for a mod that has only one (its own entry has none either), so the page's name was seen nowhere. The page's one option group now carries the
+  name where that mod is loaded, and Reese's shows it as a heading that folds. In Sodium's own screen the group stays unnamed, or "General" would stand
+  there twice. Only Sodium's public options API is used; nothing of Reese's was read but its `fabric.mod.json`. Version 0.1.28.
+- **Checked.** Software drivers, with Scoria 0.1.25 and this fix in it: Sodium 0.9.3 with Reese's Sodium Options 2.2.6 and Sodium Extra 0.9.6 on OpenGL, as
+  in the owner's instance: the heading is there, and "Shader Packs..." under it opens the pack screen and comes back. Sodium 0.9.4 alone on Vulkan: as before.
+  `./gradlew build`: 82 tests, 1 skipped, 0 failed.
+- **Not checked.** A real card, the owner's whole modpack, other versions of Reese's Sodium Options. The scenes of `VISUAL-TESTS.md`: nothing that draws the world changed.
+
 ## 2026-12-29: ReShader has a "General" page in Sodium's video settings
 *Where: cloud session. Commit: this one, on `feat/sodium-settings-one-group` (on `feat/pumice-lava-glow-and-puddles` e2b8887, 0.1.26).*
 

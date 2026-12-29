@@ -35,7 +35,7 @@ The shader pack screen lists them, switches shaders on and off and opens a pack'
 (profiles, sub-pages, sliders and descriptions as the pack defines them). It is reached
 
 - with the `O` key in the game,
-- from Sodium's video settings (*ReShader → General*), or the "Shader Packs..." button of the
+- from Sodium's video settings (*ReShader → General*; with Reese's Sodium Options, under the heading "General"), or the "Shader Packs..." button of the
   game's own video settings when Sodium is not installed,
 - from Mod Menu's settings button.
 

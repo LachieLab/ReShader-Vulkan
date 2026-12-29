@@ -4,6 +4,8 @@ import dev.reshader.ReShader;
 import dev.reshader.gui.ShaderPackScreen;
 import net.caffeinemc.mods.sodium.api.config.ConfigEntryPoint;
 import net.caffeinemc.mods.sodium.api.config.structure.ConfigBuilder;
+import net.caffeinemc.mods.sodium.api.config.structure.OptionGroupBuilder;
+import net.fabricmc.loader.api.FabricLoader;
 import net.minecraft.client.Minecraft;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.Identifier;
@@ -21,10 +23,22 @@ public final class SodiumConfigEntry implements ConfigEntryPoint {
 			.setNonTintedIcon(id("icon.png"))
 			.addPage(builder.createOptionPage()
 				.setName(Component.translatable("options.reshader.sodium.general"))
+				.addOptionGroup(group(builder)
 				.addOption(builder.createExternalButtonOption(id("shader_packs"))
 					.setName(Component.translatable("options.reshader.shaderPackSelection"))
 					.setTooltip(Component.translatable("options.reshader.sodium.shaderPacks.tooltip"))
-					.setScreenConsumer(parent -> Minecraft.getInstance().gui.setScreen(new ShaderPackScreen(parent)))));
+					.setScreenConsumer(parent -> Minecraft.getInstance().gui.setScreen(new ShaderPackScreen(parent))))));
+	}
+
+	/**
+	 * The one group the page has. Reese's Sodium Options draws the screen in Sodium's place and lists no pages for a mod
+	 * that has only one, so the page's name would be seen nowhere: there the group carries it, as a heading. Sodium's
+	 * own screen shows the page's name, and a named group would say it twice.
+	 */
+	private static OptionGroupBuilder group(ConfigBuilder builder) {
+		OptionGroupBuilder group = builder.createOptionGroup();
+		if (FabricLoader.getInstance().isModLoaded("reeses-sodium-options")) group.setName(Component.translatable("options.reshader.sodium.general"));
+		return group;
 	}
 
 	private static Identifier id(String path) {
