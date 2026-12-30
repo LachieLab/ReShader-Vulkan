@@ -181,7 +181,10 @@ At midnight from `340.5 120 162.5 0 8` and along the wall from `330.5 120 179.2 
 
 from `0.5 70 0.5 0 10` there. The light on the blocks comes from a grid that fills a block a frame: with a software driver give it `viewTicks` 40 and a few views before the
 picture. Puddles take seconds to form. Look at: whether lava glows more than fire; whether the streaks run from the light towards the eye and end softly; whether puddles
-mirror the wall and the lamps clearly, lie in patches, and are nowhere under a roof, on leaves or in a dry biome.
+mirror the wall and the lamps as a soft, blurred picture, lie few and far apart with wet ground between them, and are nowhere under a roof, on leaves or in a dry biome;
+whether the streaks of light have no steps a block long in their edges (from `340.5 121.6 160 -60 12` and `338 121.6 168 -55 10` at midnight, with a campfire or
+glowstone on the stone). The ground is as wet as the game's `wetness`, which takes minutes to rise: for a picture of all the puddles there will be, let
+`pumiceWet` in a copy of the pack follow `rainStrength`. The camera must stand where it rains: `331 121.6 171` is in a dry biome, `340.5 121.6 160` is not.
 
 ## Switching and close-ups
 

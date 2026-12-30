@@ -33,7 +33,7 @@ working first, then fast.
 
 ## State
 
-- Version in `gradle.properties`: `0.1.29`, a test build: 0.1.11 (fog, water of other mods, Pumice's new water), the four fixes below (0.1.12), steadier water reflections (0.1.13), darker caves, nights and hands in Pumice (0.1.14), darker indoor shadows and shorter torch light there (0.1.15), no more block faces that pass for the next block (0.1.17), steady shadows in Pumice (0.1.18), shadows of distant terrain (0.1.19), softer, warmer light with a glow in Pumice (0.1.20; 0.1.22 is these two together), Pumice's own clouds, rain sky and night sky (0.1.23), its sunset, End sky and Nether air (0.1.24), and distant terrain at the right depth in packs that use `gbufferProjection` (0.1.25), and glowing lava, light reflections and rain puddles in Pumice (0.1.26), and a "General" page in Sodium's video settings (0.1.27), which Reese's Sodium Options shows as a heading (0.1.28), and Pumice's faster land shading (0.1.29). The last release is 0.1.5
+- Version in `gradle.properties`: `0.1.30`, a test build: 0.1.11 (fog, water of other mods, Pumice's new water), the four fixes below (0.1.12), steadier water reflections (0.1.13), darker caves, nights and hands in Pumice (0.1.14), darker indoor shadows and shorter torch light there (0.1.15), no more block faces that pass for the next block (0.1.17), steady shadows in Pumice (0.1.18), shadows of distant terrain (0.1.19), softer, warmer light with a glow in Pumice (0.1.20; 0.1.22 is these two together), Pumice's own clouds, rain sky and night sky (0.1.23), its sunset, End sky and Nether air (0.1.24), and distant terrain at the right depth in packs that use `gbufferProjection` (0.1.25), and glowing lava, light reflections and rain puddles in Pumice (0.1.26), and a "General" page in Sodium's video settings (0.1.27), which Reese's Sodium Options shows as a heading (0.1.28), and Pumice's faster land shading (0.1.29), and its fewer puddles and smooth light reflections (0.1.30). The last release is 0.1.5
   (2026-12-28). 0.1.6, 0.1.9, 0.1.16 and 0.1.21 were never built. All branches named below are in `main`.
 - New since 0.1.5, on `fix/end-flash-darkens-bsl`, `fix/depth-of-field-blurs-everything`, `fix/dull-copper-bulbs-and-jigsaws` and
   `fix/pumice-missing-light-blocks`, one on top of the other: packs get `endFlashPosition`, `centerDepthSmooth` and `atlasSize`, which were always zero.
@@ -68,6 +68,10 @@ working first, then fast.
   a puddle: leaves, plants, creatures (`MAT_DRY`). The glow went by luma, which orange lava has little of. *Bloom Strength* is 80 by default. `LIGHT_SHEEN`
   follows the mirrored ray through the grid of coloured light (`lightSheen` in `program/gbuffers.glsl`); `RAIN_PUDDLES` is in `program/composite.glsl`
   (`lib/puddles.glsl`), as wet as `pumiceWet` says: `wetness`, and nought where the camera's biome has no rain.
+  Since 0.1.30 puddles lie only in stretches some tens of blocks apart (a second, slow noise in `puddleAt`), have a crisp edge in a damp spot and rings
+  where drops fall, and their mirror image is found with 14 long steps and read blurred, nine times round the hit. `lightSheen` reads the grid at four
+  spots round the ray: one read gave streaks with steps a block long. `wetness` has a half-life of 600 seconds: a short test run shows hardly any
+  puddles, the owner after minutes of rain all of them. Test with `pumiceWet` taken from `rainStrength`.
 - The game's clouds are drawn with the game's own shader; `gbuffers_clouds` of a pack is not used. What is drawn that late (the clouds of
   Better Clouds) Pumice puts into the fog of rain in `program/tonemap.glsl`, its last composite program and the one that always runs.
 - Pumice puts the fog on solid blocks in `program/deferred.glsl`, once for every pixel seen, and not in `program/gbuffers.glsl` (`FOG_LATER` there), where

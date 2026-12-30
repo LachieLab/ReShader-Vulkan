@@ -68,8 +68,8 @@ switches them off. Rain by day is grey, and a clear night sky dark blue.
 A low sun warms the light and the horizon, and once it has set only a band above the land still glows. The sky of the End has a violet glow, faint rays
 and stars, and the air of the Nether glows in the colour of the biome. Lava glows more than any other light.
 Blocks that are looked along throw back the light of lamps, fire and lava as a soft streak (*Light Reflections*, under Lighting; needs *Coloured Light*).
-In rain the ground gets wet, and puddles that mirror the world and the sky gather on level ground under the open sky and dry up afterwards (*Puddles*,
-under Atmosphere). There are none while the player stands in a biome where it does not rain. The Low profile has both off.
+In rain the ground gets wet, and here and there, some tens of blocks apart, puddles gather on level ground under the open sky; they mirror the world
+and the sky as a blurred picture, and dry up afterwards (*Puddles*, under Atmosphere). There are none while the player stands in a biome where it does not rain. The Low profile has both off.
 Shafts of light and ambient occlusion are optional. Almost
 all of the work is done while the world is drawn; with the default settings only the sky,
 the reflections, bloom and the final image need passes of their own. The Nether and the End have their own

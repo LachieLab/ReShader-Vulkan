@@ -183,11 +183,18 @@ vec2 lightLevels() {
         for (int i = 0; i < 10; i++) {
             vec3 at = from + ray * way;
             if (any(lessThan(at, vec3(1.0))) || any(greaterThan(at, size - 1.0))) break;
-            float layer = at.y - 0.5;
-            vec3 seen = mix(gridAt(at.xz, floor(layer)), gridAt(at.xz, floor(layer) + 1.0), fract(layer));
+            // Light in the grid falls off block by block, which shows as steps in a streak. So it is read
+            // at four spots round the ray, and their mean has none.
+            vec3 seen = vec3(0.0);
+            for (int j = 0; j < 4; j++) {
+                vec3 near = at + vec3(j < 2 ? 0.62 : -0.62, (j & 1) == 0 ? 0.3 : -0.3, j == 0 || j == 3 ? 0.62 : -0.62);
+                float layer = near.y - 0.5;
+                seen += mix(gridAt(near.xz, floor(layer)), gridAt(near.xz, floor(layer) + 1.0), fract(layer));
+            }
+            seen *= 0.25;
             float amount = max(seen.r, max(seen.g, seen.b));
             // Further off the streak is wider and weaker.
-            float shine = pow(amount, 11.0 / (1.0 + way * 0.06)) / (1.0 + way * 0.07);
+            float shine = pow(amount, 6.0 / (1.0 + way * 0.06)) / (1.0 + way * 0.07);
             // The nearest light says how much, all of them which colour, so that two colours meet without an edge.
             best += seen * seen * shine;
             most = max(most, shine);

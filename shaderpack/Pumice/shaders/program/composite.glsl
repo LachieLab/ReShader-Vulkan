@@ -35,6 +35,8 @@ uniform float blindness;
 uniform float darknessFactor;
 uniform vec3 cameraPosition;
 uniform float frameTimeCounter;
+uniform float viewWidth;
+uniform float viewHeight;
 uniform float pumiceWet; // how wet the ground is, where it rains rather than snows
 
 #include "/lib/sky.glsl"
@@ -84,10 +86,11 @@ void main() {
             // The spots are for the ground close by: far off they would only flicker.
             vec2 place = (gbufferModelViewInverse[3].xyz + away + cameraPosition).xz;
             float open = pumiceWet * smoothstep(0.9, 0.96, data.a);
-            float puddle = puddleAt(place, open) * (1.0 - smoothstep(70.0, 130.0, dist));
+            vec2 spot = puddleAt(place, open) * (1.0 - smoothstep(70.0, 130.0, dist));
+            float puddle = spot.x;
             float clear = 1.0 - fogAmount(away);
             // Wet ground is darker, and under water darker still.
-            color *= mix(1.0, mix(0.72, 0.38, puddle), open * clear);
+            color *= mix(1.0, mix(mix(0.80, 0.56, spot.y), 0.42, puddle), open * clear);
             if (puddle > 0.0) {
                 vec3 surface = puddleNormal(place, dist);
                 vec3 view = away / dist;
@@ -95,10 +98,21 @@ void main() {
                 reflected.y = abs(reflected.y);
                 vec3 mirror = skyGradient(reflected);
                 vec2 hit;
-                float found = traceReflection(position, mat3(gbufferModelView) * reflected, 32, 1.13, hit);
-                if (found > 0.0) mirror = mix(mirror, texture2D(colortex0, hit).rgb, found);
+                // A puddle shows a blurred picture, so a few long steps will do to find it, and what they
+                // miss is lost in the blur.
+                float found = traceReflection(position, mat3(gbufferModelView) * reflected, 14, 1.4, hit);
+                if (found > 0.0) {
+                    vec2 spread = vec2(viewHeight / viewWidth, 1.0) * (0.006 + 0.05 * distance(hit, texCoord));
+                    vec3 seen = texture2D(colortex0, hit).rgb * 2.0;
+                    for (int i = 0; i < 4; i++) {
+                        vec2 side = vec2(i < 2 ? 1.0 : -1.0, (i & 1) == 0 ? 1.0 : -1.0);
+                        seen += texture2D(colortex0, hit + side * spread * 0.7).rgb;
+                        seen += texture2D(colortex0, hit + (i < 2 ? vec2(side.x, 0.0) : vec2(0.0, side.y)) * spread * 0.45).rgb * 1.5;
+                    }
+                    mirror = mix(mirror, seen / 12.0, found);
+                }
                 float facing = max(dot(-view, surface), 0.0);
-                color = mix(color, mirror, (0.16 + 0.84 * pow(1.0 - facing, 2.0)) * puddle * clear);
+                color = mix(color, mirror, (0.08 + 0.92 * pow(1.0 - facing, 2.2)) * puddle * clear);
             }
         }
     }

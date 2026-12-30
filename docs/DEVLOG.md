@@ -5,6 +5,32 @@ rule are in [`CLAUDE.md`](../CLAUDE.md). Releases have their own notes in `docs/
 state of things now is in [`HANDOVER.md`](HANDOVER.md). Entries before 2026-12-10 were not kept; for
 those, read `git log` and the release notes.
 
+## 2026-12-31: Pumice: far fewer puddles with a blurred mirror image, light reflections without steps
+*Where: cloud session. Commit: this one, on `feat/pumice-fewer-puddles-smooth-reflections` (on `perf/pumice-faster-land-shading` 87199b6, 0.1.29).*
+
+- **What and why.** The owner, playing 0.1.29: in rain "it looks like the floor is flooded", puddles should be "far fewer and more spread out", their
+  reflections "lower resolution and smudgy"; and, on a night picture, light reflected by blocks seen at a sharp angle "show with a stair-stepped
+  appearance", to be smooth and feathered. He saw both trials in pictures and said yes to one build. Version 0.1.30.
+  - `lib/puddles.glsl`: a second, slow noise says where water gathers at all, in stretches some tens of blocks apart; between them the ground is only wet.
+    A puddle has a crisp edge, lies in a narrow damp spot, and drops make rings on it near the camera (this part was tried by another session on 0.1.27 and
+    never built). At full wetness about half of level ground was under water before.
+  - `program/composite.glsl`, the puddle block only: the mirrored ray takes 14 steps that grow by 1.4 instead of 32 that grow by 1.13, and the picture is
+    read nine times round the hit, wider the further the hit lies from the puddle on screen. Wet ground 0.80, damp 0.56, under water 0.42 of its colour.
+    Water's own reflections (`WATER_SSR`) and `lib/trace.glsl` are untouched.
+  - `lightSheen` in `program/gbuffers.glsl`: the grid of coloured light is read at four spots 0.62 blocks round the ray, at two heights, and the power
+    that narrows the streak is 6 instead of 11. Light in the grid falls off block by block; one read, sharpened by that power, drew the streak's edge in
+    steps a block long.
+- **Checked.** Software drivers, the scene of "Lava, light on blocks, and puddles" with a campfire, glowstone and a sea lantern added, before and after
+  from the same views. Rain by day and at midnight with `pumiceWet` following `rainStrength` in a copy of each pack: before, the grass and the stone were
+  mostly under water; after, about eight puddles in view, the lamps mirrored in them as a soft glow. Midnight, clear, three views close to the lamps: the
+  stepped edges are gone, the streaks are a little wider and fainter than before. Vulkan, OpenGL, and Vulkan with Sodium 0.9.4: the same, no shader errors
+  in the logs. `./gradlew build`: 82 tests, 1 skipped, 0 failed.
+- **Not checked.** Speed on a real card: the software driver drew 1 to 2 frames in each measured second with either pack, which says nothing. The streak
+  reads the grid four times as often as before, where it shows at all. Scoria present, the Nether scene, noon (the streak is not drawn in daylight and
+  puddles need rain, so nothing there should differ; not looked at). Puddles in motion, and the drop rings on a real card.
+- **Left open.** The mist look (`reshader/soft-ground-mist/` in the project's files) and three picture fixes of another session (clouds over far
+  mountains, the shadow's straight edge, the reach of light reflections) still wait for the owner's yes and are not in this version.
+
 ## 2026-12-30: Pumice shades land faster: fog on solid blocks once for every pixel
 *Where: cloud session, measured on the owner's computer. Commit: this one, on `perf/pumice-faster-land-shading` (on `fix/general-heading-with-reeses-options` b36c3cb, 0.1.28).*
 
