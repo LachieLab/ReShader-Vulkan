@@ -266,6 +266,7 @@ public final class FrameUniforms implements AutoCloseable {
 		this.put("far", Math.max(mc.options.getEffectiveRenderDistance() * 16.0f, ScoriaCompat.reach()));
 		ScoriaCompat.reachAround(this.terrainEnds, mc.options.getEffectiveRenderDistance() * 16.0f);
 		for (int i = 0; i < 4; i++) this.put("reshaderTerrainEnd" + i, tmp.set(this.terrainEnds, i * 16));
+		this.put("reshaderMirrorLevel", ScoriaCompat.mirrorLevel(this.cameraPos.y));
 		this.put("screenBrightness", mc.options.gamma().get().floatValue());
 		this.put("hideGUI", gameRenderer.gameRenderState().guiRenderState.isHudHidden);
 

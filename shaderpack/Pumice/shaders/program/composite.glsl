@@ -37,6 +37,11 @@ uniform vec3 cameraPosition;
 uniform float frameTimeCounter;
 uniform float viewWidth;
 uniform float viewHeight;
+#ifdef WATER_MIRROR
+// Distant land as a level of water mirrors it, also what is not on screen, and how far that level is above the camera.
+uniform sampler2D reshaderMirror;
+uniform float reshaderMirrorLevel;
+#endif
 uniform float pumiceWet; // how wet the ground is, where it rains rather than snows
 
 #include "/lib/sky.glsl"
@@ -66,12 +71,47 @@ void main() {
 
         vec2 hit;
         float found = traceReflection(position, reflected, 32, 1.13, hit);
+        vec3 seen = found > 0.0 ? texture2D(colortex0, hit).rgb : vec3(0.0);
+        vec3 worldReflected = mat3(gbufferModelViewInverse) * reflected;
+#ifdef WATER_MIRROR
+        vec3 playerPos = mat3(gbufferModelViewInverse) * position;
+        float onLevel = 1.0 - smoothstep(0.2, 0.5, abs(playerPos.y - reshaderMirrorLevel));
+        if (found < 1.0 && onLevel > 0.0 && worldReflected.y > 0.0) {
+            // Where the camera's mirror image below the water sees what lies that way: for calm water, where the water itself is on screen.
+            vec4 clip = gbufferProjection * vec4(mat3(gbufferModelView) * (worldReflected * vec3(1.0, -1.0, 1.0)) * 4096.0, 1.0);
+            vec2 at = clip.xy / clip.w * 0.5 + 0.5;
+            if (clip.w > 0.0 && at == clamp(at, 0.0, 1.0)) {
+                // The picture is small and counted from the right. Its texels are mixed by hand, leaving out the empty ones:
+                // mixed as they are, the edge of the land would be dark, and the fog there wrong.
+                vec2 size = vec2(textureSize(reshaderMirror, 0));
+                vec2 texel = vec2(1.0 - at.x, at.y) * size - 0.5;
+                ivec2 corner = ivec2(floor(texel));
+                vec2 part = texel - vec2(corner);
+                vec4 land = vec4(0.0);
+                float filled = 0.0;
+                for (int i = 0; i < 4; i++) {
+                    ivec2 to = ivec2(i & 1, i >> 1);
+                    vec4 one = texture2D(reshaderMirror, (vec2(clamp(corner + to, ivec2(0), ivec2(size) - 1)) + 0.5) / size);
+                    float weight = (to.x == 1 ? part.x : 1.0 - part.x) * (to.y == 1 ? part.y : 1.0 - part.y) * step(0.5, one.a);
+                    land += one * weight;
+                    filled += weight;
+                }
+                if (filled > 0.01) {
+                    land /= filled;
+                    vec3 there = normalize(worldReflected) * land.a;
+                    vec3 far = applyFog(toLinear(land.rgb) * MIRROR_LIGHT, there);
+                    float sure = onLevel * (1.0 - found) * smoothstep(0.0, 0.6, filled);
+                    seen = mix(seen, far, sure / max(found + sure, 0.001));
+                    found += sure;
+                }
+            }
+        }
+#endif
         if (found > 0.0) {
             // The water was drawn mirroring the sky; swap that for what the ray found.
-            vec3 worldReflected = mat3(gbufferModelViewInverse) * reflected;
             worldReflected.y = abs(worldReflected.y);
             vec3 mirror = skyGradient(worldReflected) * smoothstep(0.15, 0.85, data.a);
-            color += (texture2D(colortex0, hit).rgb - mirror) * fresnel * found * (1.0 - fogAmount(mat3(gbufferModelViewInverse) * position));
+            color += (seen - mirror) * fresnel * found * (1.0 - fogAmount(mat3(gbufferModelViewInverse) * position));
             color = max(color, vec3(0.0));
         }
     }

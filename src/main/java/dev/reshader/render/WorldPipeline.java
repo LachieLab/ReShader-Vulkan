@@ -1727,6 +1727,10 @@ public final class WorldPipeline implements AutoCloseable {
 			case "depthtex1" -> pass.setUniform(name, this.solidDepth(), nearest);
 			case "depthtex2" -> pass.setUniform(name, this.depthWithoutHands ? this.targets.depthNoHand() : this.solidDepth(), nearest);
 			case "noisetex" -> pass.setUniform(name, this.textures.noise(this.noiseResolution), RenderSystem.getSamplerCache().getRepeat(FilterMode.LINEAR));
+			case "reshaderMirror" -> {
+				GpuTextureView mirror = ScoriaCompat.mirror();
+				pass.setUniform(name, mirror != null ? mirror : this.textures.black, linear);
+			}
 			case "rs_normals" -> pass.setUniform(name, this.textures.flatNormal, nearest);
 			case "rs_specular" -> pass.setUniform(name, this.textures.black, nearest);
 			default -> pass.setUniform(name, this.textures.white, nearest);

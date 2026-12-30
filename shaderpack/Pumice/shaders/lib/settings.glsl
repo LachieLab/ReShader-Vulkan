@@ -51,6 +51,9 @@ const float ambientOcclusionLevel = 1.0; // [0.0 0.25 0.5 0.75 1.0]
 #define WATER_WAVES
 #define WATER_REFLECTIONS
 #define WATER_SSR
+#define WATER_MIRROR
+// How bright distant land lit as the game lights it is in this pack's light; not an option.
+#define MIRROR_LIGHT 1.0
 #define WATER_FOAM
 #define RAIN_PUDDLES
 #define WATER_OPACITY 1.0 // [0.5 0.75 1.0 1.25 1.5]

@@ -5,6 +5,33 @@ rule are in [`CLAUDE.md`](../CLAUDE.md). Releases have their own notes in `docs/
 state of things now is in [`HANDOVER.md`](HANDOVER.md). Entries before 2026-12-10 were not kept; for
 those, read `git log` and the release notes.
 
+## 2026-12-31: Pumice's sea mirrors land that is not on screen, so reflections stay when zoomed in on
+*Where: cloud session. Commit: this one, on `feat/pumice-reflections-stay-on-zoom` (on `feat/pumice-fewer-puddles-smooth-reflections` 8a52e41, 0.1.30).*
+
+- **What and why.** The owner: "reflections are sharp when not zoomed in, but when zooming in on reflections in distant terrain/water, the reflections
+  disappear when zoomed in on them. Something to do with screen space reflections?" It is: `traceReflection` gives up where the mirrored ray leaves the
+  screen, and zoomed in on the water the land it mirrors is above the screen's top. His zoom mod (CinematicZoom) changes the field of view properly and
+  `gbufferProjection` follows it. He saw a trial in pictures and said yes to a build. Version 0.1.31; needs Scoria 0.1.33 for the new part.
+  - Scoria draws what is solid of its distant terrain upside down about sea level into a picture half the size of the screen (its `DistantTerrain.mirrorAt`
+    and `mirror`). `ScoriaCompat` asks for it in the frames after a program has read the sampler `reshaderMirror`, which `WorldPipeline.bindSampler` hands
+    out (black without Scoria, an older Scoria, or no picture this frame). `reshaderMirrorLevel` is how far the sea's surface lies above the camera.
+  - Pumice, `program/composite.glsl`, the `WATER_SSR` block: where the screen trace finds nothing (or fades out at the screen's edge) and the water lies on
+    that level, the picture is read where the camera's mirror image sees along the mirrored ray, four texels mixed by hand with the empty ones left out,
+    fogged by the length of the light's way. New option `WATER_MIRROR`, *Off-Screen Reflection*, off in Low. `lib/trace.glsl` and the puddles are untouched.
+  - Harness view `fov:<degrees>`.
+- **Checked.** Software drivers, a new world of the harness, the sea at `900 70 900` after a tour that made the land, Scoria 0.1.33, the scene now in
+  `VISUAL-TESTS.md` under "Reflections while zoomed in". Before (0.1.29 and the same code with `-Dreshader.mirror.off=true`): at a field of view of 23, 10
+  and 7 degrees the houses, hills and far trees behind the shore are missing from the water, which mirrors sky there. After: they are in the water at all
+  three, upright below what they mirror; unzoomed the picture is as before. The mirror image alone against the screen trace alone, same view: same place
+  and size, a little bluer and blockier. Vulkan and OpenGL alike. Without Scoria in the mods folder: no error, reflections as before.
+  `./gradlew build`: 82 tests, 1 skipped, 0 failed.
+- **Not checked.** What it costs on a graphics card: lavapipe drew 1.2 to 1.4 frames a second with and without. Scoria draws its land a second time, and
+  much of that cost is per corner, so half the size will not halve it. The other scenes of `VISUAL-TESTS.md` were not run again: the change acts only on
+  water at sea level with Scoria present, and their water lies at height 119 (not looked at all the same). Sodium, the Nether and End, rain, night, the
+  zoom mod itself, movement.
+- **Left open.** Only the sea's level: a lake higher or lower keeps the reflection from the screen. The mirror image is lit as the game lights, without
+  the pack's shadows, and holds no creatures or clouds. It is drawn in every frame above sea level while the option is on, water in view or not.
+
 ## 2026-12-31: Pumice: far fewer puddles with a blurred mirror image, light reflections without steps
 *Where: cloud session. Commit: this one, on `feat/pumice-fewer-puddles-smooth-reflections` (on `perf/pumice-faster-land-shading` 87199b6, 0.1.29).*
 

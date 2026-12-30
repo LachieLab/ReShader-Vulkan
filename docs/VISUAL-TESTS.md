@@ -251,6 +251,18 @@ without gaps; whether the surface is calm; whether a pale line runs where a bloc
 from under water. Mirror images must also hold still while the camera turns: take the shore view from low down at a few directions
 (`/tp @s 305.5 120 183.5 0 6`, then `3 6` and `-12 9`) and look for speckle, rings and patches cut off along straight lines. Worth a look besides: a swamp, whose water has another colour, and a sea with Scoria. The reference for water is Complementary.
 
+## Reflections while zoomed in
+
+With Scoria, in a world with a sea and land behind its shore (a new world of the harness has one at `900 70 900`, after a tour that makes the land:
+`/tp` in steps of 200 blocks from 500 to 1300 both ways). From low over the water towards a shore, unzoomed and zoomed in on the water below it:
+
+```
+/tp @s 900 70 900 180 5;fov:70;final;/tp @s 900 70 900 180 4;fov:23;final;fov:10;final;/tp @s 900 70 900 182 5;fov:7;final
+```
+
+Look at: whether houses, hills and trees behind the shore stay in the water at every zoom, upright below what they mirror and without a dark edge;
+whether the unzoomed view is as without *Off-Screen Reflection* (`-Prs.mirror.off=true`); whether a shore near by is free of pale patches.
+
 ## Depth of field
 
 With the pack's depth of field on (off by default in BSL and MakeUp). `/fill -2 58 -10 0 62 -10 oak_planks`, something with fine detail 50 blocks behind it, and

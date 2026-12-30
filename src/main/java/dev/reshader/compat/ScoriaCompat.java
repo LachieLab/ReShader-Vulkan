@@ -25,6 +25,7 @@ public final class ScoriaCompat {
 	private static final ScoriaCompat INSTANCE = find();
 
 	private final MethodHandle drawSeenThrough, reach, reachAround, prepareShadows, drawShadows;
+	private MethodHandle mirror;
 	private final List<String> varyings;
 	private final String vertexSource, fragmentSource;
 
@@ -48,6 +49,14 @@ public final class ScoriaCompat {
 		}
 		this.prepareShadows = prepare;
 		this.drawShadows = draw;
+		// A mirror image of distant terrain for the pack's water.
+		try {
+			java.util.function.DoubleSupplier height = ScoriaCompat::mirrorHeight;
+			lookup.findStatic(api, "mirrorAt", MethodType.methodType(void.class, java.util.function.DoubleSupplier.class)).invokeExact(height);
+			this.mirror = lookup.findStatic(api, "mirror", MethodType.methodType(com.mojang.renderpearl.api.textures.GpuTextureView.class));
+		} catch (NoSuchMethodException e) {
+			ReShader.LOGGER.info("This Scoria draws no mirror image of its distant terrain");
+		}
 		this.varyings = (List<String>) lookup.findStatic(api, "varyings", MethodType.methodType(List.class)).invokeExact();
 		this.vertexSource = (String) lookup.findStatic(api, "vertexSource", MethodType.methodType(String.class)).invokeExact();
 		this.fragmentSource = (String) lookup.findStatic(api, "fragmentSource", MethodType.methodType(String.class)).invokeExact();
@@ -130,6 +139,37 @@ public final class ScoriaCompat {
 	public static void drawShadows(RenderPass pass) {
 		try {
 			INSTANCE.drawShadows.invokeExact(pass);
+		} catch (Throwable t) {
+			throw new IllegalStateException(t);
+		}
+	}
+
+	/** Frames counted, and the one in which a program last read the mirror image: by frames and not by the clock, which a slow frame would run out. */
+	private static int mirrorFrames, mirrorAsked = -1000;
+
+	/** The height in the world of the water that mirrors, or not a number while no program of the pack reads the mirror image. */
+	private static double mirrorHeight() {
+		if (!ShaderRenderer.isEnabled() || mirrorFrames - mirrorAsked > 3 || Boolean.getBoolean("reshader.mirror.off")) return Double.NaN;
+		String given = System.getProperty("reshader.mirror.y");
+		if (given != null) return Double.parseDouble(given);
+		net.minecraft.client.multiplayer.ClientLevel level = net.minecraft.client.Minecraft.getInstance().level;
+		// The surface of the sea: a ninth of a block below the top of its block.
+		return level == null ? Double.NaN : level.getSeaLevel() - 1.0 / 9.0;
+	}
+
+	/** How far that water lies above a height (below: negative); far below without any. Asked once a frame. */
+	public static float mirrorLevel(double from) {
+		mirrorFrames++;
+		double height = INSTANCE == null || INSTANCE.mirror == null ? Double.NaN : mirrorHeight();
+		return Double.isNaN(height) ? -1.0e6f : (float) (height - from);
+	}
+
+	/** The mirror image of this frame, or null. Asking for it is what has it drawn. */
+	public static com.mojang.renderpearl.api.textures.GpuTextureView mirror() {
+		mirrorAsked = mirrorFrames;
+		if (INSTANCE == null || INSTANCE.mirror == null) return null;
+		try {
+			return (com.mojang.renderpearl.api.textures.GpuTextureView) INSTANCE.mirror.invokeExact();
 		} catch (Throwable t) {
 			throw new IllegalStateException(t);
 		}

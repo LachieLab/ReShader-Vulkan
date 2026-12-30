@@ -33,7 +33,7 @@ working first, then fast.
 
 ## State
 
-- Version in `gradle.properties`: `0.1.30`, a test build: 0.1.11 (fog, water of other mods, Pumice's new water), the four fixes below (0.1.12), steadier water reflections (0.1.13), darker caves, nights and hands in Pumice (0.1.14), darker indoor shadows and shorter torch light there (0.1.15), no more block faces that pass for the next block (0.1.17), steady shadows in Pumice (0.1.18), shadows of distant terrain (0.1.19), softer, warmer light with a glow in Pumice (0.1.20; 0.1.22 is these two together), Pumice's own clouds, rain sky and night sky (0.1.23), its sunset, End sky and Nether air (0.1.24), and distant terrain at the right depth in packs that use `gbufferProjection` (0.1.25), and glowing lava, light reflections and rain puddles in Pumice (0.1.26), and a "General" page in Sodium's video settings (0.1.27), which Reese's Sodium Options shows as a heading (0.1.28), and Pumice's faster land shading (0.1.29), and its fewer puddles and smooth light reflections (0.1.30). The last release is 0.1.5
+- Version in `gradle.properties`: `0.1.31`, a test build: 0.1.11 (fog, water of other mods, Pumice's new water), the four fixes below (0.1.12), steadier water reflections (0.1.13), darker caves, nights and hands in Pumice (0.1.14), darker indoor shadows and shorter torch light there (0.1.15), no more block faces that pass for the next block (0.1.17), steady shadows in Pumice (0.1.18), shadows of distant terrain (0.1.19), softer, warmer light with a glow in Pumice (0.1.20; 0.1.22 is these two together), Pumice's own clouds, rain sky and night sky (0.1.23), its sunset, End sky and Nether air (0.1.24), and distant terrain at the right depth in packs that use `gbufferProjection` (0.1.25), and glowing lava, light reflections and rain puddles in Pumice (0.1.26), and a "General" page in Sodium's video settings (0.1.27), which Reese's Sodium Options shows as a heading (0.1.28), and Pumice's faster land shading (0.1.29), and its fewer puddles and smooth light reflections (0.1.30). The last release is 0.1.5
   (2026-12-28). 0.1.6, 0.1.9, 0.1.16 and 0.1.21 were never built. All branches named below are in `main`.
 - New since 0.1.5, on `fix/end-flash-darkens-bsl`, `fix/depth-of-field-blurs-everything`, `fix/dull-copper-bulbs-and-jigsaws` and
   `fix/pumice-missing-light-blocks`, one on top of the other: packs get `endFlashPosition`, `centerDepthSmooth` and `atlasSize`, which were always zero.
@@ -52,6 +52,15 @@ working first, then fast.
 - New since 0.1.5, on `fix/far-land-missing-with-some-packs`: Scoria draws solid distant terrain with a near plane of its own, and says so in the
   projection it hands over. A pack that multiplies by `gbufferProjection` itself has the game's, so `ScoriaAdapter.vertexPost` works out the depth of
   every corner anew from its `w` and Scoria's projection.
+- New in 0.1.31, on `feat/pumice-reflections-stay-on-zoom`: with Scoria 0.1.33 or newer Pumice's water mirrors land that is not on screen (`WATER_MIRROR`,
+  *Off-Screen Reflection*). A reflection copied from the screen is lost as soon as the land it mirrors leaves the screen, which is what zooming in on it
+  does. Scoria draws what is solid of its distant terrain upside down about sea level into a picture half the size of the screen
+  (`DistantTerrain.mirrorAt`, `mirror`); `ScoriaCompat` asks for it while a program reads the sampler `reshaderMirror` (`WorldPipeline.bindSampler`; black
+  without one), and `reshaderMirrorLevel` says how far that level lies above the camera. `program/composite.glsl` uses it in the `WATER_SSR` block where
+  `traceReflection` finds nothing and the water lies on that level. The picture is counted from the right, its colours are the game's without a pack
+  (`MIRROR_LIGHT` scales them), its fourth number is the length of the light's way, for the fog. Read it with `texture2D` at the middle of a texel:
+  `texelFetch` on that sampler read nothing. `-Dreshader.mirror.off=true` switches it off, `-Dreshader.mirror.y=<height>` gives another level.
+  Only the sea's level; not measured on a graphics card.
 - In Pumice's `colortex1` the normal of water is in world space (`encodeWaterNormal`), that of everything else in view space (`encodeNormal`).
 - Geometry programs cannot read `colortex0` to `3`: `ShaderTranslator` (`NOT_READ_BY_GEOMETRY`) takes those names for something else there, without
   a warning. A pack has to use `colortex4` and up.
@@ -203,7 +212,7 @@ The game is run from Gradle. The dev harness loads a world, runs commands, takes
   `rs.dev.profile`, `rs.safeMode`, `rs.debug.pipelines`.
 - Views: `final`; `<program>:<target>` (stop after a pack program and show one of its colour
   targets); `off` / `on`; `pack:<file>.zip`; `/<command>`; `walk:on` / `walk:off` (holds the forward
-  key); `stall:<seconds>`; `gui:…` (`gui:scale:<n>` changes the GUI scale with the open screen kept); `cull:on|off`. `DevHarness.java` is the reference.
+  key); `stall:<seconds>`; `gui:…` (`gui:scale:<n>` changes the GUI scale with the open screen kept); `cull:on|off`; `fov:<degrees>` (any field of view, as a zoom mod gives). `DevHarness.java` is the reference.
 - `--vulkanValidation` needs the Vulkan SDK's validation layers. Look for `Validation Error` in the
   log. One message is known and harmless: `VUID-vkDestroyDevice-device-05137` at exit.
 - The world the harness opens has to exist in the run directory's `saves/`. Test worlds are not in

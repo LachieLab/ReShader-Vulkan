@@ -183,6 +183,19 @@ public final class DevHarness {
 			}
 			return;
 		}
+		if (view.startsWith("fov:")) {
+			// Any field of view, as a zoom mod gives; no screenshot.
+			if (phase == 0) {
+				try {
+					java.lang.reflect.Field value = net.minecraft.client.OptionInstance.class.getDeclaredField("value");
+					value.setAccessible(true);
+					value.set(client.options.fov(), Integer.parseInt(view.substring(4)));
+				} catch (ReflectiveOperationException e) {
+					ReShader.LOGGER.warn("Dev harness fov", e);
+				}
+			}
+			return;
+		}
 		if (view.startsWith("pack:")) {
 			// Selects another pack, as the shader pack screen would; no screenshot.
 			if (phase == 0) ReShader.selectPack(view.substring(5), true);

@@ -66,6 +66,8 @@ public final class BuiltinUniforms {
 			"pixelSizeX", "pixelSizeY",
 			// 1 while the game draws clouds, for a pack that draws them in its place.
 			"reshaderClouds",
+			// How far the water that mirrors distant terrain (sampler reshaderMirror) lies above the camera.
+			"reshaderMirrorLevel",
 		}) {
 			add(n, "float");
 		}
