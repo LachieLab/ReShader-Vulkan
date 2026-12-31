@@ -45,6 +45,25 @@ public final class ProgramMapping {
 			&& isElement(format, "a_TexCoord", GpuFormat.RG16_UINT) && isElement(format, "a_LightAndData", GpuFormat.RGBA8_UINT);
 	}
 
+	/** {@code -Dreshader.modHand.own=true}: what other mods draw in the hand with their own shaders keeps them, as before 0.1.33. */
+	private static final boolean MOD_HAND_OWN = Boolean.getBoolean("reshader.modHand.own");
+
+	/** Whether a pipeline with shaders of its own draws what a pack's hand program can: textured, coloured corners with a depth test. */
+	private static boolean drawsLikeAHeldThing(RenderPipeline pipeline) {
+		List<VertexFormat> bindings = pipeline.getVertexFormatBindings();
+		// What the draw is given as push constants a pack program has no place for.
+		if (pipeline.getDepthStencilState() == null || pipeline.pushConstantSize() > 0 || bindings.isEmpty() || bindings.get(0) == null) return false;
+		// One stream of corners, as the game's own things have; the list has a place for every stream there could be.
+		for (int i = 1; i < bindings.size(); i++) {
+			if (bindings.get(i) != null) return false;
+		}
+		return drawsLikeAHeldThing(bindings.get(0));
+	}
+
+	static boolean drawsLikeAHeldThing(VertexFormat format) {
+		return format.contains("Position") && format.contains("UV0") && format.contains("Color");
+	}
+
 	/** Distant terrain of Scoria, which its interface for shader packs lets the pack draw. */
 	static boolean isScoria(Identifier vertex) {
 		return ScoriaCompat.isActive() && vertex != null && vertex.getNamespace().equals("scoria") && vertex.getPath().equals("core/lod");
@@ -136,6 +155,10 @@ public final class ProgramMapping {
 		} else if (isScoria(vertex)) {
 			if (phase == Phase.SHADOW) return location.contains("translucent") ? null : new Target(ProgramId.SHADOW_CUTOUT, STAGE_TERRAIN_CUTOUT);
 			return location.contains("translucent") ? new Target(ProgramId.WATER, STAGE_TERRAIN_TRANSLUCENT) : new Target(ProgramId.TERRAIN_SOLID, STAGE_TERRAIN_SOLID);
+		} else if ((phase == Phase.HAND || phase == Phase.HAND_TRANSLUCENT) && !MOD_HAND_OWN && drawsLikeAHeldThing(pipeline)) {
+			// What another mod lays on a thing in the hand with shaders of its own (an outline around an enchanted
+			// sword): a pack's hand program may put the hand somewhere else than the game does, so it draws this too.
+			shader = "core/item";
 		} else {
 			return null;
 		}

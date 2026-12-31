@@ -33,7 +33,7 @@ working first, then fast.
 
 ## State
 
-- Version in `gradle.properties`: `0.1.32`, a test build: 0.1.11 (fog, water of other mods, Pumice's new water), the four fixes below (0.1.12), steadier water reflections (0.1.13), darker caves, nights and hands in Pumice (0.1.14), darker indoor shadows and shorter torch light there (0.1.15), no more block faces that pass for the next block (0.1.17), steady shadows in Pumice (0.1.18), shadows of distant terrain (0.1.19), softer, warmer light with a glow in Pumice (0.1.20; 0.1.22 is these two together), Pumice's own clouds, rain sky and night sky (0.1.23), its sunset, End sky and Nether air (0.1.24), and distant terrain at the right depth in packs that use `gbufferProjection` (0.1.25), and glowing lava, light reflections and rain puddles in Pumice (0.1.26), and a "General" page in Sodium's video settings (0.1.27), which Reese's Sodium Options shows as a heading (0.1.28), and Pumice's faster land shading (0.1.29), and its fewer puddles and smooth light reflections (0.1.30), and its water mirroring land off screen (0.1.31), and the enchantment glint steady on held things under packs that shift the picture (0.1.32). The last release is 0.1.5
+- Version in `gradle.properties`: `0.1.33`, a test build: 0.1.11 (fog, water of other mods, Pumice's new water), the four fixes below (0.1.12), steadier water reflections (0.1.13), darker caves, nights and hands in Pumice (0.1.14), darker indoor shadows and shorter torch light there (0.1.15), no more block faces that pass for the next block (0.1.17), steady shadows in Pumice (0.1.18), shadows of distant terrain (0.1.19), softer, warmer light with a glow in Pumice (0.1.20; 0.1.22 is these two together), Pumice's own clouds, rain sky and night sky (0.1.23), its sunset, End sky and Nether air (0.1.24), and distant terrain at the right depth in packs that use `gbufferProjection` (0.1.25), and glowing lava, light reflections and rain puddles in Pumice (0.1.26), and a "General" page in Sodium's video settings (0.1.27), which Reese's Sodium Options shows as a heading (0.1.28), and Pumice's faster land shading (0.1.29), and its fewer puddles and smooth light reflections (0.1.30), and its water mirroring land off screen (0.1.31), and the enchantment glint steady on held things under packs that shift the picture (0.1.32), and other mods' effects on a held thing drawn by the pack's hand program (0.1.33). The last release is 0.1.5
   (2026-12-28). 0.1.6, 0.1.9, 0.1.16 and 0.1.21 were never built. All branches named below are in `main`.
 - New since 0.1.5, on `fix/end-flash-darkens-bsl`, `fix/depth-of-field-blurs-everything`, `fix/dull-copper-bulbs-and-jigsaws` and
   `fix/pumice-missing-light-blocks`, one on top of the other: packs get `endFlashPosition`, `centerDepthSmooth` and `atlasSize`, which were always zero.
@@ -52,11 +52,17 @@ working first, then fast.
 - New since 0.1.5, on `fix/far-land-missing-with-some-packs`: Scoria draws solid distant terrain with a near plane of its own, and says so in the
   projection it hands over. A pack that multiplies by `gbufferProjection` itself has the game's, so `ScoriaAdapter.vertexPost` works out the depth of
   every corner anew from its `w` and Scoria's projection.
+- New in 0.1.33, on `fix/mod-outlines-follow-held-item`: what another mod draws in the hand with shaders of its own goes to the pack's hand program
+  when it is textured, coloured corners with a depth test in one stream and no push constants (`ProgramMapping.drawsLikeAHeldThing`); it is treated
+  as the game's `core/item`. Before, it kept its own shaders, and a pack whose hand program moves the hand (Super Duper Vanilla, by the walking sway
+  and its anti-aliasing shift) left it behind: the outline Jacaranda draws round an enchanted item parted from the item while walking. The mod's own
+  look for it is lost: the pack lights it. Outside the hand a mod's own shaders are kept as before. `-Dreshader.modHand.own=true`
+  (`-Prs.modHand.own=true`) is the old way. Jacaranda is all rights reserved and its licence forbids reading its code or shaders: it is only run.
 - New in 0.1.32, on `fix/glint-flicker-under-packs`: the second draw that lays the enchantment glint over a thing (`WorldPipeline.startGlintOverlay`)
   goes wherever it is no farther away than what is there, two steps of the depth's slope nearer (`glintDepth`), not only where it is exactly as far
   away; and it leaves out what the thing's own texture cuts away (`HostAdapter.Config.glintCutout`, the varying `rs_GlintBaseUV`). Super Duper Vanilla
   1.3.9 shifts the hand by part of a pixel each frame for its anti-aliasing and not the glint, so the two never met and the glint came and went.
-  `-Dreshader.glint.exact=true` (`-Prs.glint.exact=true`) gives the old test, to compare. Not seen on a graphics card yet.
+  `-Dreshader.glint.exact=true` (`-Prs.glint.exact=true`) gives the old test, to compare. The owner saw it steady on his card (RTX 5090, 2026-12-31).
 - New in 0.1.31, on `feat/pumice-reflections-stay-on-zoom`: with Scoria 0.1.33 or newer Pumice's water mirrors land that is not on screen (`WATER_MIRROR`,
   *Off-Screen Reflection*). A reflection copied from the screen is lost as soon as the land it mirrors leaves the screen, which is what zooming in on it
   does. Scoria draws what is solid of its distant terrain upside down about sea level into a picture half the size of the screen

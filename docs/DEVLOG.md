@@ -5,6 +5,31 @@ rule are in [`CLAUDE.md`](../CLAUDE.md). Releases have their own notes in `docs/
 state of things now is in [`HANDOVER.md`](HANDOVER.md). Entries before 2026-12-10 were not kept; for
 those, read `git log` and the release notes.
 
+## 2026-12-31: Another mod's outline stays on the held item under packs that move the hand
+*Where: cloud session. Commit: this one, on `fix/mod-outlines-follow-held-item` (on `fix/glint-flicker-under-packs` 39d081b, 0.1.32).*
+
+- **What and why.** The owner, with screenshots from his game (Super Duper Vanilla, Jacaranda 1.1.0, Punchy 3.2c): "outline of enchanted item (from
+  jacaranda mod) doesn't correctly bob with enchanted items with some shaderpacks". He saw the cause and a trial and said yes to a build. Version 0.1.33.
+  - Cause. Jacaranda draws the outline with pipelines of its own shaders (`pipeline/jacaranda_outline_depth`, `_emissive`, `_edge_emissive`, as
+    `rs.debug.pipelines` names them). Only the game's shaders were mapped to pack programs; a mod's own were left to draw as they are. Super Duper
+    Vanilla's `gbuffers_hand` moves what is in the hand in its vertex stage, by the walking sway in `gbufferModelViewInverse[3]` and by its
+    anti-aliasing shift, so the item went where the pack put it and the outline where the game did. Pumice moves nothing and showed no fault.
+  - `ProgramMapping.classify`: in the two hand phases a pipeline with shaders of its own is taken as the game's `core/item`, and so goes to the
+    pack's hand program, when it draws textured, coloured corners with a depth test from one stream and takes no push constants
+    (`drawsLikeAHeldThing`). `-Dreshader.modHand.own=true` is the old way.
+  - Jacaranda is all rights reserved, and its licence forbids reading or analysing its code and shaders. It was only run, from Modrinth, in a
+    scratch directory; nothing of it is in the repository, and what is said of it here is what ReShader's own log says.
+  - HANDOVER: the glint fix of 0.1.32 is now noted as seen steady by the owner on his card.
+- **Checked.** Software drivers (lavapipe), a new world of the harness, the scene now in `VISUAL-TESTS.md` under "Effects of other mods on a held
+  thing", eight frames walking, Jacaranda 1.2.0 (1.1.0 is no longer offered for 26.3). Super Duper Vanilla 1.3.9, before (and now with
+  `rs.modHand.own`): the outline lies well beside the sword in most frames. After: round the sword in eight of eight; it is brighter, with the pack's
+  glow. With Punchy 3.2c as well: the same, before and after, in Punchy's pose. OpenGL: round the sword, eight of eight. Pumice: on the sword before
+  and after; after, it is lit like a thing, pale on the sunny side and not an even grey. `./gradlew build`: 87 tests, 1 skipped, 0 failed.
+- **Not checked.** A graphics card. Sodium. Jacaranda's other effects (auras, glyphs, particles; its pipelines outside the hand phases keep their own
+  shaders) and its outlines on armour and on things other players hold, which could part in the same way under a pack that moves entities. Other
+  mods that draw in the hand with their own shaders: one that draws something a hand program lights badly (a glow meant to be added, say) now looks
+  different, and the switch above is the only way back. Whether Iris shows Jacaranda's outline the same was not run.
+
 ## 2026-12-31: The enchantment glint no longer comes and goes on held things under Super Duper Vanilla
 *Where: cloud session. Commit: this one, on `fix/glint-flicker-under-packs` (on `feat/pumice-reflections-stay-on-zoom` 3e8e713, 0.1.31).*
 

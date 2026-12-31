@@ -275,6 +275,20 @@ time set noon;weather clear;give @s diamond_sword[enchantments={sharpness:1}];su
 Views: `final` six times, `-Prs.dev.viewTicks=20 -Prs.dev.settle=200`. Look at the sword at the right edge in every frame: a violet sheen that moves
 over it, never in stripes, never beside it. `-Prs.glint.exact=true` is the test from before 0.1.32, under which Super Duper Vanilla's sword has none.
 
+## Effects of other mods on a held thing
+
+For what another mod lays on a thing in the hand: it has to stay on the thing while the player walks. Needs such a mod in the run directory's
+`mods/` (Jacaranda from Modrinth was used; never in the repository, and its licence forbids reading it) and the sword of "Enchantment glint".
+The view only sways on even ground, so a floor is built in the air first:
+
+```
+time set noon;weather clear;fill ~-3 150 ~-3 ~3 150 ~40 stone;tp @s ~ 151 ~ 0 10
+```
+
+Views: `walk:on`, `final` eight times, `walk:off`, with `-Prs.dev.viewTicks=14 -Prs.dev.settle=200`. Look at the sword at the right edge: the pale
+outline lies round it in every frame. `-Prs.modHand.own=true` is the way before 0.1.33, under which Super Duper Vanilla leaves the outline
+well beside the sword in most frames.
+
 ## Depth of field
 
 With the pack's depth of field on (off by default in BSL and MakeUp). `/fill -2 58 -10 0 62 -10 oak_planks`, something with fine detail 50 blocks behind it, and

@@ -161,6 +161,10 @@ pass being drawn, which program a custom pipeline belongs to) find the same API 
 ReShader does not claim to *be* Iris, though: mods that reach into Iris's internals when they
 detect it simply see that Iris is absent.
 
+What another mod draws on a thing in your hand with shaders of its own (the outline Jacaranda puts round an
+enchanted item, say) is drawn by the pack's hand program, so it stays on the item under packs that move the
+hand while you walk. The pack lights it, which can look a little different from the mod's own.
+
 Water of other mods (the rivers of Streams Reflowing, say) looks like the pack's water unless the pack names it itself.
 
 Sodium is supported (terrain is drawn by Sodium, shaded by the pack). So is Better Clouds: with it, Pumice
