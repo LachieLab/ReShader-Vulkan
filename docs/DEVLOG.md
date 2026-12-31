@@ -5,6 +5,30 @@ rule are in [`CLAUDE.md`](../CLAUDE.md). Releases have their own notes in `docs/
 state of things now is in [`HANDOVER.md`](HANDOVER.md). Entries before 2026-12-10 were not kept; for
 those, read `git log` and the release notes.
 
+## 2026-12-31: The enchantment glint no longer comes and goes on held things under Super Duper Vanilla
+*Where: cloud session. Commit: this one, on `fix/glint-flicker-under-packs` (on `feat/pumice-reflections-stay-on-zoom` 3e8e713, 0.1.31).*
+
+- **What and why.** The owner: "ReShader + SuperDuperVanilla shaderpack - enchanted weapons: enchanted glint effect flickers. Find cause. Can it be
+  fixed through reshader without modifying the shaderpack?" He saw the cause and a trial and said yes to a build. Version 0.1.32.
+  - Cause. The glint is a second draw of the same thing with the pack's `gbuffers_armor_glint`, and it was let through only where its depth was
+    exactly the depth already there. Super Duper Vanilla 1.3.9 (its version for 26.3) puts a thing in the hand somewhere else than its glint: its
+    `gbuffers_hand` adds the frame's sub-pixel shift of its anti-aliasing (`ANTI_ALIASING 2`, the default) and goes by way of the player's
+    position, its `gbuffers_armor_glint` does neither. (Its 1.3.8 shifted both.) Armour on an entity is placed by the same sums in both and was right.
+  - `WorldPipeline.glintDepth`: the glint goes wherever it is no farther away than what is there, drawn two steps of the depth's slope nearer
+    (`GLINT_SLOPE_BIAS`). The shift is under half a pixel, so that covers it.
+  - That alone let the glint lie on what the thing's texture cuts away, beside the sword, since nothing nearer is drawn there. So the glint draw
+    reads the thing's own texture too and leaves those places out: `HostAdapter.Config.glintCutout`, with the alpha the first draw cuts at.
+  - `-Dreshader.glint.exact=true` is the old test. The pack is not touched and is not in the repository.
+- **Checked.** Software drivers (lavapipe), a new world of the harness, the scene now in `VISUAL-TESTS.md` under "Enchantment glint", six frames each.
+  Super Duper Vanilla 1.3.9 from Modrinth, settings as they come. Before (and now with `rs.glint.exact`): no glint on the sword in any frame; with
+  the pack's anti-aliasing set to 1 in a copy, glint in thin stripes. After: a violet sheen over the whole sword that moves from frame to frame,
+  nothing beside it; the armour on the stand as before. With a flat glint texture in a trial the sheen covered the sword evenly in six of six
+  frames. OpenGL: the same, four frames. Pumice, old test against new: no difference seen. `./gradlew build`: 85 tests, 1 skipped, 0 failed.
+- **Not checked.** A graphics card, where the owner saw flicker and the cloud saw none at all; that it is the same fault is concluded, not seen.
+  Sodium. Other packs than these two. A thing held by another player or seen from behind (F5), tridents, elytra, shields, items on the ground
+  and in frames. Up to half a pixel of glint may lie beside a thing's outline where it is not cut out but ends; not looked for. A steep face
+  could need more than two steps.
+
 ## 2026-12-31: Pumice's sea mirrors land that is not on screen, so reflections stay when zoomed in on
 *Where: cloud session. Commit: this one, on `feat/pumice-reflections-stay-on-zoom` (on `feat/pumice-fewer-puddles-smooth-reflections` 8a52e41, 0.1.30).*
 

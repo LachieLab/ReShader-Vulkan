@@ -120,7 +120,8 @@ supported:
   else for a hand that holds a see-through block;
 - the enchantment glint drawn by the pack's `gbuffers_armor_glint` program. The game itself
   now draws an enchanted thing and its glint in one go; with a pack it is drawn a second time
-  for the glint alone, which is what packs are written for;
+  for the glint alone, which is what packs are written for. It holds still on things in the hand
+  under packs that shift the picture a little each frame to smooth edges, such as Super Duper Vanilla;
 - new chunks fading in, for packs that do it themselves (`mc_chunkFade`): from the game's own
   terrain and from Sodium's alike.
 

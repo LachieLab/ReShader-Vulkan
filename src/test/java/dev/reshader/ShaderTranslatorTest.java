@@ -585,4 +585,48 @@ class ShaderTranslatorTest {
 		assertTrue(result.fragment.contains("vec4 colour = scoria_texel() * tint"), result.fragment);
 		assertTrue(result.fragment.contains("scoria_leaveToTheGame();"), result.fragment);
 	}
+
+	/** The second draw for the enchantment glint leaves out what the texture underneath cuts away. */
+	@Test
+	void glintStaysOffWhatTheItemsTextureCutsAway() {
+		HostAdapter.Config config = new HostAdapter.Config();
+		config.elements = java.util.Set.of("Position", "Color", "UV0", "UV1", "UV2", "Normal");
+		config.albedoSampler = "GlintSampler";
+		config.overlay = false;
+		config.invariant = true;
+		config.glintCutout = 0.1f;
+		ShaderTranslator.Options options = new ShaderTranslator.Options();
+		options.name = "gbuffers_armor_glint";
+		options.adapter = new HostAdapter(config);
+		options.hasHostTextures = true;
+		options.attachmentLocation = buffer -> buffer;
+		String vertex = """
+			#version 120
+			varying vec2 uv;
+			void main() {
+				gl_Position = ftransform();
+				uv = (gl_TextureMatrix[0] * gl_MultiTexCoord0).xy;
+			}
+			""";
+		String fragment = """
+			#version 120
+			uniform sampler2D gtexture;
+			varying vec2 uv;
+			void main() {
+				gl_FragData[0] = texture2D(gtexture, uv);
+			}
+			""";
+		ShaderTranslator.Result result = ShaderTranslator.translate(vertex, fragment, options);
+		assertNull(ShadercTool.validate("glint.vsh", result.vertex, false), result.vertex);
+		assertNull(ShadercTool.validate("glint.fsh", result.fragment, true), result.fragment);
+		assertTrue(result.vertex.contains("rs_GlintBaseUV = UV0;"), result.vertex);
+		assertTrue(result.fragment.contains("if (texture(Sampler0, rs_GlintBaseUV).a < 0.1) discard;"), result.fragment);
+		assertTrue(result.fragment.contains("uniform sampler2D Sampler0;"), result.fragment);
+
+		// Without a cut-out underneath there is nothing to leave out, and the texture is not asked for.
+		config.glintCutout = 0.0f;
+		options.adapter = new HostAdapter(config);
+		result = ShaderTranslator.translate(vertex, fragment, options);
+		assertTrue(!result.fragment.contains("rs_GlintBaseUV") && !result.fragment.contains("Sampler0"), result.fragment);
+	}
 }

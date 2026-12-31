@@ -1422,6 +1422,8 @@ public final class WorldPipeline implements AutoCloseable {
 			config.texCoord = special ? "UV3" : "UV0";
 			config.textureMatrix = true;
 			config.overlay = false;
+			// Drawn wherever it is no farther away than the thing (glintDepth), it would also lie on what the thing's texture cuts away.
+			config.glintCutout = !GLINT_EXACT && config.elements.contains("UV0") && layout.contains("Sampler0") ? config.alphaTestRef : 0.0f;
 			config.alphaTestRef = 0.0f;
 		}
 
@@ -1529,9 +1531,28 @@ public final class WorldPipeline implements AutoCloseable {
 		task.compiling = startCompile(pipeline, new GeneratedSource(result.vertex, result.fragment));
 	}
 
-	/** Only where the thing itself was drawn, and leaving its depth alone. */
-	private static DepthStencilState glintDepth(DepthStencilState source) {
-		return new DepthStencilState(CompareOp.EQUAL, false, source.depthBiasScaleFactor(), source.depthBiasConstant());
+	/** {@code -Dreshader.glint.exact=true}: the glint only where its depth is exactly the thing's, as before 0.1.32, to compare. */
+	private static final boolean GLINT_EXACT = Boolean.getBoolean("reshader.glint.exact");
+	/**
+	 * How far the glint is drawn in front of where its program puts it, in steps of the depth's slope. A pack may
+	 * shift the thing by part of a pixel from frame to frame for its anti-aliasing and not its glint (Super Duper
+	 * Vanilla's hand), and then the two are never exactly equally far away.
+	 */
+	private static final float GLINT_SLOPE_BIAS = 2.0f;
+
+	/**
+	 * Where the thing itself was drawn, and leaving its depth alone: no farther away than what is there, by a
+	 * little. Exactly as far away is what the game asked for when it drew the glint on its own, and it only holds
+	 * where a pack works out both places in the same way.
+	 */
+	static DepthStencilState glintDepth(DepthStencilState source) {
+		if (GLINT_EXACT) return new DepthStencilState(CompareOp.EQUAL, false, source.depthBiasScaleFactor(), source.depthBiasConstant());
+		// The game's depth grows towards the camera; a pipeline that tests the other way round is taken at its word.
+		boolean nearIsLess = source.depthTest() == CompareOp.LESS_THAN || source.depthTest() == CompareOp.LESS_THAN_OR_EQUAL;
+		return new DepthStencilState(
+			nearIsLess ? CompareOp.LESS_THAN_OR_EQUAL : CompareOp.GREATER_THAN_OR_EQUAL, false,
+			source.depthBiasScaleFactor() + (nearIsLess ? -GLINT_SLOPE_BIAS : GLINT_SLOPE_BIAS), source.depthBiasConstant()
+		);
 	}
 
 	private static Optional<BlendFunction> toBlendFunction(PackDirectives.Blend blend) {

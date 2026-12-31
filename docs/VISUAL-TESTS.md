@@ -263,6 +263,18 @@ With Scoria, in a world with a sea and land behind its shore (a new world of the
 Look at: whether houses, hills and trees behind the shore stay in the water at every zoom, upright below what they mirror and without a dark edge;
 whether the unzoomed view is as without *Off-Screen Reflection* (`-Prs.mirror.off=true`); whether a shore near by is free of pale patches.
 
+## Enchantment glint
+
+For the glint of a thing in the hand and of armour, under a pack that shifts the picture from frame to frame (Super Duper Vanilla 1.3.9 with its
+default anti-aliasing) and under Pumice. A new world of the harness will do.
+
+```
+time set noon;weather clear;give @s diamond_sword[enchantments={sharpness:1}];summon armor_stand ~ ~ ~3 {Rotation:[180f],equipment:{chest:{id:diamond_chestplate,components:{enchantments:{protection:1}}},head:{id:diamond_helmet,components:{enchantments:{protection:1}}}}}
+```
+
+Views: `final` six times, `-Prs.dev.viewTicks=20 -Prs.dev.settle=200`. Look at the sword at the right edge in every frame: a violet sheen that moves
+over it, never in stripes, never beside it. `-Prs.glint.exact=true` is the test from before 0.1.32, under which Super Duper Vanilla's sword has none.
+
 ## Depth of field
 
 With the pack's depth of field on (off by default in BSL and MakeUp). `/fill -2 58 -10 0 62 -10 oak_planks`, something with fine detail 50 blocks behind it, and

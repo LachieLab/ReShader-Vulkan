@@ -65,6 +65,11 @@ public final class HostAdapter implements VertexAdapter {
 		 * exactly the same depth.
 		 */
 		public boolean invariant;
+		/**
+		 * For the second draw that lays the enchantment glint over a thing: the alpha below which the thing's own
+		 * texture (Sampler0 at UV0) cuts it away, where no glint belongs either. Nought leaves the test out.
+		 */
+		public float glintCutout;
 		/** Sodium terrain: the declaration of its uniform block, when it could be read from Sodium's shaders. */
 		public String sodiumGlobals;
 		/** Distant terrain of Scoria. */
@@ -299,6 +304,7 @@ public final class HostAdapter implements VertexAdapter {
 
 	@Override
 	public String vertexPost(Set<String> used) {
+		if (this.c.glintCutout > 0.0f) return "\trs_GlintBaseUV = UV0;\n";
 		if (!this.runsMainTwice(used)) return "";
 
 		// Screen-space line widening, equivalent to the game's own line shader. Operates on
@@ -335,12 +341,15 @@ public final class HostAdapter implements VertexAdapter {
 		sb.append(matrixGlobals());
 		sb.append("const float rs_AlphaTestRef = ").append(this.c.alphaTestRef).append(";\n");
 		sb.append("const int rs_RenderStage = ").append(this.c.renderStage).append(";\n");
+		if (this.c.glintCutout > 0.0f && !this.c.albedoSampler.equals("Sampler0")) sb.append("uniform sampler2D Sampler0;\n");
 		return sb.toString();
 	}
 
 	@Override
 	public String fragmentInit(Set<String> used) {
 		StringBuilder sb = new StringBuilder(512);
+		// The glint's own program knows nothing of the texture underneath, and what that cuts away is not there to glint.
+		if (this.c.glintCutout > 0.0f) sb.append("\tif (texture(Sampler0, rs_GlintBaseUV).a < ").append(this.c.glintCutout).append(") discard;\n");
 		boolean matrices = false;
 		for (String u : used) {
 			if (u.startsWith("rs_ModelView") || u.startsWith("rs_Projection") || u.startsWith("rs_NormalMatrix") || u.startsWith("rs_TextureMatrix")) {
@@ -363,6 +372,7 @@ public final class HostAdapter implements VertexAdapter {
 		List<ExtraVarying> list = new ArrayList<>(1);
 		this.entityColorVarying = usedFragment.contains("rs_EntityColor");
 		if (this.entityColorVarying) list.add(new ExtraVarying("vec4", "rs_EntityColor", false));
+		if (this.c.glintCutout > 0.0f) list.add(new ExtraVarying("vec2", "rs_GlintBaseUV", false));
 		return list;
 	}
 }
