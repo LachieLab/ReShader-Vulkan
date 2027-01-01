@@ -5,6 +5,26 @@ rule are in [`CLAUDE.md`](../CLAUDE.md). Releases have their own notes in `docs/
 state of things now is in [`HANDOVER.md`](HANDOVER.md). Entries before 2026-12-10 were not kept; for
 those, read `git log` and the release notes.
 
+## 2027-01-01: No dark bands on distant cliffs under packs with coarse shadow maps
+*Where: cloud session. Commit: this one, on `fix/striped-far-cliffs-in-low-sun` (on `feat/pumice-more-haze` b558ce7, 0.1.35).*
+
+- **What and why.** A friend of the owner saw "weird striping on distant terrain" with Super Duper Vanilla on Vulkan; in the recording dark wavy bands lie on a far cliff in low
+  sun and change as the player moves. The owner said yes to a fix. Version 0.1.36.
+  - Cause, most likely: distant terrain is in the pack's shadow map since 0.1.19. That pack's map is 1024 over 128 blocks (Medium) and bent, so far out a texel is wider
+    than a block, and the steps of a cliff the sun grazes shade each other in blotches. The game's own chunks get them too at that distance.
+  - Under a map that coarse (`ShadowSettings.coarse`, 0.7 blocks a texel at 100 blocks) only the leaves of distant terrain go into it. The ground gets Scoria's
+    baked shade from the render distance on. Leaves stay in, or far woods would be too bright again (0.1.34).
+  - Tried and dropped: smaller merged faces and the depth of 0.1.34 (no difference), casters moved away from the light (worse).
+- **Checked.** Lavapipe on Vulkan, 1280 by 720, Scoria 0.1.38, the scene "Distant cliffs in low sun" in VISUAL-TESTS: bands on Super Duper Vanilla Medium, High (2048)
+  and Low (512) before, none after. BSL with the change and with it switched off: 0.2 to 0.4 of 255 apart.
+  Scoria's near-against-far check: BSL passes its limits (e5b6416). Super Duper Vanilla Medium has no limits of its own and passes the default ones neither
+  with 0.1.35 nor with this; far against near is at most 0.5 % apart between the two in every view.
+  `tools/check.sh`: PASS unit tests, PASS look of pumice (28 shots), NOT RUN look of other packs. `./gradlew build`: 89 tests, 1 skipped, 0 failed.
+- **Not checked.** A graphics card, OpenGL, Sodium, speed (paused by the owner). The friend's version of the pack, profile and card are not known; that the bands are
+  the same was judged by eye. Complementary at 1024 and MakeUp, which the rule can also meet.
+- **Left open.** Under such packs far hills cast no shadows, and a far cliff in low sun is brighter than before. Near chunks can still show the bands. How a pack bends its map is not
+  read, only assumed.
+
 ## 2027-01-01: More haze in Pumice, golden at dusk
 *Where: cloud session. Commit: this one, on `feat/pumice-more-haze` (on `test/regression-checks` 914c9cd, with `fix/far-land-gets-no-shadow-with-some-packs` 9475e9f, 0.1.34, merged in).*
 

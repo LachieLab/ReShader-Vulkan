@@ -1316,6 +1316,7 @@ public final class WorldPipeline implements AutoCloseable {
 				config.leavesId = BlockIds.block(Blocks.OAK_LEAVES.defaultBlockState());
 				config.plantId = BlockIds.block(Blocks.SHORT_GRASS.defaultBlockState());
 				config.shadowMap = this.shadowSettings != null;
+				config.coarseShadowMap = this.shadowSettings != null && this.shadowSettings.coarse();
 			}
 			if (config.scoria && info.source.getLocation().getPath().contains("translucent")) config.waterId = BlockIds.block(Blocks.WATER.defaultBlockState());
 		} else if (elements.contains("ChunkPosition")) {

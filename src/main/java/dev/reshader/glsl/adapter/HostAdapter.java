@@ -80,6 +80,8 @@ public final class HostAdapter implements VertexAdapter {
 		public int leavesId = -1, plantId = -1;
 		/** Whether the pack has a shadow map, for distant terrain. */
 		public boolean shadowMap;
+		/** Whether that map is too coarse for the steps of distant cliffs (ShadowSettings.coarse). */
+		public boolean coarseShadowMap;
 		/** Sodium terrain: the camera's position within its block is subtracted in the shader (Sodium 0.9.4 and later). */
 		public boolean sodiumCameraOffset;
 		/** Sodium terrain: the time each section appeared can be read, as Sodium does to fade new ones in. */

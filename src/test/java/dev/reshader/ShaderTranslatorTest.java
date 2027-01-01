@@ -538,6 +538,31 @@ class ShaderTranslatorTest {
 		}
 	}
 
+	/** In a coarse shadow map the steps of a distant cliff shade each other in bands: its ground stays out and is shaded by Scoria, its leaves stay in. */
+	@Test
+	void distantGroundStaysOutOfACoarseShadowMap() {
+		ScoriaAdapter.Source says = new ScoriaAdapter.Source(DISTANT.varyings(),
+			DISTANT.vertex() + "int scoria_kind() { return 1; }\nfloat scoria_shade(vec3 toLight) { return 1.0; }\n", DISTANT.fragment());
+		String leftOut = "if (scoria_kind() != 1) rs_unwanted = true;";
+		for (boolean coarse : new boolean[]{false, true}) {
+			HostAdapter.Config config = new HostAdapter.Config();
+			config.shadowMap = true;
+			config.coarseShadowMap = coarse;
+			assertTrue(new ScoriaAdapter(config, says).vertexFunctions().contains("#define RS_COARSE_MAP " + (coarse ? 1 : 0)));
+			assertTrue(!new ScoriaAdapter(config, says).vertexInit(java.util.Set.of()).contains(leftOut), "it is still drawn");
+			config.shadow = true;
+			assertEquals(coarse, new ScoriaAdapter(config, says).vertexInit(java.util.Set.of()).contains(leftOut));
+			assertTrue(!new ScoriaAdapter(config, DISTANT).vertexInit(java.util.Set.of()).contains(leftOut), "an older Scoria does not say what leaves are");
+		}
+		assertTrue(map(1024, 128).coarse() && map(512, 128).coarse() && map(1024, 512).coarse());
+		assertTrue(!map(4096, 256).coarse(), "Super Duper Vanilla on Ultra");
+		assertTrue(!map(2048, 256).coarse() && !map(2048, 192).coarse(), "BSL, and Complementary and Pumice, as they come");
+	}
+
+	private static dev.reshader.render.ShadowSettings map(int resolution, int distance) {
+		return new dev.reshader.render.ShadowSettings(java.util.Map.of("shadowMapResolution", "" + resolution, "shadowDistance", "" + distance));
+	}
+
 	/** BSL and Complementary ask the shadow map at the place they work out from {@code gl_FragCoord.z}: with Scoria's own depth it lies far outside. */
 	@Test
 	void distantTerrainGivesThePackTheGamesDepthOfAPixel() {

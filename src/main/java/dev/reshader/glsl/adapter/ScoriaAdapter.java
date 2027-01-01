@@ -101,8 +101,14 @@ public final class ScoriaAdapter implements VertexAdapter {
 			vec3 toLight = vec3(shadowView[0][2], shadowView[1][2], shadowView[2][2]);
 			float strength = (sunAngle < 0.5 ? 0.6 : 0.4) * mix(0.35, 1.0, smoothstep(0.02, 0.35, toLight.y)) * (1.0 - 0.7 * rain);
 		#if RS_SHADOW_MAP
-			vec2 inMap = abs((shadowClip * (shadowView * vec4(scoria_position, 1.0))).xy);
-			strength *= smoothstep(0.45, 0.97, max(inMap.x, inMap.y));
+		#if RS_COARSE_MAP
+			// What is not in the map gets its shade from here at once.
+			if (scoria_kind() == 1)
+		#endif
+			{
+				vec2 inMap = abs((shadowClip * (shadowView * vec4(scoria_position, 1.0))).xy);
+				strength *= smoothstep(0.45, 0.97, max(inMap.x, inMap.y));
+			}
 		#endif
 			// The game's own terrain has none of it: it comes in slowly from where that ends.
 			float begins = float(scoria_camera.w) * 16.0;
@@ -111,10 +117,19 @@ public final class ScoriaAdapter implements VertexAdapter {
 		}
 		""";
 
+	/**
+	 * Whether only leaves of distant terrain go into the shadow map. Under a coarse one ({@code ShadowSettings.coarse}) the ground gets
+	 * crawling dark bands from its own steps; woods without their shadows would be far too bright.
+	 */
+	private boolean groundLeftOut() {
+		return this.c.coarseShadowMap && this.says("scoria_kind") && this.says("scoria_shade");
+	}
+
 	@Override
 	public String vertexFunctions() {
 		if (this.c.shadow || !this.says("scoria_shade")) return this.source.vertex();
-		return this.source.vertex() + "\n#define RS_SHADOW_MAP " + (this.c.shadowMap ? 1 : 0) + "\n" + SHADE;
+		return this.source.vertex() + "\n#define RS_SHADOW_MAP " + (this.c.shadowMap ? 1 : 0)
+			+ "\n#define RS_COARSE_MAP " + (this.groundLeftOut() ? 1 : 0) + "\n" + SHADE;
 	}
 
 	/**
@@ -149,6 +164,7 @@ public final class ScoriaAdapter implements VertexAdapter {
 			// distant ground, bent as packs bend their shadow maps, would throw shadows on themselves.
 			String plant = this.says("scoria_kind") ? "scoria_kind() != 2 && " : "";
 			sb.append("\tif (").append(plant).append("(mat3(${frame:shadowModelView}) * rs_Normal).z > 0.0) rs_unwanted = true;\n");
+			if (this.groundLeftOut()) sb.append("\tif (scoria_kind() != 1) rs_unwanted = true;\n");
 		} else if (!water && this.says("scoria_shade")) {
 			sb.append("\trs_Color.rgb *= rs_distantShade(${frame:shadowModelView}, ${frame:shadowProjection}, ${frame:sunAngle}, ${frame:rainStrength});\n");
 		}

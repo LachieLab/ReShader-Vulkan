@@ -16,6 +16,12 @@ public final class ShadowSettings {
 	/** Upper bound for the shadow map size; lets slow devices trade sharpness for speed. */
 	private static final int MAX_RESOLUTION = Integer.getInteger("reshader.shadow.maxResolution", 8192);
 
+	/** Blocks across a texel {@link #FAR} blocks away from which on distant ground is left out of the map. Bands were seen from 0.76, none at 0.5. */
+	private static final float COARSE = 0.7f;
+	private static final float FAR = 100.0f;
+	/** Draws distant ground into every shadow map all the same, to compare. */
+	private static final boolean COARSE_ALLOWED = Boolean.getBoolean("reshader.shadow.coarse");
+
 	public final int resolution;
 	/** Half the side length of the area the shadow map covers, in blocks. */
 	public final float distance;
@@ -60,6 +66,16 @@ public final class ShadowSettings {
 			String nearest = consts.get("shadowcolor" + i + "Nearest");
 			this.colorNearest[i] = nearest != null && nearest.trim().equals("true");
 		}
+	}
+
+	/**
+	 * Whether the map is too coarse for the steps of distant cliffs. Once a texel is about as wide as a block, the steps of a cliff the sun
+	 * grazes shade each other in blotches, which crawl over it as the player moves. Packs bend their maps to be fine near the player. Each has
+	 * its own way, unknown here, so this takes the usual bend, {@code x / (0.9 x + 0.1)}, with {@code x} from 0 in the middle to 1 at the edge.
+	 */
+	public boolean coarse() {
+		float bend = 0.9f * Math.min(1.0f, FAR / this.distance) + 0.1f;
+		return !COARSE_ALLOWED && 2.0f * this.distance / this.resolution * bend * bend / 0.1f >= COARSE;
 	}
 
 	private static float number(Map<String, String> consts, String name, float fallback) {

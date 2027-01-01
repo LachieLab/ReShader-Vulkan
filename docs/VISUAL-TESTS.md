@@ -158,6 +158,13 @@ stripes on open ground and no black sides. Then fly on in steps of 8 blocks at 1
 map reaches 192 blocks. And with BSL over a dark forest at 6000 and 1500: it asks its shadow map at the
 place it works out from `gl_FragCoord.z`, and the far wood must be as dark as the near one, with dark sides under the crowns.
 
+## Distant cliffs in low sun
+
+With Scoria, render distance 2 (at 4 a part of the cliff is the game's own), Super Duper Vanilla on Medium: a steep, rounded, stepped cliff of stone about
+100 blocks away, a half ball of 50 blocks' radius will do, `time set 10000`, the sun nearly along its face. Four pictures, each 3 blocks further to the side. No dark blotches or
+bands with edges of their own may lie across the steps, and nothing may change shape from one picture to the next. Once more with
+`-Prs.shadow.coarse=true` shows the fault. BSL, Complementary and Pumice must look the same with and without that switch.
+
 ## Dark places and lit hands
 
 For how dark the dark is, with an iron pickaxe in hand and `--username Tester`, so that the arm keeps its skin. A closed stone room without a light
