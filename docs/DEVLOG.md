@@ -6,10 +6,10 @@ state of things now is in [`HANDOVER.md`](HANDOVER.md). Entries before 2026-12-1
 those, read `git log` and the release notes.
 
 ## 2027-01-02: Distant water colours the sunlight that falls through it
-*Where: cloud session. Commit: this one, on `fix/far-water-tints-sunlight` (on `fix/pumice-light-reflections-off-by-default` c9a5357, 0.1.37).*
+*Where: cloud session. Commits: 148d33f and the one that makes it 0.1.38, on `fix/far-water-tints-sunlight` (on `fix/pumice-light-reflections-off-by-default` c9a5357, 0.1.37).*
 
 - **What and why.** Scoria's new picture check showed it: under Complementary shallow distant water has no blue, the bare sand shows through it, where the game's own
-  water over the same sand is light blue. The owner said yes to a fix. No new version yet.
+  water over the same sand is light blue. The owner said yes to a fix, and then to a build. Version 0.1.38, with Scoria 0.1.41.
   - Cause: Complementary gets most of that blue from the shadow map. Water in it colours the sunlight on what lies below. Of distant terrain only what is
     solid went in.
   - Scoria's branch of the same name adds `DistantTerrain.drawShadowsOfFluids`; `WorldPipeline.renderShadows` calls it in the translucent part, after the
