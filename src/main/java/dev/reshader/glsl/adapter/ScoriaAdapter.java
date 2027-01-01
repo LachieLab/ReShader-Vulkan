@@ -197,10 +197,20 @@ public final class ScoriaAdapter implements VertexAdapter {
 		return this.source.fragment();
 	}
 
+	/**
+	 * What a pack reads as the depth of the pixel is the depth the game would have there, for the reason given at {@link #OWN_DEPTH}: packs
+	 * work out the place of the pixel in the world from it and {@code gbufferProjectionInverse}. With Scoria's own depth that place lay some 20
+	 * times too far off, outside the shadow map, and no distant terrain had a shadow on it. {@code gl_FragCoord.w} is one over how far off it is.
+	 */
+	static final String GAME_DEPTH = """
+			if (gl_FragCoord.w != 1.0) rs_FragCoord.z = 0.5 - 0.5 * ${frame:gbufferProjection}[2][2] + 0.5 * ${frame:gbufferProjection}[3][2] * gl_FragCoord.w;
+		""";
+
 	@Override
 	public String fragmentInit(Set<String> used) {
 		StringBuilder sb = new StringBuilder(512);
 		sb.append("\tscoria_leaveToTheGame();\n");
+		if (!this.c.shadow && used.contains("rs_FragCoord")) sb.append(GAME_DEPTH);
 		// The game's own blocks are in the shadow map already.
 		if (this.c.shadow) sb.append("\tif (scoria_gameDrawsAt(scoria_block())) discard;\n");
 		for (String u : used) {

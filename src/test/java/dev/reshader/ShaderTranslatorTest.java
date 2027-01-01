@@ -538,6 +538,46 @@ class ShaderTranslatorTest {
 		}
 	}
 
+	/** BSL and Complementary ask the shadow map at the place they work out from {@code gl_FragCoord.z}: with Scoria's own depth it lies far outside. */
+	@Test
+	void distantTerrainGivesThePackTheGamesDepthOfAPixel() {
+		Matrix4f game = new Matrix4f().setPerspective(1.2f, 1.5f, 0.05f, 896.0f);
+		for (float away : new float[]{70.0f, 300.0f, 800.0f}) {
+			float told = 0.5f - 0.5f * game.m22() + 0.5f * game.m32() * (1.0f / away);
+			Vector3f place = game.invertPerspective(new Matrix4f()).transformProject(new Vector3f(0.0f, 0.0f, told * 2.0f - 1.0f));
+			assertEquals(away, -place.z, away * 0.01f);
+		}
+		String depth = "rs_FragCoord.z = 0.5 - 0.5 * ";
+		assertTrue(distantDepth("gl_FragCoord.z", false).contains(depth));
+		assertTrue(!distantDepth("1.0", false).contains(depth), "only where the pack asks");
+		assertTrue(!distantDepth("gl_FragCoord.z", true).contains(depth), "a shadow map has no perspective");
+	}
+
+	private static String distantDepth(String read, boolean shadow) {
+		HostAdapter.Config config = new HostAdapter.Config();
+		config.transform = HostAdapter.Transform.DYNAMIC;
+		config.albedoSampler = "Sampler0";
+		config.lightmapSampler = "Sampler2";
+		config.scoria = true;
+		config.shadow = shadow;
+		ShaderTranslator.Options options = new ShaderTranslator.Options();
+		options.name = shadow ? "shadow" : "gbuffers_terrain";
+		options.shadowPass = shadow;
+		options.adapter = new ScoriaAdapter(config, DISTANT);
+		options.hasHostTextures = true;
+		options.attachmentLocation = buffer -> buffer;
+		ShaderTranslator.Result result = ShaderTranslator.translate("""
+			#version 120
+			void main() { gl_Position = ftransform(); }
+			""", """
+			#version 120
+			void main() { gl_FragData[0] = vec4(%s); }
+			""".formatted(read), options);
+		// What stands in for Scoria here has not all that the shadow map asks of it.
+		if (!shadow) assertNull(ShadercTool.validate("depth.fsh", result.fragment, true), result.fragment);
+		return result.fragment;
+	}
+
 	@Test
 	void distantTerrainGivesThePackItsOwnTexture() {
 		HostAdapter.Config config = new HostAdapter.Config();

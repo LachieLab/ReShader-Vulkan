@@ -130,7 +130,8 @@ which multiplies by `gbufferProjection` itself. No land may be missing, black or
 With Scoria 0.1.18 or newer, render distance 6, detail reach 3, a wood with meadows between, from 40 blocks above the ground, pitch 20: `time set` 3000, 11000,
 18000, then 6000 with `/weather rain`. Trees past 96 blocks must have shadows as the near ones do, with no line where they begin, no
 stripes on open ground and no black sides. Then fly on in steps of 8 blocks at 11000: no shadow may appear at once. Also with Complementary, whose
-map reaches 192 blocks.
+map reaches 192 blocks. And with BSL over a dark forest at 6000 and 1500: it asks its shadow map at the
+place it works out from `gl_FragCoord.z`, and the far wood must be as dark as the near one, with dark sides under the crowns.
 
 ## Dark places and lit hands
 
