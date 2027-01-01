@@ -179,7 +179,9 @@ newer it also casts shadows into the pack's shadow map, is dimmed past the end o
 lit as leaves. Not there yet: ice and stained glass in the distance are treated as water, and a pack's
 own programs for distant terrain (`dh_terrain` and the like) are not used. Since 0.1.34 shadows also
 fall on it under packs that place them by the depth of a pixel, such as BSL. Since 0.1.36 only its leaves cast
-shadows under packs with a coarse shadow map (Super Duper Vanilla below Ultra): far cliffs had dark bands on them. Seen working with Pumice, Complementary
+shadows under packs with a coarse shadow map (Super Duper Vanilla below Ultra): far cliffs had dark bands on them. With a Scoria newer
+than 0.1.39 its water is in the shadow map too, so the bed of shallow distant water is lit in the water's colour, as Complementary does near the
+player. Seen working with Pumice, Complementary
 Reimagined, BSL, MakeUp UltraFast and, since 0.1.25, I Like Vanilla.
 
 ## Performance

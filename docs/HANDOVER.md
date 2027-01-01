@@ -52,6 +52,9 @@ working first, then fast.
 - New since 0.1.5, on `fix/far-land-missing-with-some-packs`: Scoria draws solid distant terrain with a near plane of its own, and says so in the
   projection it hands over. A pack that multiplies by `gbufferProjection` itself has the game's, so `ScoriaAdapter.vertexPost` works out the depth of
   every corner anew from its `w` and Scoria's projection.
+- New since 0.1.37, on `fix/far-water-tints-sunlight`, not in a build yet: distant water goes into the translucent part of the shadow map
+  (`ScoriaCompat.drawShadowsOfFluids`), all its sides, whether or not the map is coarse. Needs the Scoria branch of the same name; with an older Scoria all is as
+  before. Ice and glass stay out: packs are told they are water.
 - New in 0.1.36, on `fix/striped-far-cliffs-in-low-sun`: under a coarse shadow map (`ShadowSettings.coarse`) the ground of distant terrain stays out of
   the map, and Scoria's baked shade comes in from the render distance on instead (`ScoriaAdapter.groundLeftOut`). Leaves still go in. Coarse is a
   texel of 0.7 blocks or more at 100 blocks, by the usual bend of packs: Super Duper Vanilla but for Ultra, Complementary at 1024. Not BSL, Complementary and

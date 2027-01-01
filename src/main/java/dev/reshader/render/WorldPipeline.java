@@ -1957,6 +1957,8 @@ public final class WorldPipeline implements AutoCloseable {
 				RenderSystem.bindDefaultUniforms(pass);
 				started = Profile.start();
 				if (terrain) scene.reshader$drawShadowTerrain(pass, true);
+				// Without it the bed of distant water lies in plain sunlight, where packs colour the light below water.
+				if (distant && ScoriaCompat.drawShadowsOfFluids(pass)) RenderSystem.bindDefaultUniforms(pass);
 				long between = Profile.start();
 				if (entities) scene.reshader$drawShadowFeatures(pass, true);
 				terrainTime += between - started;

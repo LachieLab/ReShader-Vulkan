@@ -153,7 +153,7 @@ public final class ProgramMapping {
 			// Sodium draws the same layers as the game's terrain pipelines, under the same names.
 			shader = "core/terrain";
 		} else if (isScoria(vertex)) {
-			if (phase == Phase.SHADOW) return location.contains("translucent") ? null : new Target(ProgramId.SHADOW_CUTOUT, STAGE_TERRAIN_CUTOUT);
+			if (phase == Phase.SHADOW) return location.contains("translucent") ? new Target(ProgramId.SHADOW_WATER, STAGE_TERRAIN_TRANSLUCENT) : new Target(ProgramId.SHADOW_CUTOUT, STAGE_TERRAIN_CUTOUT);
 			return location.contains("translucent") ? new Target(ProgramId.WATER, STAGE_TERRAIN_TRANSLUCENT) : new Target(ProgramId.TERRAIN_SOLID, STAGE_TERRAIN_SOLID);
 		} else if ((phase == Phase.HAND || phase == Phase.HAND_TRANSLUCENT) && !MOD_HAND_OWN && drawsLikeAHeldThing(pipeline)) {
 			// What another mod lays on a thing in the hand with shaders of its own (an outline around an enchanted

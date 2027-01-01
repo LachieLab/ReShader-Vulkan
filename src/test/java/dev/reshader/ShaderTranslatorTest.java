@@ -559,6 +559,21 @@ class ShaderTranslatorTest {
 		assertTrue(!map(2048, 256).coarse() && !map(2048, 192).coarse(), "BSL, and Complementary and Pumice, as they come");
 	}
 
+	/** The light on the bed of distant water takes its colour from the water in the shadow map: its surface is turned to the light and must not be left out there, as the ground's is. */
+	@Test
+	void distantWaterIsWholeInTheShadowMap() {
+		ScoriaAdapter.Source says = new ScoriaAdapter.Source(DISTANT.varyings(),
+			DISTANT.vertex() + "int scoria_kind() { return 0; }\nfloat scoria_shade(vec3 toLight) { return 1.0; }\n", DISTANT.fragment());
+		for (boolean water : new boolean[]{false, true}) {
+			HostAdapter.Config config = new HostAdapter.Config();
+			config.shadow = config.shadowMap = config.coarseShadowMap = true;
+			if (water) config.waterId = 32000;
+			String init = new ScoriaAdapter(config, says).vertexInit(java.util.Set.of());
+			assertEquals(!water, init.contains("rs_unwanted = true"), init);
+			assertEquals(water, init.contains("rs_mc_Entity = vec4(32000.0"), init);
+		}
+	}
+
 	private static dev.reshader.render.ShadowSettings map(int resolution, int distance) {
 		return new dev.reshader.render.ShadowSettings(java.util.Map.of("shadowMapResolution", "" + resolution, "shadowDistance", "" + distance));
 	}

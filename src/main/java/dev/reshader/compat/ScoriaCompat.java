@@ -24,7 +24,7 @@ public final class ScoriaCompat {
 
 	private static final ScoriaCompat INSTANCE = find();
 
-	private final MethodHandle drawSeenThrough, reach, reachAround, prepareShadows, drawShadows;
+	private final MethodHandle drawSeenThrough, reach, reachAround, prepareShadows, drawShadows, drawShadowsOfFluids;
 	private MethodHandle mirror;
 	private final List<String> varyings;
 	private final String vertexSource, fragmentSource;
@@ -49,6 +49,13 @@ public final class ScoriaCompat {
 		}
 		this.prepareShadows = prepare;
 		this.drawShadows = draw;
+		MethodHandle fluids = null;
+		try {
+			fluids = lookup.findStatic(api, "drawShadowsOfFluids", MethodType.methodType(boolean.class, RenderPass.class));
+		} catch (NoSuchMethodException e) {
+			ReShader.LOGGER.info("This Scoria's distant water does not colour the light that falls through it");
+		}
+		this.drawShadowsOfFluids = fluids;
 		// A mirror image of distant terrain for the pack's water.
 		try {
 			java.util.function.DoubleSupplier height = ScoriaCompat::mirrorHeight;
@@ -139,6 +146,16 @@ public final class ScoriaCompat {
 	public static void drawShadows(RenderPass pass) {
 		try {
 			INSTANCE.drawShadows.invokeExact(pass);
+		} catch (Throwable t) {
+			throw new IllegalStateException(t);
+		}
+	}
+
+	/** Draws distant water into the shadow map, for the colour of the light below it, once {@link #prepareShadows} said yes; false when there is none. */
+	public static boolean drawShadowsOfFluids(RenderPass pass) {
+		if (INSTANCE.drawShadowsOfFluids == null) return false;
+		try {
+			return (boolean) INSTANCE.drawShadowsOfFluids.invokeExact(pass);
 		} catch (Throwable t) {
 			throw new IllegalStateException(t);
 		}

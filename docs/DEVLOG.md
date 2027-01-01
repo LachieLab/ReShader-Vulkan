@@ -5,6 +5,21 @@ rule are in [`CLAUDE.md`](../CLAUDE.md). Releases have their own notes in `docs/
 state of things now is in [`HANDOVER.md`](HANDOVER.md). Entries before 2026-12-10 were not kept; for
 those, read `git log` and the release notes.
 
+## 2027-01-02: Distant water colours the sunlight that falls through it
+*Where: cloud session. Commit: this one, on `fix/far-water-tints-sunlight` (on `fix/pumice-light-reflections-off-by-default` c9a5357, 0.1.37).*
+
+- **What and why.** Scoria's new picture check showed it: under Complementary shallow distant water has no blue, the bare sand shows through it, where the game's own
+  water over the same sand is light blue. The owner said yes to a fix. No new version yet.
+  - Cause: Complementary gets most of that blue from the shadow map. Water in it colours the sunlight on what lies below. Of distant terrain only what is
+    solid went in.
+  - Scoria's branch of the same name adds `DistantTerrain.drawShadowsOfFluids`; `WorldPipeline.renderShadows` calls it in the translucent part, after the
+    copy for `shadowtex1`. `ProgramMapping` gives it the pack's `shadow_water`; before, it gave it none. `ScoriaAdapter` leaves all sides of water in: the rule that keeps the ground from shading itself would drop its surface.
+  - `ShaderTranslatorTest.distantWaterIsWholeInTheShadowMap` fails without the last; the limits of Scoria's picture check fail without the whole.
+- **Checked.** Lavapipe on Vulkan, Scoria's `tools/lookcheck.sh`, 854 by 480, noon, distant terrain against the game's own chunks over the same land. Complementary
+  Reimagined r5.10.1, worst of 64 tiles: `lake-west` +23 to +10 %, `down-steep` +25 to +12 %, `forest-above` +23 to +4 %; pixels more than 24 levels off there from 12 to 16
+  down to 3 to 8 %. BSL 10.1.10: as before, PASS. `tools/check.sh`: PASS unit tests, PASS look of pumice (28 shots), NOT RUN look of other packs.
+- **Not checked.** A graphics card, speed, OpenGL, Sodium, motion, dusk and night. Iris draws distant shadows by another way and is not changed: the fault should be there too.
+
 ## 2027-01-01: Light Reflections are off by default in Pumice
 *Where: cloud session. Commit: this one, on `fix/pumice-light-reflections-off-by-default` (on `fix/striped-far-cliffs-in-low-sun` c0282f8, 0.1.36).*
 

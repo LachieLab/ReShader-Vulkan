@@ -159,7 +159,9 @@ public final class ScoriaAdapter implements VertexAdapter {
 		// What is seen through is water as far as a pack is told: distant terrain does not say which block it is.
 		boolean water = this.c.waterId != -1;
 		// The second number is the kind of block, 1 for a fluid, as in TerrainContext.renderType.
-		if (this.c.shadow) {
+		if (this.c.shadow && water) {
+			// All of it, as of the game's own: what counts is the colour the light takes on, and the surface is turned to the light.
+		} else if (this.c.shadow) {
 			// Only the sides turned away from the light: whatever a ray passes through it leaves by one of them, and the wide sides of
 			// distant ground, bent as packs bend their shadow maps, would throw shadows on themselves.
 			String plant = this.says("scoria_kind") ? "scoria_kind() != 2 && " : "";
