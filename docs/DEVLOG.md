@@ -24,6 +24,26 @@ those, read `git log` and the release notes.
   not among the shots. Other packs have no stored numbers. Speckle, seams and misplaced shadows are not seen by these numbers.
 - **Left open.** A change that is meant to alter the look, such as more haze in Pumice, has to record the numbers anew.
 
+## 2027-01-01: Distant terrain has shadows on it under BSL
+*Where: cloud session. Commit: this one, on `fix/far-land-gets-no-shadow-with-some-packs` (on `fix/mod-outlines-follow-held-item` e3107f9, 0.1.33).*
+
+- **What and why.** The owner, with screenshots under four packs: "tree leaf colours don't match those within player's render distance". He saw the cause and a
+  trial and said yes to a build. Version 0.1.34.
+  - Cause. Scoria draws what is solid into a depth of its own, with a near plane of 1 block. Since 0.1.25 the corners get the game's depth when a pack computes
+    with `gbufferProjection`, but `gl_FragCoord.z` still told Scoria's. BSL works out the place of a pixel from that and `gbufferProjectionInverse`, came out some
+    20 times too far off, outside its shadow map, and took everything as lit: written out as a picture, the shadow on far leaves was 1.0 everywhere, on
+    the game's own about 0.55.
+  - `ScoriaAdapter.fragmentInit` now sets what the pack reads as `gl_FragCoord.z` from `gl_FragCoord.w` and `gbufferProjection` (`GAME_DEPTH`), only in programs that
+    read it and not in the shadow map. All solid distant terrain gains by it, not only leaves.
+- **Checked.** lavapipe on Vulkan, 1280 by 720, Scoria 0.1.38, Better Leaves 9.6, a dark forest; the same land drawn by the game (render distance 14) and by Scoria from
+  64 blocks on. How much brighter the far wood is than the game's own, against the same for the near wood, before and after: BSL 10.1.10 at noon 19 to 20 and
+  4 to 7 %, in the morning 23 to 24 and 3 to 5 %. Complementary Reimagined r5.10.1 1 to 2 % at noon and within 2 % in the morning, before and after. Pumice 7 to 8 and 5 % at noon, though
+  none of its programs reads that depth, so this is how far its runs differ. Super Duper Vanilla 1.3.9 4 to 9 and 5 to 12 %: no gain, and it reads that depth nowhere on terrain.
+  `./gradlew build`: 88 tests, 1 skipped, 0 failed; one new, for the depth told.
+- **Not checked.** A graphics card, speed, OpenGL, Sodium, other packs, rain, night, a view that sways while walking.
+- **Left open.** The small rest in Pumice and Super Duper Vanilla. BSL's farthest hilltops, drawn at coarser levels, are still a little bright. In the owner's Complementary screenshot
+  the far wood was much brighter than the near one; that was not reproduced.
+
 ## 2026-12-31: Another mod's outline stays on the held item under packs that move the hand
 *Where: cloud session. Commit: this one, on `fix/mod-outlines-follow-held-item` (on `fix/glint-flicker-under-packs` 39d081b, 0.1.32).*
 

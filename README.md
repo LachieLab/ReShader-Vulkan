@@ -175,7 +175,8 @@ yet). Its land goes through the pack's terrain programs and its water through th
 program, and packs are told a `far` that lies where the distant terrain ends. With Scoria 0.1.18 or
 newer it also casts shadows into the pack's shadow map, is dimmed past the end of that map where hills and trees hide the sun, and its leaves are
 lit as leaves. Not there yet: ice and stained glass in the distance are treated as water, and a pack's
-own programs for distant terrain (`dh_terrain` and the like) are not used. Seen working with Pumice, Complementary
+own programs for distant terrain (`dh_terrain` and the like) are not used. Since 0.1.34 shadows also
+fall on it under packs that place them by the depth of a pixel, such as BSL. Seen working with Pumice, Complementary
 Reimagined, BSL, MakeUp UltraFast and, since 0.1.25, I Like Vanilla.
 
 ## Performance
