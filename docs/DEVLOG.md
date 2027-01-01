@@ -5,6 +5,24 @@ rule are in [`CLAUDE.md`](../CLAUDE.md). Releases have their own notes in `docs/
 state of things now is in [`HANDOVER.md`](HANDOVER.md). Entries before 2026-12-10 were not kept; for
 those, read `git log` and the release notes.
 
+## 2027-01-01: Light Reflections are off by default in Pumice
+*Where: cloud session. Commit: this one, on `fix/pumice-light-reflections-off-by-default` (on `fix/striped-far-cliffs-in-low-sun` c0282f8, 0.1.36).*
+
+- **What and why.** The owner, with a picture of a corridor with lanterns (Pumice 0.1.34): "lighting bouncing off blocks viewed at an angle: does not make sense
+  for where the light sources are". A gold sheen lay over the whole width of a black carpet. Given the choice of a mended version or none, the owner chose
+  *Light Reflections* off by default. Version 0.1.37.
+  - Cause: `lightSheen` follows the mirrored ray through the grid of coloured light and takes the glow spread in it for the lamps. So the sheen lies
+    wherever glow is, and shows through walls: rock is not asked about. `if (sheen > 0.05)` also cuts it off along a hard edge.
+  - `LIGHT_SHEEN` is off in `lib/settings.glsl` and in every profile. How it works when switched on is unchanged, faults and all; the README and the
+    option's text say so.
+  - `PumiceDefaultsTest` fails when it is on by default or a profile switches it on. `tools/looks/pumice.json`: cave_08, cave_10 and cave_12 are recorded
+    anew, because the look check told of them (a little darker without the sheen: soul lights, redstone, copper). The other numbers are as they were.
+- **Checked.** Lavapipe on Vulkan: the corridor rebuilt, with the option on (the sheen) and off (gone).
+  `tools/check.sh`: PASS unit tests, PASS look of pumice (28 shots), NOT RUN look of other packs.
+- **Not checked.** A graphics card, OpenGL, Sodium, speed (it should only gain). A player who had chosen the option by hand keeps it on.
+- **Left open.** A trial that looks for the light blocks themselves and stops at rock put the reflections below their lamps in the same scenes. It is not in
+  the repository; the owner did not choose it.
+
 ## 2027-01-01: No dark bands on distant cliffs under packs with coarse shadow maps
 *Where: cloud session. Commit: this one, on `fix/striped-far-cliffs-in-low-sun` (on `feat/pumice-more-haze` b558ce7, 0.1.35).*
 
