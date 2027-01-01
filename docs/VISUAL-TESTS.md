@@ -130,6 +130,14 @@ within ten blocks is not. Wait for the weather: rain comes and goes over several
 Below about four frames a second the game's own rain fog overshoots after entering a biome where it rains (`fogStart` was seen at -1600), and
 everything stands in fog by day. That is the slow machine, not the pack.
 
+## Haze on a dry day
+
+With Scoria and land made at least 700 blocks out. At y 140 with pitch 8 and on the ground in a valley between hills, each at `time set 1000`, `6000` and
+`12300`, and from above also at `12700`: beside Complementary and BSL. The land must get paler step by step with distance and the valley before the hilltops,
+near things must stay clear, the haze at dusk must be golden and not grey, and there must be no line between haze and sky. Then a cave, the Nether, the End
+and rain: nothing may change there. A pack given with `-PreshaderDev` fogs white in day rain on a slow machine where the bundled one did not, so give both
+sides of a comparison the same way.
+
 ## Sea, near and far
 
 With Scoria. A flat world whose water goes from y 31 to 62, a slab of stone above it (`/fill -60 180 60 59 182 179 stone`, in parts), render

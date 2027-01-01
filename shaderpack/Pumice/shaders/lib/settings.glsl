@@ -42,6 +42,7 @@ const float ambientOcclusionLevel = 1.0; // [0.0 0.25 0.5 0.75 1.0]
 
 #define FOG
 #define FOG_DENSITY 1.0 // [0.5 0.75 1.0 1.25 1.5 2.0]
+#define HAZE_LEVEL 100 // [0 25 50 75 100 125 150 200 300]
 #define CHUNK_FADE
 //#define VOLUMETRIC_LIGHT
 #define VL_SAMPLES 8 // [6 8 12 16]

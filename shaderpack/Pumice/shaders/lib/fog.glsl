@@ -40,6 +40,27 @@ float terrainEnd(vec2 place) {
 #endif
 }
 
+// The haze alone hides half of a place at most, however far off it is.
+#define HAZE_MOST 0.7
+
+// Haze of the open air on a dry day, for every block of the way at sea level, and how high the camera is above the sea.
+uniform float pumiceHaze;
+uniform float pumiceEyeY;
+
+// How much air there is on the way to a place: the air thins with height, so a valley far off is paler than the
+// mountain behind it, and from a peak the land below lies in haze.
+float hazeThickness(vec3 playerPos, float dist) {
+#if HAZE_LEVEL > 0 && !defined NETHER && !defined END && !defined GB_CLOUDS
+    float from = clamp(pumiceEyeY * 0.02, -1.0, 10.0);
+    float to = clamp((pumiceEyeY + playerPos.y) * 0.02, -1.0, 10.0);
+    float rise = to - from;
+    float air = abs(rise) < 0.02 ? exp(-from) : (exp(-from) - exp(-to)) / rise;
+    return dist * air * pumiceHaze * (float(HAZE_LEVEL) * 0.01);
+#else
+    return 0.0;
+#endif
+}
+
 // How much of a point at this position (relative to the camera, world axes) is hidden by fog.
 float fogAmount(vec3 playerPos) {
     float dist = length(playerPos);
@@ -59,6 +80,8 @@ float fogAmount(vec3 playerPos) {
         // Haze that gathers towards the end of the terrain, so that the end is not seen coming.
         thickness += way * way * way * 1.5;
         thickness += dist * pumiceRainFog;
+        // It never hides the land altogether: that is left to the end of the terrain.
+        thickness += HAZE_MOST * (1.0 - exp(-hazeThickness(playerPos, dist) / HAZE_MOST)) * fogOpen;
     #endif
     amount = 1.0 - exp(-thickness * FOG_DENSITY);
 #endif
@@ -85,7 +108,15 @@ vec3 fogColorAt(vec3 playerPos) {
     // So has what is lost in the fog of rain long before the end.
     atEnd = max(atEnd, smoothstep(0.6, 0.95, 1.0 - exp(-length(playerPos) * pumiceRainFog)));
     dir.y *= dir.y > 0.0 ? mix(0.35, 1.0, atEnd) : atEnd;
-    return skyGradient(normalize(dir));
+    vec3 color = skyGradient(normalize(dir));
+    #if HAZE_LEVEL > 0 && !defined NETHER
+        // Haze between here and the end is lit by the sun, most of all towards it.
+        if (hasSkylight == 1) {
+            float toSun = dot(normalize(playerPos), mat3(gbufferModelViewInverse) * (sunPosition * 0.01)) * 0.5 + 0.5;
+            color += pumiceSunGlow * ((0.26 + 0.14 * pumiceLow + (0.36 + 0.3 * pumiceLow) * toSun * toSun * toSun) * (1.0 - atEnd) * min(float(HAZE_LEVEL) * 0.01, 1.5));
+        }
+    #endif
+    return color;
 #endif
 }
 

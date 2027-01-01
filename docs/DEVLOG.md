@@ -5,6 +5,26 @@ rule are in [`CLAUDE.md`](../CLAUDE.md). Releases have their own notes in `docs/
 state of things now is in [`HANDOVER.md`](HANDOVER.md). Entries before 2026-12-10 were not kept; for
 those, read `git log` and the release notes.
 
+## 2027-01-01: More haze in Pumice, golden at dusk
+*Where: cloud session. Commit: this one, on `feat/pumice-more-haze` (on `test/regression-checks` 914c9cd, with `fix/far-land-gets-no-shadow-with-some-packs` 9475e9f, 0.1.34, merged in).*
+
+- **What and why.** The owner: "I want pumice to have a little more fog and haze, like complimentary and BSL". He saw pictures of a trial beside both packs
+  and said yes to a build. Version 0.1.35.
+  - `lib/fog.glsl`: haze for every block of the way (`hazeThickness`), thinner with height, half of a place at most (`HAZE_MOST`); none in rain, the
+    Nether and the End. Slider *Haze Level* (`HAZE_LEVEL`, 100).
+  - Three first trials with more of the same fog only looked greyer. Pumice's haze was not much thinner than theirs but darker and without colour, so it
+    now has the sun's light in it, and the horizon under a low sun (`pumiceBand`, `pumiceAway`) is warmer. That changes the sky low down as well.
+  - `tools/looks/pumice.json`: the daylight, sky and lake numbers are recorded anew. The cave numbers are left as they were.
+- **Checked.** Lavapipe on Vulkan, 1280 by 720, Scoria 0.1.34, land made about 700 blocks out, beside Complementary Reimagined r5.10.1 and BSL 10.1.10: morning,
+  noon, dusk and after sunset from above and on the ground. The Nether, the End and underground look as before (on the trial before the last, which differs
+  in colours only). Rain by day measured the same as unchanged Pumice given the same way (mean 134 of 255 both). `tools/lookcheck.sh pumice` against the
+  numbers of 0.1.33: 6 of 28 shots moved, all of daylight, sky and lake, none of the 11 cave shots.
+  On this commit, with the new numbers: 28 of 28 pass. `./gradlew build`: 88 tests, 1 skipped, 0 failed.
+- **Not checked.** Speed: the owner has paused speed tests, and fog is one of Pumice's dearer steps. A graphics card, OpenGL, Sodium, land beyond about
+  700 blocks.
+- **Left open.** The morning is still greyer than in both packs. In day rain a pack given with `-PreshaderDev` fogged white in the cloud where the bundled one
+  did not, with unchanged Pumice too; why was not looked into.
+
 ## 2027-01-01: Checks that fail when a fix undoes what was reached elsewhere
 *Where: cloud session. Commit: this one, on `test/regression-checks` (on `fix/mod-outlines-follow-held-item` e3107f9, 0.1.33). No change to the mod or to Pumice, no new version.*
 
