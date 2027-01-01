@@ -1,0 +1,5 @@
+# sky: see docs/VISUAL-TESTS.md. Lines: ticks per view, where the player starts, what is built, views.
+40
+tp @s 300.5 175 182.5 0 -12
+
+/tp @s 300.5 175 182.5 0 -12;/time set 6000;gbuffers:0;gbuffers:0;gbuffers:0;final;/time set 1000;/tp @s 300.5 175 182.5 -90 -8;gbuffers:0;final;/time set 12000;/tp @s 300.5 175 182.5 90 -5;gbuffers:0;final;/time set 12700;gbuffers:0;final;/time set 13400;gbuffers:0;final;/time set 18000;/tp @s 300.5 175 182.5 0 -10;gbuffers:0;final;/time set 23000;/tp @s 300.5 175 182.5 -90 -5;gbuffers:0;final

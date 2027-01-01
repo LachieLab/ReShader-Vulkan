@@ -5,6 +5,25 @@ rule are in [`CLAUDE.md`](../CLAUDE.md). Releases have their own notes in `docs/
 state of things now is in [`HANDOVER.md`](HANDOVER.md). Entries before 2026-12-10 were not kept; for
 those, read `git log` and the release notes.
 
+## 2027-01-01: Checks that fail when a fix undoes what was reached elsewhere
+*Where: cloud session. Commit: this one, on `test/regression-checks` (on `fix/mod-outlines-follow-held-item` e3107f9, 0.1.33). No change to the mod or to Pumice, no new version.*
+
+- **What and why.** The owner: "for each feature, there needs to be regression checks to ensure that one fix does not undo the progress already
+  made elsewhere." The scenes of VISUAL-TESTS were judged by eye and had no numbers to be held against.
+  - `tools/lookcheck.sh` takes the daylight, cave, sky and lake scenes by itself and holds 28 shots against `tools/looks/pumice.json`: brightness
+    at the 5th, 50th and 95th percentile and mean red, green and blue, off when more than 8 % and more than 2 levels away.
+  - The scenes stand in a flat world, built once from the server's console. In a hilly new world the building commands came before the chunks and
+    the first try shot the sea floor. The player is a spectator: no arm, no falling.
+  - `tools/check.sh` runs the unit tests and that, and is now in `CLAUDE.md` and `RELEASING.md` as a step before every build.
+  - Scoria has the counterpart (its own branch `test/regression-checks`): distant terrain held against the game's own chunks, without a pack and
+    under Pumice, Complementary and BSL, and for the owner's PC the count of holes and a speed budget.
+- **Checked.** Lavapipe, 854 x 480, Pumice 0.1.33: recorded once, run again, all 28 shots pass, none more than 1 level away.
+  The caves of Pumice 0.1.13, from before they were made darker, against the same numbers: all 11 shots fail, the middle brightness about twice what
+  is written down. The 87 unit tests passed on this base before the change; no Java was changed since.
+- **Not checked.** On a graphics card (its numbers go into a file of their own, `pumice-card.json`, not recorded yet). Rain, the Nether and the End are
+  not among the shots. Other packs have no stored numbers. Speckle, seams and misplaced shadows are not seen by these numbers.
+- **Left open.** A change that is meant to alter the look, such as more haze in Pumice, has to record the numbers anew.
+
 ## 2026-12-31: Another mod's outline stays on the held item under packs that move the hand
 *Where: cloud session. Commit: this one, on `fix/mod-outlines-follow-held-item` (on `fix/glint-flicker-under-packs` 39d081b, 0.1.32).*
 

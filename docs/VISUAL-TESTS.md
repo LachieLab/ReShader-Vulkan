@@ -19,6 +19,23 @@ Put the shots of before, after and the reference side by side, and write into th
 was seen, with the 5th / 50th / 95th percentile of brightness of each shot where the change is about
 light or dark. The player's skin differs from run to run; the arm is not part of the comparison.
 
+## Checked against numbers
+
+Four of the scenes below (daylight, cave, sky, lake) also run by themselves: `tools/lookcheck.sh <name> [pack]`
+builds them in a flat world, goes through each in a fresh copy of it, takes the shots, and holds their brightness (5th, 50th and 95th
+percentile) and mean red, green and blue against the numbers in `tools/looks/<name>.json`. A number more than
+8 % and more than 2 levels off fails; two runs of one build were at most 1 level apart. So a change to fog that darkens caves, or to light that turns the water
+grey, is told at once, by name of the shot. `tools/check.sh` runs this together with the unit tests and is
+run before every build; Scoria's `tools/check.sh` does the same for distant terrain under packs.
+
+- A change that is **meant** to alter the look records anew: `tools/lookcheck.sh pumice --record`, looks at
+  the shots in `build/lookcheck/pumice/shots`, and commits the numbers with the change. The DEVLOG entry says which
+  shots moved and that it was wanted. Numbers are never recorded to make a check pass.
+- Numbers belong to the driver they were taken on: `pumice.json` is lavapipe, `pumice-card.json` a graphics card.
+- A scene of your own: `tools/looks/<name>.scene`, five lines (a comment, ticks per view, where the player starts, what is built, views). Every fix
+  of a look adds the shot that shows it. Weather and animals are left out of these, because they differ from run to run.
+- Numbers do not see everything: speckle, seams, a shadow in the wrong place leave them alone. Those are looked at.
+
 ## 1. Daylight: common blocks, sun, shade and night
 
 Grass, a wall of stone, planks, bricks, cobblestone, spruce logs and deepslate bricks, a tree, sand,

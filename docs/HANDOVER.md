@@ -234,6 +234,9 @@ The game is run from Gradle. The dev harness loads a world, runs commands, takes
   [`VISUAL-TESTS.md`](VISUAL-TESTS.md): daylight with common blocks, and dark stone rooms lit by
   torches, lanterns, glowstone and coloured lights.
 
+- Before every build: `tools/check.sh` (unit tests, then Pumice's look against stored numbers; about eight minutes on lavapipe). What it
+  sees and how to add to it is in [`VISUAL-TESTS.md`](VISUAL-TESTS.md) under "Checked against numbers".
+
 ## What has never been tested
 
 Every cloud run was on lavapipe in a virtual display. On real hardware only this is recorded: an

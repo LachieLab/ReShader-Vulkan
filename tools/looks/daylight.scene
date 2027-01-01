@@ -1,0 +1,5 @@
+# daylight: see docs/VISUAL-TESTS.md. Lines: ticks per view, where the player starts, what is built, views.
+40
+tp @s 200.5 121 192 0 8
+fill 180 119 180 220 119 220 grass_block;fill 180 120 180 220 135 220 air;fill 185 120 215 215 126 215 stone;fill 185 120 214 190 125 214 oak_planks;fill 191 120 214 196 125 214 bricks;fill 197 120 214 202 125 214 cobblestone;fill 203 120 214 208 125 214 spruce_log;fill 209 120 214 215 125 214 deepslate_bricks;fill 190 120 200 192 120 202 dirt;fill 191 121 201 191 125 201 oak_log;fill 189 124 199 193 126 203 oak_leaves;fill 205 120 196 213 120 204 sand;fill 206 124 206 214 124 213 oak_planks;fill 206 120 206 206 123 206 oak_log;fill 214 120 206 214 123 206 oak_log;setblock 210 120 212 torch;fill 196 120 205 200 120 208 gravel;setblock 198 120 203 crafting_table;setblock 200 120 203 furnace;fill 194 120 196 196 120 198 short_grass
+final;/tp @s 210.5 120 203 0 5;final;/time set 11500;/tp @s 200.5 121 192 0 8;final;/time set 18000;final
