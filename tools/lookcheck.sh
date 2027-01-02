@@ -63,7 +63,13 @@ scene() {
 	ticks=$(sed -n 2p "$file"); commands="gamemode spectator;weather clear;time set 6000;$(sed -n 3p "$file")"; views=$(sed -n 5p "$file")
 	rm -rf "$folder" && mkdir -p "$folder/saves" && cp -r "$run/world-template" "$folder/saves/lookcheck"
 	printf 'renderDistance:6\nsimulationDistance:5\nenableVsync:false\ninactivityFpsLimit:"minimized"\ntutorialStep:none\nonboardAccessibility:false\n' > "$folder/options.txt"
-	local game=(./gradlew --no-daemon --console=plain runClient "--args=--graphicsBackend vulkan --width $width --height $height --username lookcheck" "-PreshaderRunDir=$folder" "-PreshaderDev=$(realpath "$pack")" -Prs.dev.world=lookcheck "-Prs.dev.commands=$commands" "-Prs.dev.views=$views" "-Prs.dev.viewTicks=$ticks" -Prs.dev.exit=true)
+	# A sixth line sets options of the pack, for what is off by default: in a copy, since they are kept beside the pack.
+	local options=$(sed -n 6p "$file") with=$pack
+	if [ -n "$options" ]; then
+		mkdir -p "$folder/pack" && cp -r "$pack" "$folder/pack/" && with=$folder/pack/$(basename "$pack")
+		tr ';' '\n' <<< "$options" > "$with.txt"
+	fi
+	local game=(./gradlew --no-daemon --console=plain runClient "--args=--graphicsBackend vulkan --width $width --height $height --username lookcheck" "-PreshaderRunDir=$folder" "-PreshaderDev=$(realpath "$with")" -Prs.dev.world=lookcheck "-Prs.dev.commands=$commands" "-Prs.dev.views=$views" "-Prs.dev.viewTicks=$ticks" -Prs.dev.exit=true)
 	if [ -n "$card" ]; then
 		timeout "$seconds" gamescope --backend headless -W "$width" -H "$height" -- "${game[@]}" > "$out/$label.log" 2>&1
 	else

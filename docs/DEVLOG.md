@@ -5,6 +5,28 @@ rule are in [`CLAUDE.md`](../CLAUDE.md). Releases have their own notes in `docs/
 state of things now is in [`HANDOVER.md`](HANDOVER.md). Entries before 2026-12-10 were not kept; for
 those, read `git log` and the release notes.
 
+## 2027-01-02: Pumice's glow is much weaker, and ores have some of it
+*Where: cloud session. Commit: this one, on `fix/pumice-ore-glow` (on `fix/far-water-tints-sunlight` f1c643d, 0.1.38).*
+
+- **What and why.** The owner, with a picture of deepslate diamond ore beside lava: "Ore doesn't seem to glow" (*Ore Glow* on, level 3, Bloom Strength 30). Then:
+  "make all bloom/glow in pumice much weaker -> more akin to superdupervanilla", and for ores "values used for furnaces when they're smelting something". Version 0.1.39.
+  - Cause of the ores: the option only made the mineral's texels brighter. Since 0.1.20 the wide glow is gathered from light blocks alone, by their
+    material, and ores have none; the other bloom starts at a brightness ores do not reach. Now the mineral has a material of its own (`MAT_ORE`, only
+    with the option on), and `program/bloom.glsl` gathers it in its colour, by the level and not by luma. The pale texels of diamond, emerald and
+    redstone glow as well.
+  - The glow: the three sizes of it at 2.0, 0.5 and 0.15 (were 9, 13 and 9), what it casts on things at 1.0 (4.5), the bloom of bright things at 0.16 (0.32). The default
+    of *Bloom Strength* stays 80, so a strength set by hand is much weaker too.
+  - Super Duper Vanilla 1.3.9.h2 was run and looked at; its code was not opened. Of ores only redstone glows there.
+  - `tools/looks/ores.scene` and `glow.scene` are new, and a scene can set options of the pack (sixth line).
+- **Checked.** Lavapipe on Vulkan, 854 by 480, glow scene beside Super Duper Vanilla, at Bloom Strength 80 and 30. Brightness below the lit furnace, in steps of 5
+  pixels: 125 94 75 61 50 47 there, 107 91 75 59 45 40 in Pumice; below the diamonds in the dark 50 36 25 18 13 10.
+  The unit tests pass. `tools/lookcheck.sh pumice` told of the eight rooms lit by lamps in the cave scene (95th percentile 128 to 75 at the most, the middle as it was);
+  those were recorded anew, because that is what was asked for. Daylight, sky, lake and the other cave shots pass by their old numbers.
+  NOT RUN look of other packs.
+- **Not checked.** A graphics card, speed, OpenGL, Sodium, the Nether, resource packs that change ores, Scoria's distant terrain (its ores do not glow by this).
+  Levels 1 and 5 of *Ore Glow Level* were seen only with the stronger glow of before.
+- **Left open.** The pale frame of a lit furnace glows with its fire in Pumice. Coal and ancient debris do not glow.
+
 ## 2027-01-02: Distant water colours the sunlight that falls through it
 *Where: cloud session. Commits: 148d33f and the one that makes it 0.1.38, on `fix/far-water-tints-sunlight` (on `fix/pumice-light-reflections-off-by-default` c9a5357, 0.1.37).*
 

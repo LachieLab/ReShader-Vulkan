@@ -458,13 +458,15 @@ void main() {
         #ifdef ORE_GLOW
             if (blockId > float(ID_ORE) - 0.5 && blockId < float(ID_NETHER_ORE) + 0.5) {
                 // Only the mineral glows, not the rock around it: in stone and deepslate it is what
-                // has colour, in netherrack it is what is bright.
+                // has colour or is far paler than any rock, in netherrack it is what is bright.
                 float brightest = max(color.r, max(color.g, color.b));
                 float dullest = min(color.r, min(color.g, color.b));
                 float mineral = blockId < float(ID_ORE) + 0.5
-                    ? smoothstep(0.16, 0.34, (brightest - dullest) / max(brightest, 1.0e-4)) * smoothstep(0.08, 0.25, brightest)
+                    ? max(smoothstep(0.16, 0.34, (brightest - dullest) / max(brightest, 1.0e-4)) * smoothstep(0.08, 0.25, brightest), smoothstep(0.62, 0.76, luma(color.rgb)))
                     : smoothstep(0.42, 0.66, luma(color.rgb));
                 lit += albedo * mineral * ORE_GLOW_AMOUNT;
+                // The bloom looks for it, to lay a halo around it (program/bloom.glsl).
+                if (mineral > 0.5) material = MAT_ORE;
             }
         #endif
     #endif

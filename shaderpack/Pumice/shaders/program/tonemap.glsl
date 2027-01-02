@@ -45,13 +45,13 @@ vec3 gentle(vec3 x) {
     return clamp(x * (1.0 + x / (WHITE * WHITE)) / (1.0 + x), 0.0, 1.0);
 }
 
-// The glow around lights: the share of each of its three sizes, how soon it levels off (much lower and big lights
+// The glow around lights, close about them and faint: the share of each of its three sizes, how soon it levels off (much lower and big lights
 // turn into flat discs of fog), and how much of it lights up what is there or hangs in the air.
-const float GLOW_CORE = 9.0;
-const float GLOW_NEAR = 13.0;
-const float GLOW_FAR = 9.0;
+const float GLOW_CORE = 2.0;
+const float GLOW_NEAR = 0.5;
+const float GLOW_FAR = 0.15;
 const float GLOW_KNEE = 1.4;
-const float GLOW_CAST = 4.5;
+const float GLOW_CAST = 1.0;
 const float GLOW_HAZE = 0.36;
 
 void main() {
@@ -89,7 +89,7 @@ void main() {
     // The bloom sits in a quarter-size corner of colortex2 that ends on a whole pixel.
     vec2 size = vec2(viewWidth, viewHeight);
     vec2 uv = clamp(texCoord * 0.25, 0.5 / size, (floor(size * 0.25) - 0.5) / size);
-    color += texture2D(colortex2, uv).rgb * 0.32 * BLOOM_AMOUNT;
+    color += texture2D(colortex2, uv).rgb * 0.16 * BLOOM_AMOUNT;
 
     ivec2 whole = ivec2(size);
     vec3 glow = glowAt(texCoord, 3, whole) * GLOW_CORE + glowAt(texCoord, 1, whole) * GLOW_NEAR + glowAt(texCoord, 2, whole) * GLOW_FAR;

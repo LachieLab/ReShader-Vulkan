@@ -35,6 +35,16 @@ vec3 gatherLights(ivec2 texel, ivec2 last) {
             ivec2 at = min(texel * 8 + ivec2(x, y), last);
             float material = texelFetch(colortex1, at, 0).b;
             bool lava = abs(material - MAT_LAVA) < 0.05;
+    #ifdef ORE_GLOW
+            if (material > MAT_ORE - 0.05) {
+                // An ore's halo has the mineral's colour and goes by the level set, not by how bright the texel is:
+                // deep red and blue have next to no luma. In fog and blindness it fades with the ore.
+                vec3 ore = min(texelFetch(colortex0, at, 0).rgb, vec3(8.0));
+                float most = max(ore.r, max(ore.g, ore.b));
+                sum += ore / max(most, 1.0e-4) * ORE_HALO * smoothstep(0.0, 0.25, most);
+                continue;
+            }
+    #endif
             if ((material < MAT_LIGHT - 0.05 || material > MAT_WARM + 0.05) && !lava) continue;
             vec3 seen = min(texelFetch(colortex0, at, 0).rgb, vec3(8.0));
             if (lava) {

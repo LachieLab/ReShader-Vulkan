@@ -124,6 +124,7 @@ const bool shadowtex1Nearest = true;
 #define MAT_LAVA   0.7
 #define MAT_HAND   0.8
 #define MAT_PLANT  0.9
+#define MAT_ORE    1.0
 
 // Block ids from block.properties
 #define ID_PLANT      10001
@@ -172,6 +173,9 @@ const bool shadowtex1Nearest = true;
 #else
     #define ORE_GLOW_AMOUNT 2.8
 #endif
+
+// How bright an ore is to the bloom: the halo around it. By the root, or the highest level is a flat disc of fog.
+#define ORE_HALO (0.9 * sqrt(ORE_GLOW_AMOUNT))
 
 // How far the edge smoothing follows an edge: more steps find the ends of longer, shallower stairs.
 #if ANTI_ALIASING == 1

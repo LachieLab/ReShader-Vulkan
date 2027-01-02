@@ -21,7 +21,7 @@ light or dark. The player's skin differs from run to run; the arm is not part of
 
 ## Checked against numbers
 
-Four of the scenes below (daylight, cave, sky, lake) also run by themselves: `tools/lookcheck.sh <name> [pack]`
+Six of the scenes below (daylight, cave, sky, lake, ores, glow) also run by themselves: `tools/lookcheck.sh <name> [pack]`
 builds them in a flat world, goes through each in a fresh copy of it, takes the shots, and holds their brightness (5th, 50th and 95th
 percentile) and mean red, green and blue against the numbers in `tools/looks/<name>.json`. A number more than
 8 % and more than 2 levels off fails; two runs of one build were at most 1 level apart. So a change to fog that darkens caves, or to light that turns the water
@@ -32,7 +32,8 @@ run before every build; Scoria's `tools/check.sh` does the same for distant terr
   the shots in `build/lookcheck/pumice/shots`, and commits the numbers with the change. The DEVLOG entry says which
   shots moved and that it was wanted. Numbers are never recorded to make a check pass.
 - Numbers belong to the driver they were taken on: `pumice.json` is lavapipe, `pumice-card.json` a graphics card.
-- A scene of your own: `tools/looks/<name>.scene`, five lines (a comment, ticks per view, where the player starts, what is built, views). Every fix
+- A scene of your own: `tools/looks/<name>.scene`, five lines (a comment, ticks per view, where the player starts, what is built, views), and a sixth where
+  options of the pack are set for it (`ORE_GLOW=true;...`), for what is off by default. Every fix
   of a look adds the shot that shows it. Weather and animals are left out of these, because they differ from run to run.
 - Numbers do not see everything: speckle, seams, a shadow in the wrong place leave them alone. Those are looked at.
 
@@ -196,6 +197,18 @@ A dark hall of stone with one light of each kind. Go to `242.5 120 182.5` first,
 View `235.5 120 186.5 0 5`; then a torch and a lantern on open grass at midnight and at noon, the small room above, and in the Nether a pool of lava with
 a glowstone block and a soul torch before it. Look at: whether every halo is brightest at its light and fades without an edge (a flat disc of fog means it levels
 off too early); whether its colour is that of the light; whether noon stays as it is; whether lava shows bright veins and does not fog the picture.
+
+## Small halos
+
+`tools/looks/glow.scene`: lava with diamond ore beside it, glowstone with a torch and a lantern, a lit furnace, and five lights in front of planks at night.
+Run it with Super Duper Vanilla too, which is the measure for the glow (`tools/lookcheck.sh <name> <zip>`; it has no numbers, the shots are what counts).
+Look at: halos lie close about their lights and do not wash over walls.
+
+## Ores that glow
+
+`tools/looks/ores.scene`, with *Ore Glow* on: dark rooms with the ores in deepslate, in stone and in netherrack, diamonds in the light of a torch, and
+ores under the noon sun. Look at: each ore has a faint, small halo in its own colour, about as strong as that of a lit furnace; the pale texels glow too; coal (top left, just out of
+the picture) and the rock stay dark; by day hardly a halo. Levels 1 and 5 with Bloom Strength 80: faint, and not a flat disc.
 
 ## Lava, light on blocks, and puddles
 
