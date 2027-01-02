@@ -5,6 +5,21 @@ rule are in [`CLAUDE.md`](../CLAUDE.md). Releases have their own notes in `docs/
 state of things now is in [`HANDOVER.md`](HANDOVER.md). Entries before 2026-12-10 were not kept; for
 those, read `git log` and the release notes.
 
+## 2027-01-02: Softer block textures in Pumice
+*Where: cloud session. Commit: this one, on `fix/pumice-ore-glow`. Still 0.1.39: that was not handed out before.*
+
+- **What and why.** The owner: textures look nicer with Super Duper Vanilla, "a bit more smoothed out, where pumice makes the textures look too contrasty and sharp". Measured,
+  the texels of a texture stood 1.1 to 1.9 times as far apart in Pumice, against the brightness of the surface.
+  - New option *Texture Softness* (`TEXTURE_SOFTNESS`, 0 to 80 %, 40 by default): a texel comes closer to the brightness of its whole texture and keeps its
+    colour. The brightness of a block stays. Leaves, plants and all that has holes are left alone.
+  - *Sharpening* is off by default (was Subtle).
+  - `PumiceDefaultsTest.texturesAreSoftAndNotSharpened` keeps both defaults.
+- **Checked.** Lavapipe on Vulkan, 854 by 480. Spread of brightness over its mean, before, now, Super Duper Vanilla: stone wall by day 0.132 0.094 0.073; grass 0.087 0.056 0.076;
+  deepslate wall 0.362 0.232 0.235, floor 0.210 0.132 0.155. Mean brightness within 1 level of before. With Sodium 0.9.3 the same numbers, and the glow scene looks the same too.
+  Unit tests pass. `tools/lookcheck.sh pumice`: one shot of 39 differed, the glowstone room (95th percentile 45 to 41, the softer stone), recorded anew. NOT RUN look of other packs.
+- **Not checked.** A graphics card, speed (one more texture read a pixel), OpenGL, resource packs with larger textures, near blocks beside Scoria's distant ones.
+- **Left open.** Creatures, items and plants are not softened.
+
 ## 2027-01-02: Lava, glowstone and sea lanterns have Super Duper Vanilla's halos
 *Where: cloud session. Commit: this one, on `fix/pumice-ore-glow` (on a3bdc9a). Still 0.1.39: that was not handed out before.*
 

@@ -340,7 +340,8 @@ void main() {
 
 // ----------------------------------------------------------------- lit with shadows
 #elif defined LIT_FULL
-    vec4 color = texture2D(gtexture, texCoord) * glColor;
+    vec4 texel = texture2D(gtexture, texCoord);
+    vec4 color = texel * glColor;
     #ifdef GB_ENTITIES
         color.rgb = mix(color.rgb, entityColor.rgb, entityColor.a);
     #endif
@@ -353,6 +354,15 @@ void main() {
     #endif
 
     vec3 albedo = toLinear(color.rgb);
+    #if defined GB_TERRAIN && TEXTURE_SOFTNESS > 0
+        // The texels of a block come closer to the brightness of its whole texture, which is its smallest mipmap.
+        // They keep their own colours. What has holes is left alone: its mipmap is part hole.
+        vec4 whole = texture2DLod(gtexture, texCoord, 4.0);
+        if (whole.a > 0.95) {
+            float ratio = (luma(whole.rgb) + 0.02) / (luma(texel.rgb) + 0.02);
+            albedo *= pow(clamp(ratio, 0.25, 4.0), 2.2 * 0.01 * float(TEXTURE_SOFTNESS));
+        }
+    #endif
     vec2 levels = lightLevels();
     vec3 surfaceNormal = normal;
     vec3 worldNormal = mat3(gbufferModelViewInverse) * normal;

@@ -34,4 +34,13 @@ class PumiceDefaultsTest {
 		assertEquals(3, profiles.size());
 		for (String profile : profiles) assertTrue(List.of(profile.split("[ =]")).contains("!LIGHT_SHEEN"), profile);
 	}
+
+	/** The owner finds the game's textures too contrasty and sharp as they are (2027-01-02). */
+	@Test
+	void texturesAreSoftAndNotSharpened() throws Exception {
+		try (ShaderPack pack = pumice(new HashMap<>())) {
+			assertEquals("40", pack.optionValue("TEXTURE_SOFTNESS"));
+			assertEquals("0", pack.optionValue("SHARPENING"));
+		}
+	}
 }
