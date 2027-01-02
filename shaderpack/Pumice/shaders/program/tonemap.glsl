@@ -50,7 +50,7 @@ vec3 gentle(vec3 x) {
 const float GLOW_CORE = 2.0;
 const float GLOW_NEAR = 0.5;
 const float GLOW_FAR = 0.15;
-const float GLOW_KNEE = 1.4;
+const float GLOW_KNEE = 0.5;
 const float GLOW_CAST = 1.0;
 const float GLOW_HAZE = 0.36;
 
@@ -94,8 +94,8 @@ void main() {
     ivec2 whole = ivec2(size);
     vec3 glow = glowAt(texCoord, 3, whole) * GLOW_CORE + glowAt(texCoord, 1, whole) * GLOW_NEAR + glowAt(texCoord, 2, whole) * GLOW_FAR;
     // Many lights or a lake of lava do not add up without end.
-    glow /= 1.0 + max(glow.r, max(glow.g, glow.b)) * GLOW_KNEE;
     glow *= BLOOM_AMOUNT;
+    glow /= 1.0 + max(glow.r, max(glow.g, glow.b)) * GLOW_KNEE;
     // By day, out in the open, the eye hardly sees it.
     if (hasSkylight == 1) glow *= 1.0 - 0.8 * smoothstep(-0.1, 0.2, pumiceSunHeight) * float(eyeBrightnessSmooth.y) / 240.0;
     // Partly a haze in the air, partly light on what is there.

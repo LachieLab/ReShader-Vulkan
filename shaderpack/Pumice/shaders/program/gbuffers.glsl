@@ -434,26 +434,31 @@ void main() {
     #endif
 
     #ifdef GB_TERRAIN
-        if (blockId > float(ID_LAVA) - 0.5 && blockId < float(ID_SOUL_FIRE) + 0.5) {
+        if (blockId > float(ID_LAVA) - 0.5 && blockId < float(ID_SEA_LANTERN) + 0.5) {
+            bool glowstone = abs(blockId - float(ID_GLOWSTONE)) < 0.5;
+            bool seaLantern = blockId > float(ID_SEA_LANTERN) - 0.5;
+            float kind = glowstone ? float(ID_WARM) : seaLantern ? float(ID_EMISSIVE) : blockId;
             // Light sources glow by themselves, their brightest texels the most.
-            float glow = blockId < float(ID_CANDLE) - 0.5 || blockId > float(ID_EMISSIVE) + 0.5 ? 1.0 : smoothstep(0.35, 0.8, luma(color.rgb));
+            float glow = kind < float(ID_CANDLE) - 0.5 || kind > float(ID_EMISSIVE) + 0.5 ? 1.0 : smoothstep(0.35, 0.8, luma(color.rgb));
             // The flame of a candle is told from its wax by being yellow.
-            if (abs(blockId - float(ID_CANDLE)) < 0.5) glow *= smoothstep(0.25, 0.45, color.r - color.b);
-            float shine = 1.0 + 2.2 * EMISSIVE_STRENGTH;
+            if (abs(kind - float(ID_CANDLE)) < 0.5) glow *= smoothstep(0.25, 0.45, color.r - color.b);
+            float shine = SHINE;
             // Lava glows all over, but its bright veins far more than its crust.
-            if (abs(blockId - float(ID_LAVA)) < 0.5) shine *= mix(0.5, 1.9, smoothstep(0.38, 0.72, luma(color.rgb)));
+            if (abs(kind - float(ID_LAVA)) < 0.5) shine *= mix(0.5, 1.9, smoothstep(0.38, 0.72, luma(color.rgb)));
             // Fire is thin: it burns less brightly than lava, and keeps its colour instead of turning white.
-            if (abs(blockId - float(ID_FIRE)) < 0.5) shine *= 0.55;
+            if (abs(kind - float(ID_FIRE)) < 0.5) shine *= 0.55;
             #ifdef NETHER
                 burning = glow;
-                if (abs(blockId - float(ID_LAVA)) < 0.5) burningLava = 1.0;
+                if (abs(kind - float(ID_LAVA)) < 0.5) burningLava = 1.0;
             #endif
             lit = mix(lit, albedo * shine, glow * min(EMISSIVE_STRENGTH * 4.0, 1.0));
             // Coloured light finds lights by these blocks. A warm one is known by its kind; of any other it takes
             // the colour from the texels that glow; a red or blue flame is bright in one channel only.
-            if (abs(blockId - float(ID_LAVA)) < 0.5) material = MAT_LAVA;
-            else if (blockId < float(ID_EMISSIVE) - 0.5) material = MAT_WARM;
+            if (abs(kind - float(ID_LAVA)) < 0.5) material = MAT_LAVA;
+            else if (kind < float(ID_EMISSIVE) - 0.5) material = MAT_WARM;
             else material = max(glow, smoothstep(0.55, 0.85, max(color.r, max(color.g, color.b)))) > 0.5 ? MAT_LIGHT : MAT_LAMP;
+            if (glowstone) material = MAT_GLOWSTONE;
+            else if (seaLantern && material > MAT_LIGHT - 0.05) material = MAT_SEA_LANTERN;
         }
         #ifdef ORE_GLOW
             if (blockId > float(ID_ORE) - 0.5 && blockId < float(ID_NETHER_ORE) + 0.5) {

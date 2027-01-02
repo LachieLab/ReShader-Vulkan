@@ -5,6 +5,23 @@ rule are in [`CLAUDE.md`](../CLAUDE.md). Releases have their own notes in `docs/
 state of things now is in [`HANDOVER.md`](HANDOVER.md). Entries before 2026-12-10 were not kept; for
 those, read `git log` and the release notes.
 
+## 2027-01-02: Lava, glowstone and sea lanterns have Super Duper Vanilla's halos
+*Where: cloud session. Commit: this one, on `fix/pumice-ore-glow` (on a3bdc9a). Still 0.1.39: that was not handed out before.*
+
+- **What and why.** The owner: "make the bloom/glow of lava, sea lanterns, and glowstone match those of superdupervanilla". The owner plays at Bloom Strength 30, so that is where
+  they match, and 30 is the default now (was 80).
+  - Each of the three has a halo colour and strength of its own (`LAVA_HALO`, `GLOWSTONE_HALO`, `SEA_LANTERN_HALO`), not from how bright they are drawn, so *Glow Strength* no
+    longer makes their halo larger. Lava's is the same for every texel, or it would come and go with the moving texture. Glowstone and the sea lantern have block ids and materials of their own for it.
+  - The glow levels off after the strength is applied and not before (`GLOW_KNEE` 0.5, was 1.4): before, a halo could not get steeper than a low plateau. So the
+    halos of other lights and of ores are somewhat brighter close to them at 30 than in the entry below, still below Super Duper Vanilla's furnace.
+- **Checked.** Lavapipe on Vulkan, `tools/looks/glow.scene` with two new dark rooms (and a third with a lava pool, left out again: its shot differs from run to run). Light added around the block, linear, in thousandths, green for the sea lantern and red for
+  the others, 1, 5, 9, 13, 19 and 27 pixels from its edge, Super Duper Vanilla 1.3.9.h2 first:
+  glowstone 157 97 58 45 27 14 and 157 100 57 39 19 7; sea lantern 285 184 120 87 52 26 and 273 198 132 91 48 23.
+  Lava there swells and fades: 130 104 75 58 51 32 at its darkest and 499 388 290 207 155 93 in another shot; Pumice holds 257 213 157 104 70 39, between the two.
+  Unit tests pass. `tools/lookcheck.sh pumice`: only the two dark rooms of ores differed, dimmer, for the default of 30; those and the new shots recorded anew. NOT RUN look of other packs.
+- **Not checked.** A graphics card, speed, OpenGL, Sodium, the Nether and its lava sea, Bloom Strength far above 30.
+- **Left open.** The surface of lava keeps Pumice's own pattern; Super Duper Vanilla's is smoother and has dark spots.
+
 ## 2027-01-02: Pumice's glow is much weaker, and ores have some of it
 *Where: cloud session. Commit: this one, on `fix/pumice-ore-glow` (on `fix/far-water-tints-sunlight` f1c643d, 0.1.38).*
 

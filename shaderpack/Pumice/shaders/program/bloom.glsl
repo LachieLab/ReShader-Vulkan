@@ -48,8 +48,13 @@ vec3 gatherLights(ivec2 texel, ivec2 last) {
             if ((material < MAT_LIGHT - 0.05 || material > MAT_WARM + 0.05) && !lava) continue;
             vec3 seen = min(texelFetch(colortex0, at, 0).rgb, vec3(8.0));
             if (lava) {
-                // Lava is orange: by its luma it would hardly count, and it glows more than any fire.
-                sum += vec3(1.0, 0.36, 0.10) * max(seen.r - 0.3, 0.0) * 1.7;
+                // The same for every texel: by its brightness the halo would come and go with the moving texture.
+                sum += LAVA_HALO * min(EMISSIVE_STRENGTH, 1.0) * smoothstep(0.0, 0.25, seen.r);
+                continue;
+            }
+            bool glowstone = abs(material - MAT_GLOWSTONE) < 0.015;
+            if (glowstone || abs(material - MAT_SEA_LANTERN) < 0.015) {
+                sum += (glowstone ? GLOWSTONE_HALO : SEA_LANTERN_HALO) * min(EMISSIVE_STRENGTH, 1.0) * max(luma(seen) / SHINE - 0.1, 0.0);
                 continue;
             }
             float strength = max(luma(seen) - 0.45, 0.0);

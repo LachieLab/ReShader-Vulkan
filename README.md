@@ -64,7 +64,7 @@ On a dry day a light haze lies over the land as well, thickest low down and whil
 Water tints what lies below it by the depth and the biome's water colour, has a thin pale line where the shore or a
 block stands in it (*Foam Line*), and mirrors what is on screen (*World Reflection*; off in the Low profile). With Scoria 0.1.33 or newer the sea also mirrors land that is
 not on screen (*Off-Screen Reflection*; off in the Low profile), so a reflection no longer vanishes when you zoom in on it; lakes above or below sea level, creatures and clouds are mirrored only while they are on screen.
-Caves and nights are dark, and a torch lights a warm pool around it and has a small, soft halo (*Bloom Strength*, a slider on the first page of the options, 0 to 400 %, 80 % by default; the Low profile has bloom off); *Cave Brightness* sets how much is seen where no light reaches.
+Caves and nights are dark, and a torch lights a warm pool around it and has a small, soft halo (*Bloom Strength*, a slider on the first page of the options, 0 to 400 %, 30 % by default; the Low profile has bloom off); *Cave Brightness* sets how much is seen where no light reaches.
 It draws clouds of its own after the game's pattern, with rounded edges and in the light of the sun, the sky or the moon; the game's *Clouds* setting
 switches them off. Rain by day is grey, and a clear night sky dark blue.
 A low sun warms the light and the horizon, and once it has set only a band above the land still glows. The sky of the End has a violet glow, faint rays

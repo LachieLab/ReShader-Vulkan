@@ -200,7 +200,8 @@ off too early); whether its colour is that of the light; whether noon stays as i
 
 ## Small halos
 
-`tools/looks/glow.scene`: lava with diamond ore beside it, glowstone with a torch and a lantern, a lit furnace, and five lights in front of planks at night.
+`tools/looks/glow.scene`: lava with diamond ore beside it, glowstone with a torch and a lantern, a lit furnace, five lights in front of planks at night,
+and glowstone and a sea lantern each alone in a dark room. (A shot full of lava has no steady numbers: its texture moves.)
 Run it with Super Duper Vanilla too, which is the measure for the glow (`tools/lookcheck.sh <name> <zip>`; it has no numbers, the shots are what counts).
 Look at: halos lie close about their lights and do not wash over walls.
 
@@ -208,7 +209,7 @@ Look at: halos lie close about their lights and do not wash over walls.
 
 `tools/looks/ores.scene`, with *Ore Glow* on: dark rooms with the ores in deepslate, in stone and in netherrack, diamonds in the light of a torch, and
 ores under the noon sun. Look at: each ore has a faint, small halo in its own colour, about as strong as that of a lit furnace; the pale texels glow too; coal (top left, just out of
-the picture) and the rock stay dark; by day hardly a halo. Levels 1 and 5 with Bloom Strength 80: faint, and not a flat disc.
+the picture) and the rock stay dark; by day hardly a halo. Levels 1 and 5: faint, and not a flat disc.
 
 ## Lava, light on blocks, and puddles
 

@@ -55,7 +55,9 @@ working first, then fast.
 - New in 0.1.39, on `fix/pumice-ore-glow`: with `ORE_GLOW` on, the mineral of an ore has a material of its own in Pumice's `colortex1` (`MAT_ORE`), and
   `gatherLights` in `program/bloom.glsl` gives it a halo in its colour, as strong as the level says (`ORE_HALO`). Ores light nothing in the grid of
   coloured light. Off by default, as before. On the same branch all of the glow is much weaker, small and close about its light: the owner wants it like
-  Super Duper Vanilla's (2027-01-02), ores like a lit furnace there. Matched by eye, never from its code (`GLOW_*` in `program/tonemap.glsl`).
+  Super Duper Vanilla's (2027-01-02), ores like a lit furnace there. Matched by eye and by shots, never from its code (`GLOW_*` in `program/tonemap.glsl`). Lava, glowstone
+  and sea lanterns have halos of their own, set to match that pack's at Bloom Strength 30 (`LAVA_HALO` and the others in `lib/settings.glsl`; ids 10022 and 10023, and
+  the materials 0.43 and 0.47, which everything but the bloom takes for a light and a warm light).
 - New in 0.1.38, on `fix/far-water-tints-sunlight`: distant water goes into the translucent part of the shadow map
   (`ScoriaCompat.drawShadowsOfFluids`), all its sides, whether or not the map is coarse. Needs Scoria 0.1.41; with an older Scoria all is as
   before. Ice and glass stay out: packs are told they are water.
@@ -103,7 +105,7 @@ working first, then fast.
   `pumiceAway` opposite, by the height of the sun, in `shaders.properties`); the glow of the End's sky is mostly kept out of its fog (`endVeil`), or the
   pillars turn pale; in the Nether lava and fire shine through the fog (`burning` in `program/gbuffers.glsl`).
 - New since 0.1.5, on `feat/pumice-lava-glow-and-puddles`: in Pumice's `colortex1` lava has a material of its own (`MAT_LAVA`), and so has what never carries
-  a puddle: leaves, plants, creatures (`MAT_DRY`). The glow went by luma, which orange lava has little of. *Bloom Strength* is 80 by default. `LIGHT_SHEEN`
+  a puddle: leaves, plants, creatures (`MAT_DRY`). The glow went by luma, which orange lava has little of. *Bloom Strength* is 30 by default since 0.1.39. `LIGHT_SHEEN`
   (off by default and in every profile since 0.1.37, the owner's choice) follows the mirrored ray through the grid of coloured light (`lightSheen` in
   `program/gbuffers.glsl`), and takes the glow spread there for the lamps, so its streaks lie in the wrong place and pass through walls; `RAIN_PUDDLES` is in `program/composite.glsl`
   (`lib/puddles.glsl`), as wet as `pumiceWet` says: `wetness`, and nought where the camera's biome has no rain.
