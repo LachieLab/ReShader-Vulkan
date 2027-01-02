@@ -5,6 +5,14 @@ rule are in [`CLAUDE.md`](../CLAUDE.md). Releases have their own notes in `docs/
 state of things now is in [`HANDOVER.md`](HANDOVER.md). Entries before 2026-12-10 were not kept; for
 those, read `git log` and the release notes.
 
+## 2027-01-02: Release 0.1.39
+*Where: cloud session; published from the owner's computer. Commit: this one.*
+
+- **What and why.** The owner's rule since today: each new version goes to `main` and out as a pre-release. He said yes to this one. `main` goes forward from 0.1.14 to 0.1.39
+  without a merge commit; every branch on GitHub is in it. Notes for all since 0.1.5 in `docs/releases/v0.1.39.md`. No code changed since the entry below.
+- **Checked.** The results of the entry below stand, since only documents changed. Both instance packs made from those of 0.1.5: new jar and version text, the rest byte for byte the same.
+- **Not checked.** This version on a graphics card; the instance packs in a launcher, they still name Sodium 0.9.2. No release-files branch was made: it only carries files.
+
 ## 2027-01-02: Softer block textures in Pumice
 *Where: cloud session. Commit: this one, on `fix/pumice-ore-glow`. Still 0.1.39: that was not handed out before.*
 

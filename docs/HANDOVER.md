@@ -33,8 +33,8 @@ working first, then fast.
 
 ## State
 
-- Version in `gradle.properties`: `0.1.39`, a test build: 0.1.11 (fog, water of other mods, Pumice's new water), the four fixes below (0.1.12), steadier water reflections (0.1.13), darker caves, nights and hands in Pumice (0.1.14), darker indoor shadows and shorter torch light there (0.1.15), no more block faces that pass for the next block (0.1.17), steady shadows in Pumice (0.1.18), shadows of distant terrain (0.1.19), softer, warmer light with a glow in Pumice (0.1.20; 0.1.22 is these two together), Pumice's own clouds, rain sky and night sky (0.1.23), its sunset, End sky and Nether air (0.1.24), and distant terrain at the right depth in packs that use `gbufferProjection` (0.1.25), and glowing lava, light reflections and rain puddles in Pumice (0.1.26), and a "General" page in Sodium's video settings (0.1.27), which Reese's Sodium Options shows as a heading (0.1.28), and Pumice's faster land shading (0.1.29), and its fewer puddles and smooth light reflections (0.1.30), and its water mirroring land off screen (0.1.31), and the enchantment glint steady on held things under packs that shift the picture (0.1.32), and other mods' effects on a held thing drawn by the pack's hand program (0.1.33), and shadows on distant terrain in packs that ask for them by `gl_FragCoord.z`, such as BSL (0.1.34), and more haze in Pumice (0.1.35), and no dark bands on distant cliffs under packs with coarse shadow maps (0.1.36), and Pumice's light reflections off by default (0.1.37), and distant water in the shadow map (0.1.38), and Pumice's glow much weaker, with a halo around glowing ores, and softer block textures (0.1.39). The last release is 0.1.5
-  (2026-12-28). 0.1.6, 0.1.9, 0.1.16 and 0.1.21 were never built. All branches named below are in `main`.
+- Version in `gradle.properties`: `0.1.39`, a pre-release: 0.1.11 (fog, water of other mods, Pumice's new water), the four fixes below (0.1.12), steadier water reflections (0.1.13), darker caves, nights and hands in Pumice (0.1.14), darker indoor shadows and shorter torch light there (0.1.15), no more block faces that pass for the next block (0.1.17), steady shadows in Pumice (0.1.18), shadows of distant terrain (0.1.19), softer, warmer light with a glow in Pumice (0.1.20; 0.1.22 is these two together), Pumice's own clouds, rain sky and night sky (0.1.23), its sunset, End sky and Nether air (0.1.24), and distant terrain at the right depth in packs that use `gbufferProjection` (0.1.25), and glowing lava, light reflections and rain puddles in Pumice (0.1.26), and a "General" page in Sodium's video settings (0.1.27), which Reese's Sodium Options shows as a heading (0.1.28), and Pumice's faster land shading (0.1.29), and its fewer puddles and smooth light reflections (0.1.30), and its water mirroring land off screen (0.1.31), and the enchantment glint steady on held things under packs that shift the picture (0.1.32), and other mods' effects on a held thing drawn by the pack's hand program (0.1.33), and shadows on distant terrain in packs that ask for them by `gl_FragCoord.z`, such as BSL (0.1.34), and more haze in Pumice (0.1.35), and no dark bands on distant cliffs under packs with coarse shadow maps (0.1.36), and Pumice's light reflections off by default (0.1.37), and distant water in the shadow map (0.1.38), and Pumice's glow much weaker, with a halo around glowing ores, and softer block textures (0.1.39). The last release is 0.1.39
+  (2027-01-02); the one before it is 0.1.5. 0.1.6, 0.1.9, 0.1.16 and 0.1.21 were never built. All branches named below are in `main`.
 - New since 0.1.5, on `fix/end-flash-darkens-bsl`, `fix/depth-of-field-blurs-everything`, `fix/dull-copper-bulbs-and-jigsaws` and
   `fix/pumice-missing-light-blocks`, one on top of the other: packs get `endFlashPosition`, `centerDepthSmooth` and `atlasSize`, which were always zero.
   Pumice knows all copper lanterns, lit candles (10018), the Nether portal and the lava cauldron as lights.
@@ -166,7 +166,7 @@ working first, then fast.
   - The "Shader Packs..." button in Video Settings no longer doubles when the GUI scale changes.
 - Every build handed out has a number of its own, `0.1.1`, `0.1.2` and so on, in
   `gradle.properties` and so in the file name (the owner's rule, 2026-12-28); a build that changes the code takes the next.
-- Published releases, all pre-releases: alpha.1, alpha.3, alpha.4, alpha.5, alpha.7, 0.1.5. alpha.2 and
+- Published releases, all pre-releases: alpha.1, alpha.3, alpha.4, alpha.5, alpha.7, 0.1.5, 0.1.39. alpha.2 and
   alpha.6 were never published; alpha.7 contains all of alpha.6.
 - Branches: `main`, and since 2026-12-23 one named branch per feature or fix, at the owner's ask. Those of
   2026-12-23 (`feat/opengl-support`, `feat/scoria-terrain`, `perf/pumice`, `perf/shadow-map`) and of 2026-12-28 (`fix/...`, `feat/...`) are all in `main`. A `<alpha.N>-release-files` branch exists only between steps 6 and 8 of a
@@ -196,8 +196,8 @@ Ask before doing either.
    pushed (on push to such a branch, with `permissions: contents: write`, read the version from the
    jar's name and run `gh release create`). Nothing is committed.
 2. **When to cut a version.** alpha.5, alpha.6 and alpha.7 were cut without being asked for, because
-   a fix was ready; 0.1.5 was asked for. Until the owner says
-   otherwise: do not cut a version unasked.
+   a fix was ready; 0.1.5 was asked for. Since 2027-01-02 the owner wants every new version merged into `main` and published as a
+   pre-release with its changes; ask once before pushing, and that yes covers all of it.
 
 ## Releasing
 
